@@ -35,9 +35,9 @@ stateDiagram-v2
 
 ---
 
-## 🚀 Deployment Guide (Enterprise)
+## 🚀 Deployment Guide (Professional)
 
-Deploy the **Chitragupta** ledger to Cloudflare Pages:
+Deploy the **Chitragupta** settlement engine to Cloudflare Pages:
 
 ### Configuration Settings
 | Setting | Value |
@@ -49,15 +49,21 @@ Deploy the **Chitragupta** ledger to Cloudflare Pages:
 | **Root Directory** | `/` |
 | **Compatibility Date** | `2024-11-05` |
 
-### Required Environment Variables (Secrets)
+### Required Environment Variables (Critical)
 > [!IMPORTANT]
-> Configure these in Cloudflare **Settings > Functions > Environment Variables** to enable secure database access and token orchestration.
+> Configure these in Cloudflare **Settings > Functions > Environment Variables**. Without these, the ledger will fail to connect to your database.
 
-| Secret | Purpose |
-|---|---|
-| `SUPABASE_URL` | Your dedicated Supabase Project URL |
-| `SUPABASE_ANON_KEY` | Public API key (Vault-guarded) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key for administrative bypass |
+| Secret | Mandatory | Purpose |
+|---|---|---|
+| `SUPABASE_URL` | **Yes** | Your dedicated Supabase Project URL |
+| `SUPABASE_ANON_KEY` | **Yes** | Public API key (Vault-guarded) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Yes** | Admin key for settlement overrides |
+| `SUPABASE_SCHEMA` | No | Default: `chitragupta` (Recommended) |
+
+### Functional Bindings (Identity Logic)
+Create this in **Settings > Functions > Bindings**:
+- **KV Namespace**: `AUTH_KEYS`
+  > This is required for the **Zero-Touch Asymmetric Auth** system to store encryption keys.
 | `SUPABASE_SCHEMA` | Database schema (default: `chitragupta`) |
 | `JWT_SECRET` | Secret for signing access tokens |
 | `JWT_REFRESH_SECRET` | Secret for signing long-lived refresh tokens |
