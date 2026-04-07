@@ -14,10 +14,17 @@ END $$;
 -- 2. Set search path
 SET search_path TO chitragupta, public;
 
--- 3. Force Column Updates (If tables exist)
+-- 3. Force Updates & Renames (If tables exist)
 ALTER TABLE chitragupta.users ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE chitragupta.businesses ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active';
 ALTER TABLE chitragupta.businesses ADD COLUMN IF NOT EXISTS subscription_tier TEXT DEFAULT 'FREE';
+
+-- Rename 'members' to 'business_members' if it exists from previous runs
+DO $$ BEGIN
+    IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'chitragupta' AND tablename = 'members') THEN
+        ALTER TABLE chitragupta.members RENAME TO business_members;
+    END IF;
+END $$;
 
 -- ============================================
 -- CORE TABLES (Dependency Order)
@@ -45,6 +52,7 @@ CREATE TABLE IF NOT EXISTS businesses (
     organization_id UUID,
     status TEXT DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'suspended')),
     subscription_tier TEXT DEFAULT 'FREE',
+    settings JSONB DEFAULT '{}',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -62,8 +70,8 @@ CREATE TABLE IF NOT EXISTS services (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- MEMBERS
-CREATE TABLE IF NOT EXISTS members (
+-- BUSINESS MEMBERS (Aligned with Worker logic)
+CREATE TABLE IF NOT EXISTS business_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID,
     business_id UUID REFERENCES businesses(id),
@@ -86,8 +94,9 @@ CREATE TABLE IF NOT EXISTS transactions (
     type TEXT NOT NULL CHECK (type IN ('income', 'expense', 'investment', 'withdrawal', 'settlement')),
     amount DECIMAL(12,2) NOT NULL,
     description TEXT,
-    partner_id UUID REFERENCES members(id),
+    partner_id UUID REFERENCES business_members(id),
     service_id UUID REFERENCES services(id),
+    created_by UUID REFERENCES users(id),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -177,7 +186,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
     user_id UUID,
     action TEXT NOT NULL CHECK (action IN ('create', 'update', 'delete', 'login', 'logout', 'switch_org', 'invite')),
-    entity_type TEXT NOT NULL CHECK (entity_type IN ('organization', 'transaction', 'member', 'service', 'invoice', 'budget', 'user')),
+    entity_type TEXT NOT NULL CHECK (entity_type IN ('organization', 'transaction', 'business_member', 'service', 'invoice', 'budget', 'user')),
     entity_id UUID,
     old_values JSONB,
     new_values JSONB,

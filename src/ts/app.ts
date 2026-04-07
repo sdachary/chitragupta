@@ -76,16 +76,16 @@ async function init() {
     return;
   }
 
-  const businessId = localStorage.getItem('businessId');
-  if (!businessId) return;
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
 
   try {
     setLoading(true);
     const results = await Promise.allSettled([
-      api.get(`/businesses/${businessId}`),
-      api.get(`/businesses/${businessId}/members`),
-      api.get(`/businesses/${businessId}/services`),
-      api.get(`/businesses/${businessId}/transactions`)
+      api.get(`/businesses/${organizationId}`),
+      api.get(`/businesses/${organizationId}/members`),
+      api.get(`/businesses/${organizationId}/services`),
+      api.get(`/businesses/${organizationId}/transactions`)
     ]);
 
     state.business = results[0].status === 'fulfilled' ? results[0].value : null;
@@ -387,8 +387,8 @@ function openEditServiceModal(serviceId: string) {
 async function deleteService(serviceId: string) {
   try {
     setLoading(true);
-    const businessId = localStorage.getItem('businessId');
-    await api.delete(`/businesses/${businessId}/services/${serviceId}`);
+    const organizationId = localStorage.getItem('organizationId');
+    await api.delete(`/businesses/${organizationId}/services/${serviceId}`);
     state.services = state.services.filter(s => s.id !== serviceId);
     renderServices();
     populateServiceSelect();
@@ -567,8 +567,8 @@ function setupEventListeners() {
     const serviceId = document.getElementById('txnService') as HTMLSelectElement;
 
     try {
-      const businessId = localStorage.getItem('businessId');
-      await api.post(`/businesses/${businessId}/transactions`, {
+      const organizationId = localStorage.getItem('organizationId');
+      await api.post(`/businesses/${organizationId}/transactions`, {
         type: type.value,
         amount: Number(amount.value),
         description: desc.value,
@@ -577,7 +577,7 @@ function setupEventListeners() {
       });
 
       // Refetch transactions to get populated data
-      const updatedTxns = await api.get(`/businesses/${businessId}/transactions`);
+      const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
       state.transactions = updatedTxns;
       render();
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
@@ -594,8 +594,8 @@ function setupEventListeners() {
     const ownership = document.getElementById('partner-ownership') as HTMLInputElement;
 
     try {
-      const businessId = localStorage.getItem('businessId');
-      const res = await api.post(`/businesses/${businessId}/invite-partner`, {
+      const organizationId = localStorage.getItem('organizationId');
+      const res = await api.post(`/businesses/${organizationId}/invite-partner`, {
         email: email.value,
         partnerName: name.value,
         ownership: Number(ownership.value)
@@ -623,11 +623,11 @@ function setupEventListeners() {
 
     try {
       setLoading(true);
-      const businessId = localStorage.getItem('businessId');
+      const organizationId = localStorage.getItem('organizationId');
       const editId = form.dataset.editId;
 
       if (editId) {
-        await api.put(`/businesses/${businessId}/services/${editId}`, {
+        await api.put(`/businesses/${organizationId}/services/${editId}`, {
           name: name.value,
           price_per_unit: Number(price.value),
           unit: unit.value
@@ -638,12 +638,12 @@ function setupEventListeners() {
         }
         showToast('Service updated successfully', 'success');
       } else {
-        await api.post(`/businesses/${businessId}/services`, {
+        await api.post(`/businesses/${organizationId}/services`, {
           name: name.value,
           price_per_unit: Number(price.value),
           unit: unit.value
         });
-        const updatedServices = await api.get(`/businesses/${businessId}/services`);
+        const updatedServices = await api.get(`/businesses/${organizationId}/services`);
         state.services = updatedServices;
         showToast('Service added successfully', 'success');
       }
@@ -704,8 +704,8 @@ function setupEventListeners() {
 
   // Load Report button
   document.getElementById('load-report-btn')?.addEventListener('click', async () => {
-    const businessId = localStorage.getItem('businessId');
-    if (!businessId) return;
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
     
     const period = (document.getElementById('report-period') as HTMLSelectElement)?.value || 'monthly';
     const year = (document.getElementById('report-year') as HTMLSelectElement)?.value || String(new Date().getFullYear());
@@ -715,7 +715,7 @@ function setupEventListeners() {
     try {
       setLoading(true);
       const query = `period=${period}&year=${year}${period === 'monthly' ? `&month=${month}` : ''}${period === 'quarterly' ? `&quarter=${quarter}` : ''}`;
-      const report = await api.get(`/v1/organizations/${businessId}/reports/profit-loss?${query}`);
+      const report = await api.get(`/v1/organizations/${organizationId}/reports/profit-loss?${query}`);
 
       document.getElementById('pl-income')!.textContent = formatMoney(report.income);
       document.getElementById('pl-expenses')!.textContent = formatMoney(report.expenses);
@@ -762,12 +762,12 @@ function setupEventListeners() {
 
   // Load Partner Summary button
   document.getElementById('load-partner-summary-btn')?.addEventListener('click', async () => {
-    const businessId = localStorage.getItem('businessId');
-    if (!businessId) return;
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
     
     try {
       setLoading(true);
-      const summary = await api.get(`/v1/organizations/${businessId}/reports/partner-summary`);
+      const summary = await api.get(`/v1/organizations/${organizationId}/reports/partner-summary`);
 
       const tbody = document.getElementById('partner-summary-body');
       if (tbody && summary.partnerBreakdown) {

@@ -127,7 +127,7 @@ async function logAudit(c, action, entityType, entityId, oldValues, newValues) {
     new_values: newValues || null,
     ip_address: ipAddress || null,
     user_agent: userAgent || null
-  }).catch(() => {});
+  });
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -574,7 +574,7 @@ app.post('/api/auth/login', async (c) => {
       entity_id: userData.id,
       ip_address: ipAddress || null,
       user_agent: userAgent || null
-    }).catch(() => {});
+    });
 
     return c.json({ 
       userId: userData.id, 
@@ -615,7 +615,7 @@ app.post('/api/v1/auth/switch-org', authMiddleware, async (c) => {
       entity_type: 'organization',
       entity_id: organizationId,
       new_values: { role: member.role }
-    }).catch(() => {});
+    });
 
     return c.json({ organizationId, role: member.role, token, refreshToken });
   } catch (e) {
@@ -658,7 +658,7 @@ app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers
         entity_type: 'member',
         entity_id: existingUser.id,
         new_values: { email, role, member_name: memberName }
-      }).catch(() => {});
+      });
       return c.json({ message: 'User added to organization', userId: existingUser.id }, 201);
     }
 
@@ -674,11 +674,20 @@ app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers
       action: 'invite',
       entity_type: 'member',
       new_values: { email, role }
-    }).catch(() => {});
+    });
 
     return c.json({ inviteCode: data.code, expiresAt: data.expires_at, email }, 201);
   } catch (e) {
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.post('/api/logout', authMiddleware, async (c) => {
+  try {
+    await logAudit(c, 'logout', 'user', c.get('user').userId);
+    return c.json({ success: true });
+  } catch (e) {
     return c.json({ error: e.message }, 500);
   }
 });
@@ -1183,7 +1192,7 @@ app.get('/api/v1/organizations/:org_id/reports/tax/gst', authMiddleware, organiz
 
     if (txnError) throw txnError;
 
-    const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('business_id', orgId);
+    const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
     const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
 
     const hsnSummary = {};
@@ -1244,7 +1253,7 @@ app.get('/api/v1/organizations/:org_id/reports/tax/summary', authMiddleware, org
     for (let q = 1; q <= 4; q++) {
       const { start: startDate, end: endDate } = getQuarterDates(q, year);
       const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('business_id', orgId);
+      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
       const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
       let quarterTax = 0, quarterRevenue = 0;
       for (const txn of txns || []) {
@@ -1280,7 +1289,7 @@ app.get('/api/v1/organizations/:org_id/reports/tax/export', authMiddleware, orga
     for (let q = 1; q <= 4; q++) {
       const { start: startDate, end: endDate } = getQuarterDates(q, year);
       const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('business_id', orgId);
+      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
       const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
       const invoices = [];
       for (const txn of txns || []) {
@@ -1312,7 +1321,7 @@ app.post('/api/v1/organizations/:org_id/services/:serviceId/gst-config', authMid
     const { hsn_code, gst_rate, is_inter_state } = await c.req.json();
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     if (gst_rate && !GST_RATES.includes(gst_rate)) return c.json({ error: 'Invalid GST rate. Use 0, 5, 12, 18, or 28' }, 400);
-    const { data, error } = await db.from('service_gst_config').upsert({ business_id: orgId, service_id: serviceId, hsn_code, gst_rate, is_inter_state: is_inter_state || false, updated_at: new Date().toISOString() }, { onConflict: 'business_id,service_id' }).select().single();
+    const { data, error } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: serviceId, hsn_code, gst_rate, is_inter_state: is_inter_state || false, updated_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
     if (error) throw error;
     return c.json({ gstConfig: data }, 201);
   } catch (e) {
@@ -1324,7 +1333,7 @@ app.get('/api/v1/organizations/:org_id/services/:serviceId/gst-config', authMidd
   const orgId = c.get('organizationId');
   const serviceId = c.req.param('serviceId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('service_gst_config').select('*').eq('business_id', orgId).eq('service_id', serviceId).single();
+  const { data, error } = await db.from('service_gst_config').select('*').eq('organization_id', orgId).eq('service_id', serviceId).single();
   if (error && error.code !== 'PGRST116') return c.json({ error: error.message }, 500);
   return c.json({ gstConfig: data || null });
 });
@@ -1334,7 +1343,7 @@ app.post('/api/v1/organizations/:org_id/tax/categorize', authMiddleware, organiz
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data: services } = await db.from('services').select('id, name').eq('business_id', orgId).eq('is_active', true);
-    const { data: existingConfigs } = await db.from('service_gst_config').select('service_id, hsn_code, gst_rate').eq('business_id', orgId);
+    const { data: existingConfigs } = await db.from('service_gst_config').select('service_id, hsn_code, gst_rate').eq('organization_id', orgId);
     const configMap = new Map((existingConfigs || []).map((c) => [c.service_id, c]));
     const updated = [];
     for (const service of services || []) {
@@ -1344,7 +1353,7 @@ app.post('/api/v1/organizations/:org_id/tax/categorize', authMiddleware, organiz
         if (nameLower.includes('education') || nameLower.includes('training')) { hsnCode = '9992'; gstRate = 0; }
         else if (nameLower.includes('consult') || nameLower.includes('legal')) { hsnCode = '9982'; gstRate = 18; }
         else if (nameLower.includes('financial') || nameLower.includes('bank')) { hsnCode = '9971'; gstRate = 18; }
-        const { data: config } = await db.from('service_gst_config').upsert({ business_id: orgId, service_id: service.id, hsn_code: hsnCode, gst_rate: gstRate, is_inter_state: false, created_at: new Date().toISOString() }, { onConflict: 'business_id,service_id' }).select().single();
+        const { data: config } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: service.id, hsn_code: hsnCode, gst_rate: gstRate, is_inter_state: false, created_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
         if (config) updated.push({ service: service.name, hsnCode, gstRate });
       }
     }
@@ -1360,7 +1369,7 @@ app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContex
     const { transaction_id, recipient_name, recipient_tan, amount, tds_rate, certificate_no, filing_period } = await c.req.json();
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const tdsAmount = amount * ((tds_rate || 10) / 100);
-    const { data, error } = await db.from('tds_tracking').insert({ business_id: orgId, transaction_id, recipient_name, recipient_tan, amount: Number(amount), tds_rate: tds_rate || 10, tds_amount: tdsAmount, certificate_no, filing_period }).select().single();
+    const { data, error } = await db.from('tds_tracking').insert({ organization_id: orgId, transaction_id, recipient_name, recipient_tan, amount: Number(amount), tds_rate: tds_rate || 10, tds_amount: tdsAmount, certificate_no, filing_period }).select().single();
     if (error) throw error;
     return c.json({ tdsEntry: data }, 201);
   } catch (e) {
@@ -1371,7 +1380,7 @@ app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContex
 app.get('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('tds_tracking').select('*').eq('business_id', orgId).order('created_at', { ascending: false });
+  const { data, error } = await db.from('tds_tracking').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
   if (error) return c.json({ error: error.message }, 500);
   const totalTds = (data || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0);
   return c.json({ tdsEntries: data, totalTds: Math.round(totalTds * 100) / 100 });

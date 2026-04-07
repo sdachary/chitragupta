@@ -65,7 +65,12 @@ export const auth = {
     return permissions[role || 'MEMBER']?.[permission] ?? false;
   },
 
-  logout: () => {
+  logout: async () => {
+    try {
+      await api.post('/api/logout', {});
+    } catch (e) {
+      console.error('Logout audit failed', e);
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('refreshToken');
     localStorage.removeItem('userId');
