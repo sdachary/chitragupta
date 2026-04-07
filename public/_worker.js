@@ -7,6 +7,50 @@ import { z } from 'zod';
 const app = new Hono();
 
 // ════════════════════════════════════════════════════════════════════════
+// 🔐 KEY MANAGER & ASYMMETRIC AUTH (Ed25519)
+// ════════════════════════════════════════════════════════════════════════
+
+const KeyManager = {
+  NAMESPACE: 'AUTH_KEYS',
+  ROTATION_DAYS: 90,
+
+  async getKeys(env) {
+    if (!env[this.NAMESPACE]) return null;
+    const keys = await env[this.NAMESPACE].get('current_keys', 'json');
+    if (keys) return keys;
+    return await this.rotate(env);
+  },
+
+  async rotate(env) {
+    if (!env[this.NAMESPACE]) return null;
+    
+    // Generate new Ed25519 pair
+    const keyPair = await crypto.subtle.generateKey(
+      { name: 'Ed25519' },
+      true,
+      ['sign', 'verify']
+    );
+
+    const privateKey = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
+    const publicKey = await crypto.subtle.exportKey('spki', keyPair.publicKey);
+
+    const keyData = {
+      kid: `key-${Date.now()}`,
+      private: btoa(String.fromCharCode(...new Uint8Array(privateKey))),
+      public: btoa(String.fromCharCode(...new Uint8Array(publicKey))),
+      created: Date.now()
+    };
+
+    // Store as current, move old to previous for grace period
+    const old = await env[this.NAMESPACE].get('current_keys', 'json');
+    if (old) await env[this.NAMESPACE].put('previous_keys', JSON.stringify(old), { expirationTtl: 86400 });
+    
+    await env[this.NAMESPACE].put('current_keys', JSON.stringify(keyData));
+    return keyData;
+  }
+};
+
+// ════════════════════════════════════════════════════════════════════════
 // UTILS & HELPER FUNCTIONS
 // ════════════════════════════════════════════════════════════════════════
 
@@ -167,14 +211,38 @@ const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
   if (!authHeader?.startsWith('Bearer ')) return c.json({ error: 'Authorization token required', requestId: c.get('requestId') }, 401);
   const token = authHeader.split(' ')[1];
+  
   try {
-    const isValid = await jwt.verify(token, c.env.JWT_SECRET || 'secret');
-    if (!isValid) return c.json({ error: 'Invalid or expired token', requestId: c.get('requestId') }, 401);
-    const { payload } = jwt.decode(token);
-    c.set('user', payload);
-    await next();
-  } catch (error) {
+    // 1. Try EdDSA (Asymmetric) from KV first
+    const keys = await KeyManager.getKeys(c.env);
+    if (keys?.public) {
+      const isValid = await jwt.verify(token, keys.public, 'EdDSA');
+      if (isValid) {
+        c.set('user', jwt.decode(token).payload);
+        return await next();
+      }
+      
+      // Check previous key during grace period
+      const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
+      if (prevKeys?.public) {
+        const isPrevValid = await jwt.verify(token, prevKeys.public, 'EdDSA');
+        if (isPrevValid) {
+          c.set('user', jwt.decode(token).payload);
+          return await next();
+        }
+      }
+    }
+
+    // 2. Fallback to Legacy HMAC (JWT_SECRET)
+    const legacyValid = await jwt.verify(token, c.env.JWT_SECRET || 'secret');
+    if (legacyValid) {
+      c.set('user', jwt.decode(token).payload);
+      return await next();
+    }
+
     return c.json({ error: 'Invalid or expired token', requestId: c.get('requestId') }, 401);
+  } catch (error) {
+    return c.json({ error: 'Auth subsystem error', details: error.message }, 401);
   }
 };
 
@@ -363,7 +431,24 @@ app.get('/api/health', async (c) => {
   }
 });
 
-// --- Auth ---
+// --- Auth Hub Discovery ---
+app.get('/.well-known/jwks.json', async (c) => {
+  const keys = await KeyManager.getKeys(c.env);
+  if (!keys) return c.json({ keys: [] });
+  
+  return c.json({
+    keys: [{
+      alg: 'EdDSA',
+      kty: 'OKP',
+      crv: 'Ed25519',
+      use: 'sig',
+      kid: keys.kid,
+      x: keys.public, // Base64 SPKI is enough for simple discovery
+    }]
+  });
+});
+
+// --- Auth Utilities ---
 
 async function buildJWTPayload(userId, organizationId, organizations, role) {
   return {
@@ -377,12 +462,26 @@ async function buildJWTPayload(userId, organizationId, organizations, role) {
 
 async function generateTokens(userId, organizationId, organizations, role, env) {
   const payload = await buildJWTPayload(userId, organizationId, organizations, role);
-  const token = await jwt.sign(payload, env.JWT_SECRET);
+  
+  // 1. Try EdDSA Asymmetric Signing
+  const keys = await KeyManager.getKeys(env);
+  if (keys?.private) {
+    const token = await jwt.sign(payload, keys.private, 'EdDSA');
+    const refreshToken = await jwt.sign(
+      { userId, exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60) },
+      keys.private,
+      'EdDSA'
+    );
+    return { token, refreshToken, alg: 'EdDSA' };
+  }
+
+  // 2. Fallback to Legacy HMAC
+  const token = await jwt.sign(payload, env.JWT_SECRET || 'secret');
   const refreshToken = await jwt.sign(
     { userId, exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60) },
-    env.JWT_REFRESH_SECRET
+    env.JWT_REFRESH_SECRET || 'secret'
   );
-  return { token, refreshToken };
+  return { token, refreshToken, alg: 'HS256' };
 }
 
 app.post('/api/auth/signup', async (c) => {
@@ -1634,7 +1733,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     
-    if (url.pathname.startsWith('/api/')) {
+    // Auth Hub Discovery & API
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/')) {
       return app.fetch(request, env, ctx);
     }
     
@@ -1645,5 +1745,12 @@ export default {
     }
     
     return response;
+  },
+
+  // Automated 90-Day Rotation (Cron)
+  async scheduled(event, env, ctx) {
+    console.log("🔐 Automated Key Rotation Initiated...");
+    await KeyManager.rotate(env);
+    console.log("✅ New Ed25519 Keys Generated & Published.");
   }
 };

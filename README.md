@@ -65,6 +65,25 @@ Deploy the **Chitragupta** ledger to Cloudflare Pages:
 
 ---
 
+## 🔐 Zero-Touch Security Upgrade (Asymmetric EdDSA)
+Chitragupta now features an automated, zero-disruption security system that replaces manual `JWT_SECRET` rotation.
+
+### 1. Functional Bindings (Required)
+To enable auto-rotation at **Zero Cost**, you must create a KV Namespace in the Cloudflare Dashboard:
+- **Namespace Name**: `AUTH_KEYS`
+- **Variable Name**: `AUTH_KEYS`
+
+### 2. Automated Rotation
+- **Frequency**: Every 90 Days.
+- **Grace Period**: 24 Hours (Old keys remain valid for active sessions).
+- **Manual Trigger**: `npx wrangler scheduled --env production` (For testing).
+
+### 3. Public Key Discovery
+Your other services (Vishwakarma, Kanak, Indra) can now verify tokens without sharing secrets by fetching your Public Key Set:
+- **JWKS URL**: `https://chitragupta.pages.dev/.well-known/jwks.json`
+
+---
+
 ## 🛠️ Operational Tasks
 
 ```bash
