@@ -1,7 +1,11 @@
+# Node.js
 node_modules/
 dist/
-.env*
+
+# Cloudflare
 .wrangler/
 .vercel/
 *.log
-.DS_Store
+
+# Security
+.env*

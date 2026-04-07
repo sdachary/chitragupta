@@ -11,20 +11,22 @@ Chitragupta is a financial management back-end that handles business registratio
 - **Auth**: JWT (using `@tsndr/cloudflare-worker-jwt`)
 - **Security**: PBKDF2 Password Hashing
 
-## Architecture
+## Architecture: Transaction & Settlement Lifecycle
 
 ```mermaid
-graph LR
-    User([Client/Internal App]) --> CF[Cloudflare Workers]
-    CF --> Auth[JWT Auth & Security]
-    CF --> Logic[Business Logic & Settlement]
-    Logic --> DB[(Supabase Postgres)]
+stateDiagram-v2
+    [*] --> Registration: Partner Onboarding
+    Registration --> Transaction: Log Business Event
+    Transaction --> Processing: Settlement Calculation
+    Processing --> Settlement: Final Approval
+    Settlement --> Payout: Withdrawal/Ledger Sync
+    Payout --> [*]
     
-    subgraph "Core Services"
-        Logic --> Reg[Partner Registration]
-        Logic --> Trans[Transaction Tracking]
-        Logic --> Set[Settlement Engine]
-    end
+    state Transaction {
+        [*] --> Pending
+        Pending --> Verified: HMAC Check
+        Verified --> Logged
+    }
 ```
 
 ---
