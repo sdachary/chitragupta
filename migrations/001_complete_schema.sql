@@ -14,6 +14,11 @@ END $$;
 -- 2. Set search path
 SET search_path TO chitragupta, public;
 
+-- 3. Force Column Updates (If tables exist)
+ALTER TABLE chitragupta.users ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE chitragupta.businesses ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active';
+ALTER TABLE chitragupta.businesses ADD COLUMN IF NOT EXISTS subscription_tier TEXT DEFAULT 'FREE';
+
 -- ============================================
 -- CORE TABLES (Dependency Order)
 -- ============================================
@@ -211,4 +216,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO anon, a
 -- ============================================
 -- DONE
 -- ============================================
+-- Reload PostgREST Cache
+NOTIFY pgrst, 'reload schema';
+
 SELECT 'Chitragupta master setup completed!' AS status;

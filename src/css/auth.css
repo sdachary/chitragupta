@@ -1,72 +1,84 @@
 .auth-container {
-    max-width: 420px;
-    margin: 80px auto;
-    padding: 40px;
-    background: var(--surface-low);
+    max-width: 440px;
+    margin: 8vh auto;
+    padding: 48px;
+    background: var(--glass);
     backdrop-filter: var(--blur);
-    border-radius: 24px;
-    border: none;
-    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
     text-align: center;
+    animation: authFadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes authFadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .auth-container h1 {
     margin-bottom: 2rem;
     font-weight: 800;
-    font-size: 28px;
-    letter-spacing: -1px;
-    color: var(--text-main);
+    font-size: 32px;
+    letter-spacing: -1.5px;
+    background: var(--primary-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
 }
 
 .auth-container input {
     width: 100%;
-    padding: 14px 18px;
+    padding: 16px 20px;
     margin-bottom: 1.5rem;
     border-radius: 12px;
-    border: 1.5px solid var(--border-color);
-    background: var(--surface-lowest);
-    color: var(--text-main);
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text);
     font-family: inherit;
     outline: none;
-    transition: all 0.3s;
+    transition: all 0.2s;
 }
 
 .auth-container input:focus {
     border-color: var(--primary);
-    background: var(--surface-high);
+    background: rgba(16, 185, 129, 0.05);
     box-shadow: 0 0 0 4px var(--primary-glow);
 }
 
 .auth-container button {
     width: 100%;
-    padding: 14px;
+    padding: 16px;
     border-radius: 12px;
     border: none;
-    background: linear-gradient(135deg, var(--primary), var(--primary-container));
-    color: var(--on-primary);
+    background: var(--primary-gradient);
+    color: #fff;
     font-weight: 700;
     font-size: 16px;
     cursor: pointer;
-    transition: all 0.3s;
-    box-shadow: 0 4px 15px rgba(224, 164, 88, 0.2);
+    transition: all 0.2s;
+    box-shadow: 0 4px 12px var(--primary-glow);
 }
 
 .auth-container button:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(224, 164, 88, 0.3);
+    box-shadow: 0 8px 24px var(--primary-glow);
+    filter: brightness(1.1);
 }
 
 .auth-container p {
-    margin-top: 1.5rem;
+    margin-top: 2rem;
     font-size: 14px;
-    color: var(--text-muted);
+    color: var(--text-dim);
 }
 
 .auth-container a {
     color: var(--primary);
     text-decoration: none;
     font-weight: 600;
+    transition: color 0.2s;
 }
+
 .auth-container a:hover {
-    text-decoration: underline;
+    color: var(--text);
 }
