@@ -494,7 +494,7 @@ app.post('/api/auth/signup', async (c) => {
       return c.json({ error: 'SERVER_CONFIG_ERROR: SUPABASE_SERVICE_ROLE_KEY is missing.' }, 500);
     }
     
-    const { data: userData, error: userError } = await db.from('users').insert({ email, password_hash: passwordHash, full_name: fullName }).select().single();
+    const { data: userData, error: userError } = await db.from('users').insert({ email, password_hash: passwordHash, name: fullName }).select().single();
     if (userError) throw userError;
 
     let organizationId;
@@ -838,7 +838,7 @@ app.get('/api/v1/organizations/:org_id/members', authMiddleware, organizationCon
   
   const { data, error } = await db
     .from('business_members')
-    .select('*, user:user_id(email, full_name)')
+    .select('*, user:user_id(email, name)')
     .eq('business_id', orgId);
   
   if (error) return c.json({ error: error.message }, 500);
@@ -1669,7 +1669,7 @@ app.get('/api/v1/organizations/:org_id/audit-logs', authMiddleware, organization
   const { data, error, count } = await query;
   if (error) return c.json({ error: error.message }, 500);
 
-  const { data: users } = await db.from('users').select('id, email, full_name').in('id', (data || []).map(l => l.user_id));
+  const { data: users } = await db.from('users').select('id, email, name').in('id', (data || []).map(l => l.user_id));
   const userMap = new Map((users || []).map(u => [u.id, u]));
 
   const logs = (data || []).map(log => ({
