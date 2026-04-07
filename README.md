@@ -1,64 +1,71 @@
-# Chitragupta API
+# Chitragupta — Financial Settlement Engine
 
-A high-performance business transaction and settlement engine built for the Edge.
+**Chitragupta** is the high-fidelity financial ledger for business partnerships. It provides an automated, emerald-accented command center for tracking shared investments, daily sales revenue, and profit settlements.
 
-## 🚀 Overview
-Chitragupta is a financial management back-end that handles business registrations, transaction tracking, and complex partner settlements. It is designed to run on **Cloudflare Workers** for global low-latency performance.
+---
 
-## 🛠️ Tech Stack
-- **Runtime**: Cloudflare Workers (V8)
-- **Database**: Supabase (PostgreSQL)
-- **Auth**: JWT (using `@tsndr/cloudflare-worker-jwt`)
-- **Security**: PBKDF2 Password Hashing
+## What's New (April 2026)
 
-## Architecture: Transaction & Settlement Lifecycle
+| Feature | Description |
+|---------|-------------|
+| **Ledger Console** | Clean, professional UI driven by Inter and JetBrains Mono |
+| **Atomic Settlement** | One-click balancing of partner investments vs. withdrawals |
+| **Revenue Stream** | Real-time transaction categories (Income, Expense, Capital) |
+| **Partner Mesh** | Multi-partner ownership split with automated sharing logic |
+| **PWA Native** | Installable offline-first ledger with service workers |
+
+---
+
+## Architecture: Transaction Lifecycle & State
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Registration: Partner Onboarding
-    Registration --> Transaction: Log Business Event
-    Transaction --> Processing: Settlement Calculation
-    Processing --> Settlement: Final Approval
-    Settlement --> Payout: Withdrawal/Ledger Sync
-    Payout --> [*]
+    [*] --> Pending: Txn Created
+    Pending --> Validated: Auth Check
+    Validated --> Committed: Write to Supabase
+    Committed --> Computed: Aggregate Balances
     
-    state Transaction {
-        [*] --> Pending
-        Pending --> Verified: HMAC Check
-        Verified --> Logged
+    state "Settlement Logic" as SL {
+        Computed --> Reconciled: Check Partner Shares
+        Reconciled --> Adjusted: Post-Settlement Txn
     }
+    
+    Adjusted --> [*]
 ```
 
 ---
 
 ## 🚀 Deployment Guide (Enterprise)
 
-To deploy the **Chitragupta** transaction engine to Cloudflare Pages, use the following settings in your Cloudflare Dashboard:
+Deploy the **Chitragupta** ledger to Cloudflare Pages:
 
-### Dashboard Settings
+### Configuration Settings
 | Setting | Value |
 |---------|-------|
 | **Project Name** | `chitragupta` |
 | **Framework Preset** | `None` |
-| **Build Command** | `npm run build` |
-| **Build Output Directory** | `dist` |
+| **Build Command** | `None` |
+| **Build Output Directory** | `.` |
 | **Root Directory** | `/` |
-| **Compatibility Flags** | `nodejs_compat` |
+| **Compatibility Date** | `2024-11-05` |
 
 ### Required Environment Variables (Secrets)
 > [!IMPORTANT]
-> These must be configured in the Cloudflare Pages **Settings > Functions > Environment Variables** section.
+> Configure these in Cloudflare **Settings > Functions > Environment Variables** to enable secure database access and token orchestration.
 
 | Secret | Purpose |
 |---|---|
-| `SUPABASE_URL` | Your Supabase project URL |
-| `SUPABASE_ANON_KEY` | Public API key (for edge access) |
-| `DATABASE_URL` | Direct Postgres connection string |
-| `JWT_SECRET` | Secret key for signing authorization tokens |
+| `SUPABASE_URL` | Your dedicated Supabase Project URL |
+| `SUPABASE_ANON_KEY` | Public API key (Vault-guarded) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role key for administrative bypass |
+| `SUPABASE_SCHEMA` | Database schema (default: `public`) |
+| `JWT_SECRET` | Secret for signing access tokens |
+| `JWT_REFRESH_SECRET` | Secret for signing long-lived refresh tokens |
+| `ALLOWED_ORIGINS` | Comma-separated list for CORS (e.g., `https://kanak.pages.dev`) |
 
 ---
 
-## 🛠️ Usage
+## 🛠️ Operational Tasks
 
 ```bash
 # Install dependencies

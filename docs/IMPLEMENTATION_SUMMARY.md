@@ -15,7 +15,7 @@ Chitragupta (formerly SyncLedger) has been transformed into an enterprise-ready 
 ### Batch 1: Branding ✅
 | Task | Status | Output |
 |------|--------|--------|
-| SA-01 Rename Project | ✅ | `/home/deepak/Work/nisha/./` |
+| SA-01 Rename Project | ✅ | `/home/deepak/Work/chitragupta/./` |
 | SA-02 UI Branding | ✅ | All HTML/TS files updated to "Chitragupta" |
 | SA-03 Backend Branding | ✅ | _worker.js, API responses updated |
 
