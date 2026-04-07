@@ -1,0 +1,72 @@
+.auth-container {
+    max-width: 420px;
+    margin: 80px auto;
+    padding: 40px;
+    background: var(--surface-low);
+    backdrop-filter: var(--blur);
+    border-radius: 24px;
+    border: none;
+    box-shadow: var(--glass-shadow);
+    text-align: center;
+}
+
+.auth-container h1 {
+    margin-bottom: 2rem;
+    font-weight: 800;
+    font-size: 28px;
+    letter-spacing: -1px;
+    color: var(--text-main);
+}
+
+.auth-container input {
+    width: 100%;
+    padding: 14px 18px;
+    margin-bottom: 1.5rem;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-color);
+    background: var(--surface-lowest);
+    color: var(--text-main);
+    font-family: inherit;
+    outline: none;
+    transition: all 0.3s;
+}
+
+.auth-container input:focus {
+    border-color: var(--primary);
+    background: var(--surface-high);
+    box-shadow: 0 0 0 4px var(--primary-glow);
+}
+
+.auth-container button {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, var(--primary), var(--primary-container));
+    color: var(--on-primary);
+    font-weight: 700;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(224, 164, 88, 0.2);
+}
+
+.auth-container button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(224, 164, 88, 0.3);
+}
+
+.auth-container p {
+    margin-top: 1.5rem;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.auth-container a {
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 600;
+}
+.auth-container a:hover {
+    text-decoration: underline;
+}

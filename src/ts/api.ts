@@ -1,0 +1,95 @@
+const API_URL = import.meta.env.VITE_API_URL || '/api';
+
+export const api = {
+  get: async (endpoint: string) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+      },
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text);
+        throw json;
+      } catch (e) {
+        throw new Error(text || res.statusText);
+      }
+    }
+    return res.json();
+  },
+  post: async (endpoint: string, data: any) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+      },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text);
+        throw json;
+      } catch (e) {
+        throw new Error(text || res.statusText);
+      }
+    }
+    return res.json();
+  },
+  put: async (endpoint: string, data: any) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+      },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text);
+        throw json;
+      } catch (e) {
+        throw new Error(text || res.statusText);
+      }
+    }
+    return res.json();
+  },
+  delete: async (endpoint: string) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+      },
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text);
+        throw json;
+      } catch (e) {
+        throw new Error(text || res.statusText);
+      }
+    }
+    return res;
+  },
+};
+
+export const invoices = {
+  list: async (orgId: string, status?: string) => {
+    const query = status && status !== 'all' ? `?status=${status}` : '';
+    return api.get(`/v1/organizations/${orgId}/invoices${query}`);
+  },
+  get: async (orgId: string, id: string) => {
+    return api.get(`/v1/organizations/${orgId}/invoices/${id}`);
+  },
+  create: async (orgId: string, data: any) => {
+    return api.post(`/v1/organizations/${orgId}/invoices`, data);
+  },
+  getPdf: async (orgId: string, id: string) => {
+    return api.get(`/v1/organizations/${orgId}/invoices/${id}/pdf`);
+  },
+};
