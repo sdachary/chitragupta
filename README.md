@@ -44,8 +44,8 @@ Deploy the **Chitragupta** ledger to Cloudflare Pages:
 |---------|-------|
 | **Project Name** | `chitragupta` |
 | **Framework Preset** | `None` |
-| **Build Command** | `None` |
-| **Build Output Directory** | `.` |
+| **Build Command** | `npm run build` |
+| **Build Output Directory** | `dist` |
 | **Root Directory** | `/` |
 | **Compatibility Date** | `2024-11-05` |
 
