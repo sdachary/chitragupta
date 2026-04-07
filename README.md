@@ -35,7 +35,10 @@ stateDiagram-v2
 
 ---
 
-## 🚀 Deployment Guide (Professional)
+## 🚀 Deployment Guide
+
+**Chitragupta**
+> **"Professional Settlement Hub" (Internal ID)** — Comprehensive ledger & accounting system.
 
 Deploy the **Chitragupta** settlement engine to Cloudflare Pages:
 

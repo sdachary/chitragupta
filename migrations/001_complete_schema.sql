@@ -1,5 +1,5 @@
 -- ============================================
--- Chitragupta Database Schema
+-- Chitragupta Master Database Schema
 -- Multi-tenant accounting platform
 -- Run this ONE file to set up everything
 -- ============================================
@@ -11,11 +11,11 @@ EXCEPTION
     WHEN duplicate_schema THEN NULL;
 END $$;
 
--- 2. Set schema for subsequent tables
+-- 2. Set search path
 SET search_path TO chitragupta, public;
 
 -- ============================================
--- CORE TABLES (if not already exist)
+-- CORE TABLES (Dependency Order)
 -- ============================================
 
 -- USERS
@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS businesses (
     type TEXT DEFAULT 'partnership',
     owner_id UUID REFERENCES users(id),
     organization_id UUID,
+    status TEXT DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'suspended')),
+    subscription_tier TEXT DEFAULT 'FREE',
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -85,9 +87,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
 -- ORGANIZATIONS (Multi-tenant)
--- ============================================
 CREATE TABLE IF NOT EXISTS organizations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
@@ -100,9 +100,7 @@ CREATE TABLE IF NOT EXISTS organizations (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
 -- INVOICES
--- ============================================
 CREATE TABLE IF NOT EXISTS invoices (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
@@ -120,9 +118,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
 -- SERVICE GST CONFIG
--- ============================================
 CREATE TABLE IF NOT EXISTS service_gst_config (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
@@ -133,9 +129,7 @@ CREATE TABLE IF NOT EXISTS service_gst_config (
     UNIQUE(organization_id, service_id)
 );
 
--- ============================================
 -- TDS TRACKING
--- ============================================
 CREATE TABLE IF NOT EXISTS tds_tracking (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
@@ -145,9 +139,7 @@ CREATE TABLE IF NOT EXISTS tds_tracking (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
 -- BUDGETS
--- ============================================
 CREATE TABLE IF NOT EXISTS budgets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
@@ -162,9 +154,7 @@ CREATE TABLE IF NOT EXISTS budgets (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- ============================================
 -- BUDGET ALERTS
--- ============================================
 CREATE TABLE IF NOT EXISTS budget_alerts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
@@ -176,9 +166,7 @@ CREATE TABLE IF NOT EXISTS budget_alerts (
     is_dismissed BOOLEAN DEFAULT FALSE
 );
 
--- ============================================
 -- AUDIT LOGS
--- ============================================
 CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
@@ -197,56 +185,30 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 -- INDEXES
 -- ============================================
 
--- Organization indexes
 CREATE INDEX IF NOT EXISTS idx_organizations_slug ON organizations(slug);
-CREATE INDEX IF NOT EXISTS idx_organizations_active ON organizations(is_active) WHERE is_active = TRUE;
-
--- Core table indexes
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);
-CREATE INDEX IF NOT EXISTS idx_businesses_org ON businesses(organization_id);
 CREATE INDEX IF NOT EXISTS idx_businesses_owner ON businesses(owner_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_org ON transactions(organization_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_business ON transactions(business_id);
-CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions(type);
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_services_org ON services(organization_id);
-CREATE INDEX IF NOT EXISTS idx_services_business ON services(business_id);
-CREATE INDEX IF NOT EXISTS idx_members_org ON members(organization_id);
-CREATE INDEX IF NOT EXISTS idx_members_business ON members(business_id);
-
--- Invoice indexes
-CREATE INDEX IF NOT EXISTS idx_invoices_org ON invoices(organization_id);
-CREATE INDEX IF NOT EXISTS idx_invoices_number ON invoices(invoice_number);
-CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
-
--- Budget indexes
-CREATE INDEX IF NOT EXISTS idx_budgets_org ON budgets(organization_id);
-CREATE INDEX IF NOT EXISTS idx_budgets_active ON budgets(is_active) WHERE is_active = TRUE;
-CREATE INDEX IF NOT EXISTS idx_budget_alerts_org ON budget_alerts(organization_id);
-CREATE INDEX IF NOT EXISTS idx_budget_alerts_unread ON budget_alerts(is_read, is_dismissed) WHERE is_read = FALSE AND is_dismissed = FALSE;
-
--- Audit indexes
 CREATE INDEX IF NOT EXISTS idx_audit_logs_org ON audit_logs(organization_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
 
 -- ============================================
--- ROW LEVEL SECURITY (Optional - enable if needed)
+-- PERMISSIONS (Run Last)
 -- ============================================
 
--- Uncomment these if you want RLS:
--- ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE users ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE businesses ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE services ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE members ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE budget_alerts ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+-- Grant Permissions
+GRANT USAGE ON SCHEMA chitragupta TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA chitragupta TO anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA chitragupta TO anon, authenticated, service_role;
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA chitragupta TO anon, authenticated, service_role;
+
+-- Set Default Privileges
+ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
 
 -- ============================================
 -- DONE
 -- ============================================
-SELECT 'Chitragupta schema created successfully!' AS status;
+SELECT 'Chitragupta master setup completed!' AS status;
