@@ -1,14 +1,14 @@
 .auth-container {
     max-width: 440px;
     margin: 8vh auto;
-    padding: 48px;
+    padding: 60px 48px;
     background: var(--glass);
     backdrop-filter: var(--blur);
     border-radius: var(--radius);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-hi);
     box-shadow: var(--shadow-md);
     text-align: center;
-    animation: authFadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    animation: authFadeIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes authFadeIn {
@@ -48,22 +48,24 @@
 
 .auth-container button {
     width: 100%;
-    padding: 16px;
+    padding: 18px;
     border-radius: 12px;
     border: none;
     background: var(--primary-gradient);
-    color: #fff;
-    font-weight: 700;
+    color: #061423;
+    font-weight: 800;
     font-size: 16px;
     cursor: pointer;
-    transition: all 0.2s;
-    box-shadow: 0 4px 12px var(--primary-glow);
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 4px 15px var(--primary-glow);
+    text-transform: uppercase;
+    letter-spacing: 1px;
 }
 
 .auth-container button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px var(--primary-glow);
-    filter: brightness(1.1);
+    transform: translateY(-3px) scale(1.02);
+    box-shadow: 0 12px 30px var(--primary-glow);
+    filter: brightness(1.05);
 }
 
 .auth-container p {
