@@ -58,7 +58,7 @@ Deploy the **Chitragupta** ledger to Cloudflare Pages:
 | `SUPABASE_URL` | Your dedicated Supabase Project URL |
 | `SUPABASE_ANON_KEY` | Public API key (Vault-guarded) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role key for administrative bypass |
-| `SUPABASE_SCHEMA` | Database schema (default: `public`) |
+| `SUPABASE_SCHEMA` | Database schema (default: `chitragupta`) |
 | `JWT_SECRET` | Secret for signing access tokens |
 | `JWT_REFRESH_SECRET` | Secret for signing long-lived refresh tokens |
 | `ALLOWED_ORIGINS` | Comma-separated list for CORS (e.g., `https://kanak.pages.dev`) |
