@@ -45,6 +45,10 @@ interface State {
     dateFrom: string;
     dateTo: string;
   };
+  pagination: {
+    currentPage: number;
+    pageSize: number;
+  };
 }
 
 interface Service {
@@ -66,6 +70,10 @@ let state: State = {
     partner: 'all',
     dateFrom: '',
     dateTo: ''
+  },
+  pagination: {
+    currentPage: 1,
+    pageSize: 15
   }
 };
 
@@ -195,10 +203,70 @@ function renderCharts() {
 
 function renderTransactions() {
   const container = document.getElementById('all-transactions');
+  const paginationContainer = document.getElementById('transactions-pagination');
   if (container) {
     const filtered = getFilteredTransactions();
-    renderTransactionList(filtered, container);
+    const start = (state.pagination.currentPage - 1) * state.pagination.pageSize;
+    const end = start + state.pagination.pageSize;
+    const paginated = filtered.slice(start, end);
+    
+    renderTransactionList(paginated, container);
+    
+    if (paginationContainer) {
+      renderPagination(filtered.length, paginationContainer);
+    }
   }
+}
+
+function renderPagination(totalItems: number, container: HTMLElement) {
+  const totalPages = Math.ceil(totalItems / state.pagination.pageSize);
+  if (totalPages <= 1) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = `
+    <button class="page-btn prev" ${state.pagination.currentPage === 1 ? 'disabled' : ''}>
+      <span class="material-icons-round">chevron_left</span>
+    </button>
+  `;
+
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= state.pagination.currentPage - 1 && i <= state.pagination.currentPage + 1)) {
+      html += `
+        <button class="page-btn ${state.pagination.currentPage === i ? 'active' : ''}" data-page="${i}">
+          ${i}
+        </button>
+      `;
+    } else if (i === state.pagination.currentPage - 2 || i === state.pagination.currentPage + 2) {
+      html += '<span class="page-ellipsis">...</span>';
+    }
+  }
+
+  html += `
+    <button class="page-btn next" ${state.pagination.currentPage === totalPages ? 'disabled' : ''}>
+      <span class="material-icons-round">chevron_right</span>
+    </button>
+    <div class="page-info">Page ${state.pagination.currentPage} of ${totalPages}</div>
+  `;
+
+  container.innerHTML = html;
+
+  // Add event listeners
+  container.querySelectorAll('.page-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.classList.contains('prev')) {
+        state.pagination.currentPage--;
+      } else if (btn.classList.contains('next')) {
+        state.pagination.currentPage++;
+      } else {
+        const page = (btn as HTMLElement).dataset.page;
+        if (page) state.pagination.currentPage = Number(page);
+      }
+      renderTransactions();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
 }
 
 function getFilteredTransactions(): Transaction[] {
