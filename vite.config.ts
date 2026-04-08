@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon-192.png', 'icon-512.png'],
+      includeAssets: ['icon-192.png', 'icon-512.png', '_redirects'],
       manifest: {
         name: 'Chitragupta - Business Ledger',
         short_name: 'Chitragupta',
@@ -45,14 +45,14 @@ export default defineConfig({
     }),
   ],
   build: {
-     rollupOptions: {
-       input: {
-         main: resolve(__dirname, 'index.html'),
-         login: resolve(__dirname, 'login.html'),
-         signup: resolve(__dirname, 'signup.html'),
-         invite: resolve(__dirname, 'invite-partner.html'),
-         landing: resolve(__dirname, 'landing.html'),
-       },
-     },
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        login: resolve(__dirname, 'login.html'),
+        signup: resolve(__dirname, 'signup.html'),
+        invite: resolve(__dirname, 'invite-partner.html'),
+        landing: resolve(__dirname, 'landing.html'),
+      },
+    },
   },
 });
