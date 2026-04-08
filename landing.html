@@ -870,5 +870,14 @@
     </div>
     <p class="footer-text">© 2026 Chitragupta. Business Ledger for Xerox & Recharge.</p>
   </footer>
+  <script>
+    // Redirect to dashboard if already authenticated
+    document.addEventListener('DOMContentLoaded', () => {
+      const token = localStorage.getItem('token');
+      if (token) {
+        window.location.href = 'index.html';
+      }
+    });
+  </script>
 </body>
 </html>
