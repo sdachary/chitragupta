@@ -919,23 +919,22 @@ function setupEventListeners() {
     });
   });
 
-  // Chart export buttons
-  document.querySelectorAll('.export-chart-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      const chartType = (e.currentTarget as HTMLElement).dataset.chart;
-      if (chartType) {
-        const canvas = document.getElementById(`chart-${chartType}`) as HTMLCanvasElement;
-        if (canvas) {
-          const link = document.createElement('a');
-          link.download = `${chartType}_chart_${new Date().toISOString().split('T')[0]}.png`;
-          link.href = canvas.toDataURL('image/png');
-          link.click();
-          showToast('Chart exported successfully', 'success');
-        }
-      }
-    });
-  });
-}
+   // Chart export buttons
+   document.querySelectorAll('.export-chart-btn').forEach(btn => {
+     btn.addEventListener('click', (e) => {
+       const chartType = (e.currentTarget as HTMLElement).dataset.chart;
+       if (chartType) {
+         const canvas = document.getElementById(`chart-${chartType}`) as HTMLCanvasElement;
+         if (canvas) {
+           const link = document.createElement('a');
+           link.download = `${chartType}_chart_${new Date().toISOString().split('T')[0]}.png`;
+           link.href = canvas.toDataURL('image/png');
+           link.click();
+           showToast('Chart exported successfully', 'success');
+         }
+       }
+     });
+   });
 
 const formatMoney = (val: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(val);
 

@@ -45,13 +45,14 @@ export default defineConfig({
     }),
   ],
   build: {
-    rollupOptions: {
-      input: {
-        main: resolve(__dirname, 'index.html'),
-        login: resolve(__dirname, 'login.html'),
-        signup: resolve(__dirname, 'signup.html'),
-        invite: resolve(__dirname, 'invite-partner.html'),
-      },
-    },
+     rollupOptions: {
+       input: {
+         main: resolve(__dirname, 'index.html'),
+         login: resolve(__dirname, 'login.html'),
+         signup: resolve(__dirname, 'signup.html'),
+         invite: resolve(__dirname, 'invite-partner.html'),
+         landing: resolve(__dirname, 'landing.html'),
+       },
+     },
   },
 });
