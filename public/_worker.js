@@ -924,7 +924,7 @@ app.post('/api/v1/organizations/:org_id/transactions', authMiddleware, organizat
     
     const { data, error } = await db
       .from('transactions')
-      .insert({ business_id: orgId, ...body, created_by: user.userId })
+      .insert({ business_id: orgId, ...body })
       .select()
       .single();
     
@@ -1446,7 +1446,7 @@ app.post('/api/businesses/:businessId/transactions', authMiddleware, organizatio
     const body = TransactionSchema.parse(await c.req.json());
     const user = c.get('user');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body, created_by: user.userId }).select().single();
+    const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
     if (error) throw error;
     
     if (body.type === 'investment' || body.type === 'withdrawal') {
