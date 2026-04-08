@@ -492,15 +492,15 @@ function showToast(message: string, type: 'success' | 'error' = 'success') {
 }
 
 function setLoading(loading: boolean) {
-  state.loading = loading;
-  const overlay = document.querySelector('.app-container');
-  if (overlay) {
-    if (loading) {
-      overlay.insertAdjacentHTML('afterbegin', '<div class="loading-overlay"><div class="spinner"></div></div>');
-    } else {
-      document.querySelector('.loading-overlay')?.remove();
+    state.loading = loading;
+    const overlay = document.querySelector('.app-container');
+    if (overlay) {
+        if (loading) {
+            overlay.insertAdjacentHTML('afterbegin', '<div class="loading-overlay"><div class="pulse-loader"></div></div>');
+        } else {
+            document.querySelector('.loading-overlay')?.remove();
+        }
     }
-  }
 }
 
 function exportTransactionsCSV() {
@@ -550,9 +550,25 @@ function setupEventListeners() {
       const target = (item as HTMLElement).dataset.target;
       if (!target) return;
 
-      document.querySelectorAll('.view-container').forEach(v => v.classList.remove('active'));
-      const targetView = document.getElementById(`view-${target}`);
-      if (targetView) targetView.classList.add('active');
+      // Remove active class from all views and add exiting class for animation
+      document.querySelectorAll('.view-container').forEach(v => {
+        v.classList.remove('active');
+        v.classList.add('exiting');
+      });
+
+      // Add active class to target view after a brief delay for exit animation
+      setTimeout(() => {
+        const targetView = document.getElementById(`view-${target}`);
+        if (targetView) {
+          targetView.classList.remove('exiting');
+          targetView.classList.add('active');
+        }
+        
+        // Remove exiting class from all views after animation completes
+        document.querySelectorAll('.view-container').forEach(v => {
+          v.classList.remove('exiting');
+        });
+      }, 300); // Match the exit animation duration
 
       document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
       item.classList.add('active');
@@ -561,6 +577,7 @@ function setupEventListeners() {
       if (pageTitle) pageTitle.textContent = target.charAt(0).toUpperCase() + target.slice(1);
     });
   });
+}
 
   // Modals - FIX: Use .active class instead of display: flex
   const openModal = (id: string) => {
