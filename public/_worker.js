@@ -84,6 +84,42 @@ async function fetchWithRetry(url, options, retries = 3, backoff = 1000) {
   }
 }
 
+async function updateDynamicOwnership(orgId, db) {
+  const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
+  if (!members || members.length === 0) return;
+
+  const { data: txns } = await db.from('transactions').select('partner_id, amount, type').eq('business_id', orgId).in('type', ['investment', 'withdrawal']);
+  
+  let totalNet = 0;
+  const partnerNet = {};
+  members.forEach(m => partnerNet[m.id] = 0);
+
+  if (txns) {
+    txns.forEach(t => {
+      if (t.partner_id && partnerNet[t.partner_id] !== undefined) {
+        const amt = Number(t.amount);
+        if (t.type === 'investment') partnerNet[t.partner_id] += amt;
+        else if (t.type === 'withdrawal') partnerNet[t.partner_id] -= amt;
+      }
+    });
+  }
+
+  for (const pid in partnerNet) {
+    if (partnerNet[pid] > 0) totalNet += partnerNet[pid];
+  }
+
+  for (const m of members) {
+    let pct = 0;
+    if (totalNet > 0 && partnerNet[m.id] > 0) {
+      pct = Math.round((partnerNet[m.id] / totalNet) * 100);
+    } else if (totalNet <= 0) {
+      pct = Math.floor(100 / members.length);
+    }
+    
+    await db.from('business_members').update({ ownership_percentage: pct }).eq('id', m.id);
+  }
+}
+
 // Native high-performance hashing (under 1ms CPU)
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -382,8 +418,8 @@ const TransactionSchema = z.object({
   amount: z.number().positive('Amount must be positive'),
   type: z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement']),
   description: z.string().max(500, 'Description too long').optional(),
-  partner_id: z.string().uuid().optional(),
-  service_id: z.string().uuid().optional()
+  partner_id: z.string().uuid().nullable().optional(),
+  service_id: z.string().uuid().nullable().optional()
 });
 
 const InvoiceSchema = z.object({
@@ -893,6 +929,10 @@ app.post('/api/v1/organizations/:org_id/transactions', authMiddleware, organizat
       .single();
     
     if (error) throw error;
+
+    if (body.type === 'investment' || body.type === 'withdrawal') {
+      await updateDynamicOwnership(orgId, db);
+    }
 
     await db.from('audit_logs').insert({
       organization_id: orgId,
@@ -1409,6 +1449,10 @@ app.post('/api/businesses/:businessId/transactions', authMiddleware, organizatio
     const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body, created_by: user.userId }).select().single();
     if (error) throw error;
     
+    if (body.type === 'investment' || body.type === 'withdrawal') {
+      await updateDynamicOwnership(orgId, db);
+    }
+
     // Check budgets and create alerts
     const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount, body.partner_id, db);
     return c.json({ ...data, new_budget_alerts: newAlerts }, 201);

@@ -376,11 +376,22 @@ function renderPartners() {
 
   const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
   if (partnerSelect) {
-    let options = '<option value="">Select Partner</option><option value="shop">Shop / Both</option>';
+    let options = '<option value="shop">Shop / Both</option>';
     state.members.forEach(m => {
       options += `<option value="${m.id}">${m.member_name}</option>`;
     });
     partnerSelect.innerHTML = options;
+
+    const type = (document.querySelector('input[name="txnType"]:checked') as HTMLInputElement)?.value;
+    const shopOption = partnerSelect.querySelector('option[value="shop"]') as HTMLOptionElement;
+    if (type === 'income' || type === 'expense') {
+      if (shopOption) shopOption.style.display = '';
+    } else {
+      if (shopOption) shopOption.style.display = 'none';
+      if (partnerSelect.value === 'shop' || partnerSelect.value === '') {
+         partnerSelect.value = state.members[0]?.id || '';
+      }
+    }
   }
 
   const filterPartner = document.getElementById('filter-partner') as HTMLSelectElement;
@@ -586,6 +597,20 @@ function setupEventListeners() {
       const incomeDetails = document.getElementById('income-details');
       if (incomeDetails) {
         incomeDetails.style.display = type === 'income' ? 'block' : 'none';
+      }
+
+      const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
+      if (partnerSelect) {
+        const shopOption = partnerSelect.querySelector('option[value="shop"]') as HTMLOptionElement;
+        if (type === 'income' || type === 'expense') {
+          if (shopOption) shopOption.style.display = '';
+          partnerSelect.value = 'shop';
+        } else {
+          if (shopOption) shopOption.style.display = 'none';
+          if (partnerSelect.value === 'shop' || partnerSelect.value === '') {
+             partnerSelect.value = state.members[0]?.id || '';
+          }
+        }
       }
     });
   });
