@@ -81,6 +81,12 @@
     </div>
     <script type="module">
         import { auth } from './src/ts/auth.ts';
+        
+        // Redirect to dashboard if already authenticated
+        if (auth.isAuthenticated()) {
+            window.location.href = 'index.html';
+        }
+        
         const form = document.getElementById('signup-form');
         const btn = document.getElementById('submit-btn');
         const errorEl = document.getElementById('error-msg');
