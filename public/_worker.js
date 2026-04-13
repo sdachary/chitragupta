@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createClient } from '@supabase/supabase-js';
-import jwt from '@tsndr/cloudflare-worker-jwt';
+import * as jose from 'jose';
 import { z } from 'zod';
 
 const app = new Hono();
@@ -53,6 +53,26 @@ const KeyManager = {
 // ════════════════════════════════════════════════════════════════════════
 // UTILS & HELPER FUNCTIONS
 // ════════════════════════════════════════════════════════════════════════
+
+const CacheService = {
+  async get(c, key) {
+    if (!c.env.CACHE) return null;
+    try {
+      const cached = await c.env.CACHE.get(`cache:${key}`);
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+    return null;
+  },
+  async set(c, key, data, ttlSeconds) {
+    if (!c.env.CACHE) return;
+    try {
+      await c.env.CACHE.put(`cache:${key}`, JSON.stringify(data), { expirationTtl: ttlSeconds });
+    } catch (e) {}
+  },
+  async invalidate(c, pattern) {
+    if (!c.env.CACHE) return;
+  }
+};
 
 const getSupabase = (env) => {
   if (!env.SUPABASE_URL) throw new Error("CONFIG_ERROR: SUPABASE_URL is required.");
@@ -252,29 +272,33 @@ const authMiddleware = async (c, next) => {
     // 1. Try EdDSA (Asymmetric) from KV first
     const keys = await KeyManager.getKeys(c.env);
     if (keys?.public) {
-      const isValid = await jwt.verify(token, keys.public, 'EdDSA');
-      if (isValid) {
-        c.set('user', jwt.decode(token).payload);
+      try {
+        const publicKey = await jose.importSPKI(atob(keys.public), 'EdDSA');
+        const { payload } = await jose.jwtVerify(token, publicKey);
+        c.set('user', payload);
         return await next();
-      }
-      
-      // Check previous key during grace period
-      const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
-      if (prevKeys?.public) {
-        const isPrevValid = await jwt.verify(token, prevKeys.public, 'EdDSA');
-        if (isPrevValid) {
-          c.set('user', jwt.decode(token).payload);
-          return await next();
+      } catch (e) {
+        // Check previous key during grace period
+        const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
+        if (prevKeys?.public) {
+          try {
+            const prevPublicKey = await jose.importSPKI(atob(prevKeys.public), 'EdDSA');
+            const { payload } = await jose.jwtVerify(token, prevPublicKey);
+            c.set('user', payload);
+            return await next();
+          } catch (e2) {}
         }
       }
     }
 
     // 2. Fallback to Legacy HMAC (JWT_SECRET)
-    const legacyValid = await jwt.verify(token, c.env.JWT_SECRET || 'secret');
-    if (legacyValid) {
-      c.set('user', jwt.decode(token).payload);
+    const secret = c.env.JWT_SECRET || 'secret';
+    const hmacKey = await jose.importSecret(new TextEncoder().encode(secret));
+    try {
+      const { payload } = await jose.jwtVerify(token, hmacKey);
+      c.set('user', payload);
       return await next();
-    }
+    } catch (e) {}
 
     return c.json({ error: 'Invalid or expired token', requestId: c.get('requestId') }, 401);
   } catch (error) {
@@ -502,21 +526,35 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
   // 1. Try EdDSA Asymmetric Signing
   const keys = await KeyManager.getKeys(env);
   if (keys?.private) {
-    const token = await jwt.sign(payload, keys.private, 'EdDSA');
-    const refreshToken = await jwt.sign(
-      { userId, exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60) },
-      keys.private,
-      'EdDSA'
-    );
+    const privateKey = await jose.importPKCS8(atob(keys.private), 'EdDSA');
+    const token = await new jose.SignJWT(payload)
+      .setProtectedHeader({ alg: 'EdDSA', kid: keys.kid })
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(privateKey);
+    const refreshToken = await new jose.SignJWT({ userId })
+      .setProtectedHeader({ alg: 'EdDSA', kid: keys.kid })
+      .setIssuedAt()
+      .setExpirationTime('7d')
+      .sign(privateKey);
     return { token, refreshToken, alg: 'EdDSA' };
   }
 
   // 2. Fallback to Legacy HMAC
-  const token = await jwt.sign(payload, env.JWT_SECRET || 'secret');
-  const refreshToken = await jwt.sign(
-    { userId, exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60) },
-    env.JWT_REFRESH_SECRET || 'secret'
-  );
+  const secret = env.JWT_SECRET || 'secret';
+  const hmacKey = await jose.importSecret(new TextEncoder().encode(secret));
+  const token = await new jose.SignJWT(payload)
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(hmacKey);
+  const refreshSecret = env.JWT_REFRESH_SECRET || 'secret';
+  const refreshKey = await jose.importSecret(new TextEncoder().encode(refreshSecret));
+  const refreshToken = await new jose.SignJWT({ userId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('7d')
+    .sign(refreshKey);
   return { token, refreshToken, alg: 'HS256' };
 }
 
@@ -1010,6 +1048,11 @@ app.delete('/api/v1/organizations/:org_id/services/:serviceId', authMiddleware, 
 // --- Partner Summary Report ---
 app.get('/api/v1/organizations/:org_id/reports/partner-summary', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
   const orgId = c.get('organizationId');
+  const cacheKey = `partner-summary:${orgId}`;
+  
+  const cached = await CacheService.get(c, cacheKey);
+  if (cached) return c.json(cached);
+
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   
   const { data: members } = await db
@@ -1057,7 +1100,7 @@ app.get('/api/v1/organizations/:org_id/reports/partner-summary', authMiddleware,
     };
   });
   
-  return c.json({
+  const result = {
     period: { start: startOfYear, end: new Date().toISOString(), type: 'year-to-date' },
     ytdIncome,
     ytdExpenses,
@@ -1065,7 +1108,10 @@ app.get('/api/v1/organizations/:org_id/reports/partner-summary', authMiddleware,
     ytdWithdrawals,
     ytdNetProfit,
     partnerBreakdown
-  });
+  };
+  
+  await CacheService.set(c, cacheKey, result, 300);
+  return c.json(result);
 });
 
 // --- P&L Report ---
@@ -1075,6 +1121,10 @@ app.get('/api/v1/organizations/:org_id/reports/profit-loss', authMiddleware, org
   const year = parseInt(c.req.query('year')) || new Date().getFullYear();
   const month = parseInt(c.req.query('month')) || new Date().getMonth() + 1;
   const quarter = parseInt(c.req.query('quarter')) || 1;
+  
+  const cacheKey = `profit-loss:${orgId}:${period}:${year}:${month}:${quarter}`;
+  const cached = await CacheService.get(c, cacheKey);
+  if (cached) return c.json(cached);
   
   let startDate, endDate;
   
@@ -1153,7 +1203,7 @@ app.get('/api/v1/organizations/:org_id/reports/profit-loss', authMiddleware, org
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5);
   
-  return c.json({
+  const result = {
     period: { start: startDate, end: endDate, type: period },
     income,
     expenses,
@@ -1164,7 +1214,10 @@ app.get('/api/v1/organizations/:org_id/reports/profit-loss', authMiddleware, org
     partnerBreakdown,
     topExpenses,
     transactionCount: transactions.length
-  });
+  };
+  
+  await CacheService.set(c, cacheKey, result, 60);
+  return c.json(result);
 });
 
 // ════════════════════════════════════════════════════════════════════════
@@ -1427,9 +1480,12 @@ app.get('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContext
 });
 
 // --- Legacy Business Routes ---
+// DEPRECATED: These routes are deprecated. Use /api/v1/organizations/:org_id instead.
 
 app.get('/api/businesses/:businessId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
   const organization = c.get('organization');
+  c.res.headers.set('Deprecation', 'true');
+  c.res.headers.set('Link', '</api/v1/organizations/:org_id>; rel="alternate"');
   return c.json({ id: organization.id, name: organization.name, status: organization.status, subscription_tier: organization.subscription_tier });
 });
 
@@ -1437,6 +1493,8 @@ app.get('/api/businesses/:businessId/transactions', authMiddleware, organization
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data, error } = await db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).order('created_at', { ascending: false });
+  c.res.headers.set('Deprecation', 'true');
+  c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
   return error ? c.json({ error: error.message }, 500) : c.json(data);
 });
 
@@ -1453,8 +1511,9 @@ app.post('/api/businesses/:businessId/transactions', authMiddleware, organizatio
       await updateDynamicOwnership(orgId, db);
     }
 
-    // Check budgets and create alerts
     const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount, body.partner_id, db);
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
     return c.json({ ...data, new_budget_alerts: newAlerts }, 201);
   } catch (e) {
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
@@ -1466,6 +1525,8 @@ app.get('/api/businesses/:businessId/members', authMiddleware, organizationConte
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data, error } = await db.from('business_members').select('*').eq('business_id', orgId);
+  c.res.headers.set('Deprecation', 'true');
+  c.res.headers.set('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
   return error ? c.json({ error: error.message }, 500) : c.json(data);
 });
 
@@ -1476,6 +1537,8 @@ app.post('/api/businesses/:businessId/invite-partner', authMiddleware, organizat
   const { data: userRecord } = await db.from('users').select('id').eq('email', email).single();
   if (!userRecord) return c.json({ error: 'User not found' }, 404);
   const { data, error } = await db.from('business_members').insert({ business_id: orgId, user_id: userRecord.id, member_name: partnerName, role: role || 'MEMBER', ownership_percentage: ownership || 0 }).select().single();
+  c.res.headers.set('Deprecation', 'true');
+  c.res.headers.set('Link', '</api/v1/auth/invite>; rel="alternate"');
   return error ? c.json({ error: error.message }, 500) : c.json(data);
 });
 
@@ -1499,6 +1562,7 @@ app.get('/api/businesses/:businessId/settlements/calculate', authMiddleware, org
     } else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
     else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
   });
+  c.res.headers.set('Deprecation', 'true');
   return c.json({ income, expense, netProfit: income - expense, balances });
 });
 
@@ -1506,6 +1570,8 @@ app.get('/api/businesses/:businessId/services', authMiddleware, organizationCont
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
+  c.res.headers.set('Deprecation', 'true');
+  c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
   return error ? c.json({ error: error.message }, 500) : c.json(data);
 });
 
@@ -1514,6 +1580,8 @@ app.post('/api/businesses/:businessId/services', authMiddleware, organizationCon
   const body = await c.req.json();
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
+  c.res.headers.set('Deprecation', 'true');
+  c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
   return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
 });
 
@@ -1521,6 +1589,7 @@ app.delete('/api/businesses/:businessId/services/:serviceId', authMiddleware, or
   const serviceId = c.req.param('serviceId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
+  c.res.headers.set('Deprecation', 'true');
   return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
 });
 

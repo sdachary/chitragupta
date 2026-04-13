@@ -208,6 +208,138 @@ CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(created_at DESC
 CREATE INDEX IF NOT EXISTS idx_audit_logs_org ON audit_logs(organization_id, created_at DESC);
 
 -- ============================================
+-- ROW LEVEL SECURITY POLICIES
+-- ============================================
+
+-- Enable RLS on all tables
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE businesses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE business_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE service_gst_config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tds_tracking ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budget_alerts ENABLE ROW LEVEL SECURITY;
+
+-- USERS: Users can read their own row, owners can read all org members
+CREATE POLICY "Users can view own profile" ON users
+    FOR SELECT USING (auth.uid() = id);
+
+CREATE POLICY "Users can update own profile" ON users
+    FOR UPDATE USING (auth.uid() = id);
+
+-- ORGANIZATIONS: Members can read their orgs
+CREATE POLICY "Org members can view orgs" ON organizations
+    FOR SELECT USING (
+        id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+        OR id IN (SELECT organization_id FROM business_members WHERE auth.uid() = user_id)
+    );
+
+CREATE POLICY "Org owners can update orgs" ON organizations
+    FOR UPDATE USING (
+        id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- BUSINESSES: Owners can manage their businesses
+CREATE POLICY "Business owners can view businesses" ON businesses
+    FOR SELECT USING (
+        owner_id = auth.uid()
+        OR organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+CREATE POLICY "Business owners can manage businesses" ON businesses
+    FOR ALL USING (owner_id = auth.uid());
+
+-- BUSINESS_MEMBERS: Org members can view, owners can manage
+CREATE POLICY "Members can view business members" ON business_members
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+        OR organization_id IN (SELECT organization_id FROM business_members WHERE auth.uid() = user_id)
+    );
+
+CREATE POLICY "Owners can manage business members" ON business_members
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- SERVICES: Org members can view, owners can manage
+CREATE POLICY "Members can view services" ON services
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+CREATE POLICY "Owners can manage services" ON services
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role IN ('owner', 'admin'))
+    );
+
+-- TRANSACTIONS: Org members can view, creators can manage
+CREATE POLICY "Members can view transactions" ON transactions
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+CREATE POLICY "Members can manage transactions" ON transactions
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+-- INVOICES: Org members can view, owners can manage
+CREATE POLICY "Members can view invoices" ON invoices
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+CREATE POLICY "Owners can manage invoices" ON invoices
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- BUDGETS: Org members can view, owners can manage
+CREATE POLICY "Members can view budgets" ON budgets
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+CREATE POLICY "Owners can manage budgets" ON budgets
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- AUDIT_LOGS: Only owners can view/manage
+CREATE POLICY "Owners can view audit logs" ON audit_logs
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- SERVICE_GST_CONFIG: Owners can manage
+CREATE POLICY "Owners can manage gst config" ON service_gst_config
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- TDS_TRACKING: Org members can view, owners can manage
+CREATE POLICY "Members can view tds tracking" ON tds_tracking
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+CREATE POLICY "Owners can manage tds tracking" ON tds_tracking
+    FOR ALL USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id AND role = 'owner')
+    );
+
+-- BUDGET_ALERTS: Org members can view
+CREATE POLICY "Members can view budget alerts" ON budget_alerts
+    FOR SELECT USING (
+        organization_id IN (SELECT organization_id FROM users WHERE auth.uid() = users.id)
+    );
+
+-- ============================================
 -- PERMISSIONS (Run Last)
 -- ============================================
 
