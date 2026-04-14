@@ -1,7 +1,12 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createClient } from '@supabase/supabase-js';
-import * as jose from 'jose';
+import { 
+  importSPKI, 
+  importPKCS8, 
+  SignJWT, 
+  jwtVerify 
+} from 'jose';
 import { z } from 'zod';
 
 const app = new Hono();
@@ -78,6 +83,9 @@ const getSupabase = (env) => {
   if (!env.SUPABASE_URL) throw new Error("CONFIG_ERROR: SUPABASE_URL is required.");
   if (!env.SUPABASE_ANON_KEY) throw new Error("CONFIG_ERROR: SUPABASE_ANON_KEY is required.");
   const schema = env.SUPABASE_SCHEMA || 'public';
+  if (typeof createClient !== 'function') {
+    throw new Error("IMPORT_ERROR: createClient is not a function. Check @supabase/supabase-js version.");
+  }
   return createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, { db: { schema } });
 };
 
@@ -85,6 +93,9 @@ const getSupabaseAdmin = (env) => {
   if (!env.SUPABASE_URL) throw new Error("CONFIG_ERROR: SUPABASE_URL is required.");
   if (!env.SUPABASE_SERVICE_ROLE_KEY) return null;
   const schema = env.SUPABASE_SCHEMA || 'public';
+  if (typeof createClient !== 'function') {
+    throw new Error("IMPORT_ERROR: createClient is not a function. Check @supabase/supabase-js version.");
+  }
   return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { db: { schema } });
 };
 
@@ -152,11 +163,22 @@ async function hashPassword(password) {
 }
 
 async function verifyPassword(password, storedHash) {
+  if (!storedHash) throw new Error("AUTH_ERROR: Stored password hash is missing.");
+  
   if (storedHash.startsWith('pbkdf2:')) {
-    const [_, iterStr, saltBase64, hashBase64] = storedHash.split(':');
+    const parts = storedHash.split(':');
+    if (parts.length < 4) throw new Error("AUTH_ERROR: Invalid password hash format.");
+    
+    const [_, iterStr, saltBase64, hashBase64] = parts;
     const iterations = parseInt(iterStr);
+    
+    if (typeof atob !== 'function') throw new Error("RUNTIME_ERROR: atob is not available in this environment.");
+    
     const salt = new Uint8Array(atob(saltBase64).split('').map(c => c.charCodeAt(0)));
     const expectedHash = atob(hashBase64);
+    
+    if (!crypto?.subtle?.importKey) throw new Error("RUNTIME_ERROR: crypto.subtle.importKey is not available.");
+    
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), { name: 'PBKDF2' }, false, ['deriveBits']);
     const actualHash = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
     const actualHashStr = String.fromCharCode(...new Uint8Array(actualHash));
@@ -273,8 +295,9 @@ const authMiddleware = async (c, next) => {
     const keys = await KeyManager.getKeys(c.env);
     if (keys?.public) {
       try {
-        const publicKey = await jose.importSPKI(atob(keys.public), 'EdDSA');
-        const { payload } = await jose.jwtVerify(token, publicKey);
+        if (typeof importSPKI !== 'function') throw new Error("IMPORT_ERROR: importSPKI is not a function.");
+        const publicKey = await importSPKI(atob(keys.public), 'EdDSA');
+        const { payload } = await jwtVerify(token, publicKey);
         c.set('user', payload);
         return await next();
       } catch (e) {
@@ -282,8 +305,8 @@ const authMiddleware = async (c, next) => {
         const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
         if (prevKeys?.public) {
           try {
-            const prevPublicKey = await jose.importSPKI(atob(prevKeys.public), 'EdDSA');
-            const { payload } = await jose.jwtVerify(token, prevPublicKey);
+            const prevPublicKey = await importSPKI(atob(prevKeys.public), 'EdDSA');
+            const { payload } = await jwtVerify(token, prevPublicKey);
             c.set('user', payload);
             return await next();
           } catch (e2) {}
@@ -293,9 +316,9 @@ const authMiddleware = async (c, next) => {
 
     // 2. Fallback to Legacy HMAC (JWT_SECRET)
     const secret = c.env.JWT_SECRET || 'secret';
-    const hmacKey = await jose.importSecret(new TextEncoder().encode(secret));
+    const hmacKey = new TextEncoder().encode(secret);
     try {
-      const { payload } = await jose.jwtVerify(token, hmacKey);
+      const { payload } = await jwtVerify(token, hmacKey);
       c.set('user', payload);
       return await next();
     } catch (e) {}
@@ -526,13 +549,14 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
   // 1. Try EdDSA Asymmetric Signing
   const keys = await KeyManager.getKeys(env);
   if (keys?.private) {
-    const privateKey = await jose.importPKCS8(atob(keys.private), 'EdDSA');
-    const token = await new jose.SignJWT(payload)
+    if (typeof importPKCS8 !== 'function') throw new Error("IMPORT_ERROR: importPKCS8 is not a function.");
+    const privateKey = await importPKCS8(atob(keys.private), 'EdDSA');
+    const token = await new SignJWT(payload)
       .setProtectedHeader({ alg: 'EdDSA', kid: keys.kid })
       .setIssuedAt()
       .setExpirationTime('1h')
       .sign(privateKey);
-    const refreshToken = await new jose.SignJWT({ userId })
+    const refreshToken = await new SignJWT({ userId })
       .setProtectedHeader({ alg: 'EdDSA', kid: keys.kid })
       .setIssuedAt()
       .setExpirationTime('7d')
@@ -542,15 +566,15 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
 
   // 2. Fallback to Legacy HMAC
   const secret = env.JWT_SECRET || 'secret';
-  const hmacKey = await jose.importSecret(new TextEncoder().encode(secret));
-  const token = await new jose.SignJWT(payload)
+  const hmacKey = new TextEncoder().encode(secret);
+  const token = await new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('1h')
     .sign(hmacKey);
   const refreshSecret = env.JWT_REFRESH_SECRET || 'secret';
-  const refreshKey = await jose.importSecret(new TextEncoder().encode(refreshSecret));
-  const refreshToken = await new jose.SignJWT({ userId })
+  const refreshKey = new TextEncoder().encode(refreshSecret);
+  const refreshToken = await new SignJWT({ userId })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('7d')
@@ -662,7 +686,8 @@ app.post('/api/auth/login', async (c) => {
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     if (e.message.includes('EDGE_RESOURCE_LIMIT')) return c.json({ error: e.message, code: 'UPGRADE_REQUIRED' }, 429);
     if (e.message.includes('CONFIG_ERROR')) return c.json({ error: e.message }, 500);
-    return c.json({ error: e.message }, 401); 
+    if (e.message.includes('IMPORT_ERROR') || e.message.includes('RUNTIME_ERROR')) return c.json({ error: e.message }, 500);
+    return c.json({ error: e.message || "Unknown authentication error" }, 401); 
   }
 });
 
