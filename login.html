@@ -83,7 +83,7 @@
         
         // Redirect to dashboard if already authenticated
         if (auth.isAuthenticated()) {
-            window.location.href = 'index.html';
+            window.location.href = 'dashboard.html';
         }
         
         const form = document.getElementById('login-form');
@@ -100,7 +100,7 @@
 
             try {
                 await auth.login({ email, password });
-                window.location.href = 'index.html';
+                window.location.href = 'dashboard.html';
             } catch (err) {
                 console.error('Login error:', err);
                 errorEl.textContent = err.error || err.message || 'Login failed. Please check your credentials.';

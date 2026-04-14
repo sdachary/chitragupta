@@ -84,7 +84,7 @@
         
         // Redirect to dashboard if already authenticated
         if (auth.isAuthenticated()) {
-            window.location.href = 'index.html';
+            window.location.href = 'dashboard.html';
         }
         
         const form = document.getElementById('signup-form');
@@ -103,7 +103,7 @@
 
             try {
                 await auth.signup({ fullName, businessName, email, password });
-                window.location.href = 'index.html';
+                window.location.href = 'dashboard.html';
             } catch (err) {
                 console.error('Signup error:', err);
                 errorEl.textContent = err.error || err.message || 'Signup failed. Please try again.';
