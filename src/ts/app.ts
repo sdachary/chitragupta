@@ -131,6 +131,13 @@ function render() {
   renderPartners();
   renderServices();
   populateServiceSelect();
+  populateEditPartnerSelect();
+}
+
+function isAuthorizedToManageTransactions(): boolean {
+  const userId = localStorage.getItem('userId');
+  const currentUser = state.members.find(m => m.user_id === userId);
+  return currentUser?.role === 'OWNER' || currentUser?.role === 'ADMIN';
 }
 
 function renderDashboard() {
@@ -304,12 +311,14 @@ function getFilteredTransactions(): Transaction[] {
 
 function renderTransactionList(txns: any[], container: HTMLElement) {
   let html = '';
+  const canManage = isAuthorizedToManageTransactions();
+  
   txns.forEach(t => {
     const partnerName = t.partner?.member_name || 'Shop';
     const serviceName = t.service?.name ? `<span class="txn-service-tag">${t.service.name}</span>` : '';
     
     html += `
-      <div class="txn-item">
+      <div class="txn-item" data-id="${t.id}">
         <div class="txn-icon ${t.type}">
           <span class="material-icons-round">${getTxnIcon(t.type)}</span>
         </div>
@@ -319,10 +328,88 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
         </div>
         <div class="txn-partner">${partnerName}</div>
         <div class="txn-amount ${t.type}">${formatMoney(t.amount)}</div>
+        ${canManage ? `
+          <div class="txn-actions">
+            <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
+            <button class="icon-btn delete-txn-btn" title="Delete"><span class="material-icons-round">delete</span></button>
+          </div>
+        ` : ''}
       </div>
     `;
   });
   container.innerHTML = html || '<div class="empty-state">No transactions yet.</div>';
+
+  if (canManage) {
+    container.querySelectorAll('.edit-txn-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
+        if (id) openEditTransactionModal(id);
+      });
+    });
+
+    container.querySelectorAll('.delete-txn-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
+        if (id && confirm('Are you sure you want to delete this transaction? This cannot be undone.')) {
+          deleteTransaction(id);
+        }
+      });
+    });
+  }
+}
+
+async function deleteTransaction(txnId: string) {
+  try {
+    setLoading(true);
+    const organizationId = localStorage.getItem('organizationId');
+    await api.delete(`/businesses/${organizationId}/transactions/${txnId}`);
+    
+    // Refresh all data since deletion might affect balances and ownership
+    const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
+    state.transactions = updatedTxns;
+    render();
+    showToast('Transaction deleted successfully', 'success');
+  } catch (error: any) {
+    showToast(error.message || 'Failed to delete transaction', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function openEditTransactionModal(txnId: string) {
+  const t = state.transactions.find(t => t.id === txnId);
+  if (!t) return;
+
+  const form = document.getElementById('form-edit-transaction') as HTMLFormElement;
+  if (!form) return;
+
+  form.dataset.id = txnId;
+  
+  // Set type
+  const typeRadios = form.querySelectorAll('input[name="editTxnType"]') as NodeListOf<HTMLInputElement>;
+  typeRadios.forEach(r => {
+    r.checked = r.value === t.type;
+  });
+
+  // Set values
+  (document.getElementById('editTxnAmount') as HTMLInputElement).value = String(t.amount);
+  (document.getElementById('editTxnDesc') as HTMLInputElement).value = t.description;
+  
+  // Set partner
+  const partnerSelect = document.getElementById('editTxnPartner') as HTMLSelectElement;
+  partnerSelect.value = t.partner_id || 'shop';
+
+  // Toggle service info
+  const serviceDetails = document.getElementById('edit-income-details');
+  if (serviceDetails) {
+    serviceDetails.style.display = t.type === 'income' ? 'block' : 'none';
+  }
+
+  // Set service
+  const serviceSelect = document.getElementById('editTxnService') as HTMLSelectElement;
+  serviceSelect.value = t.service_id || '';
+
+  openModal('modal-edit-transaction');
 }
 
 function getTxnIcon(type: string) {
@@ -532,13 +619,26 @@ function exportTransactionsCSV() {
 }
 
 function populateServiceSelect() {
-  const serviceSelect = document.getElementById('txnService');
-  if (serviceSelect) {
-    let html = '<option value="">Select Service (Optional)</option>';
-    state.services.forEach(s => {
-      html += `<option value="${s.id}">${s.name} (₹${s.price_per_unit})</option>`;
+  const serviceSelects = [document.getElementById('txnService'), document.getElementById('editTxnService')];
+  serviceSelects.forEach(select => {
+    if (select) {
+      let html = '<option value="">Select Service (Optional)</option>';
+      state.services.forEach(s => {
+        html += `<option value="${s.id}">${s.name} (₹${s.price_per_unit})</option>`;
+      });
+      (select as HTMLSelectElement).innerHTML = html;
+    }
+  });
+}
+
+function populateEditPartnerSelect() {
+  const partnerSelect = document.getElementById('editTxnPartner') as HTMLSelectElement;
+  if (partnerSelect) {
+    let options = '<option value="shop">Shop / Both</option>';
+    state.members.forEach(m => {
+      options += `<option value="${m.id}">${m.member_name}</option>`;
     });
-    serviceSelect.innerHTML = html;
+    partnerSelect.innerHTML = options;
   }
 }
 
@@ -608,23 +708,26 @@ function setupEventListeners() {
 
 
   // Toggle Service selection based on transaction type
-  document.querySelectorAll('input[name="txnType"]').forEach(radio => {
+  document.querySelectorAll('input[name="txnType"], input[name="editTxnType"]').forEach(radio => {
     radio.addEventListener('change', (e) => {
       const type = (e.target as HTMLInputElement).value;
-      const incomeDetails = document.getElementById('income-details');
+      const name = (e.target as HTMLInputElement).name;
+      const isEdit = name === 'editTxnType';
+      
+      const incomeDetails = document.getElementById(isEdit ? 'edit-income-details' : 'income-details');
       if (incomeDetails) {
         incomeDetails.style.display = type === 'income' ? 'block' : 'none';
       }
 
-      const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
+      const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement;
       if (partnerSelect) {
-        const shopOption = partnerSelect.querySelector('option[value="shop"]') as HTMLOptionElement;
+        const shopOption = partnerSelect.querySelector('option[value="shop"], option[value="both"]') as HTMLOptionElement;
         if (type === 'income' || type === 'expense') {
           if (shopOption) shopOption.style.display = '';
-          partnerSelect.value = 'shop';
+          partnerSelect.value = shopOption.value;
         } else {
           if (shopOption) shopOption.style.display = 'none';
-          if (partnerSelect.value === 'shop' || partnerSelect.value === '') {
+          if (partnerSelect.value === 'shop' || partnerSelect.value === 'both' || partnerSelect.value === '') {
              partnerSelect.value = state.members[0]?.id || '';
           }
         }
@@ -633,15 +736,18 @@ function setupEventListeners() {
   });
 
   // Handle service price change in transaction form
-  document.getElementById('txnService')?.addEventListener('change', (e) => {
-    const serviceId = (e.target as HTMLSelectElement).value;
-    const service = state.services.find(s => s.id === serviceId);
-    if (service) {
-      const amountInput = document.getElementById('txnAmount') as HTMLInputElement;
-      const descInput = document.getElementById('txnDesc') as HTMLInputElement;
-      amountInput.value = String(service.price_per_unit);
-      descInput.value = service.name;
-    }
+  [document.getElementById('txnService'), document.getElementById('editTxnService')].forEach(select => {
+    select?.addEventListener('change', (e) => {
+      const isEdit = (e.target as HTMLElement).id === 'editTxnService';
+      const serviceId = (e.target as HTMLSelectElement).value;
+      const service = state.services.find(s => s.id === serviceId);
+      if (service) {
+        const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
+        const descInput = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc') as HTMLInputElement;
+        amountInput.value = String(service.price_per_unit);
+        descInput.value = service.name;
+      }
+    });
   });
 
   // Filter & Search
@@ -677,12 +783,13 @@ function setupEventListeners() {
     const serviceId = document.getElementById('txnService') as HTMLSelectElement;
 
     try {
+      setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
       await api.post(`/businesses/${organizationId}/transactions`, {
         type: type.value,
         amount: Number(amount.value),
         description: desc.value,
-        partner_id: partnerId.value === 'shop' || !partnerId.value ? null : partnerId.value,
+        partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
         service_id: serviceId.value || null
       });
 
@@ -692,8 +799,46 @@ function setupEventListeners() {
       render();
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
       (e.target as HTMLFormElement).reset();
+      showToast('Transaction saved', 'success');
     } catch (error) {
-      alert('Failed to save transaction: ' + (error as Error).message);
+      showToast('Failed to save transaction: ' + (error as Error).message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('form-edit-transaction')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const txnId = form.dataset.id;
+    const type = document.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
+    const amount = document.getElementById('editTxnAmount') as HTMLInputElement;
+    const desc = document.getElementById('editTxnDesc') as HTMLInputElement;
+    const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
+    const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
+
+    try {
+      setLoading(true);
+      const organizationId = localStorage.getItem('organizationId');
+      await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
+        type: type.value,
+        amount: Number(amount.value),
+        description: desc.value,
+        partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+        service_id: serviceId.value || null
+      });
+
+      // Refetch transactions to get populated data
+      const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
+      state.transactions = updatedTxns;
+      render();
+      closeModal(form.closest('.modal-overlay') as HTMLElement);
+      form.reset();
+      showToast('Transaction updated', 'success');
+    } catch (error) {
+      showToast('Failed to update transaction: ' + (error as Error).message, 'error');
+    } finally {
+      setLoading(false);
     }
   });
 

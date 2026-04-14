@@ -513,26 +513,77 @@ select {
   background: var(--muted);
 }
 
-.txn-info {
+.txn-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--muted);
+  color: var(--mutedForeground);
 }
 
-.txn-desc {
-  font-weight: 500;
-  margin-bottom: var(--space-1);
+.txn-icon.income { color: var(--success); background: rgba(34, 197, 94, 0.1); }
+.txn-icon.expense { color: var(--error); background: rgba(239, 68, 68, 0.1); }
+.txn-icon.investment { color: var(--info); background: rgba(59, 130, 246, 0.1); }
+.txn-icon.withdrawal { color: var(--warning); background: rgba(245, 158, 11, 0.1); }
+
+.txn-details {
+  flex: 1;
+  margin-left: var(--space-4);
 }
 
-.txn-meta {
+.txn-details h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.txn-details p {
+  margin: 0;
   font-size: var(--text-xs);
   color: var(--mutedForeground);
-  font-family: var(--font-mono);
+}
+
+.txn-partner {
+  font-size: var(--text-xs);
+  color: var(--mutedForeground);
+  font-weight: 500;
+  margin: 0 var(--space-4);
+  background: var(--muted);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
 }
 
 .txn-amount {
   font-family: var(--font-mono);
-  font-size: var(--text-lg);
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 700;
+  text-align: right;
+  min-width: 100px;
+}
+
+.txn-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: var(--space-4);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.transaction-item:hover .txn-actions {
+  opacity: 1;
+}
+
+.txn-service-tag {
+  font-size: 10px;
+  background: var(--accent);
+  color: var(--background);
+  padding: 1px 4px;
+  border-radius: 2px;
+  margin-left: 4px;
+  vertical-align: middle;
 }
 
 .txn-amount.income { color: var(--success); }

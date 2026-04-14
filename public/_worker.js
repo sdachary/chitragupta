@@ -1546,6 +1546,54 @@ app.post('/api/businesses/:businessId/transactions', authMiddleware, organizatio
   }
 });
 
+app.patch('/api/businesses/:businessId/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const orgId = c.get('organizationId');
+    const txnId = c.req.param('txnId');
+    const body = TransactionSchema.partial().parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    
+    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+    if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+
+    const { data, error } = await db.from('transactions').update(body).eq('id', txnId).eq('business_id', orgId).select().single();
+    if (error) throw error;
+
+    if (existing.type === 'investment' || existing.type === 'withdrawal' || body.type === 'investment' || body.type === 'withdrawal') {
+      await updateDynamicOwnership(orgId, db);
+    }
+
+    await logAudit(c, 'update', 'transaction', txnId, existing, data);
+    return c.json(data);
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.delete('/api/businesses/:businessId/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const orgId = c.get('organizationId');
+    const txnId = c.req.param('txnId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+    if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+
+    const { error } = await db.from('transactions').delete().eq('id', txnId).eq('business_id', orgId);
+    if (error) throw error;
+
+    if (existing.type === 'investment' || existing.type === 'withdrawal') {
+      await updateDynamicOwnership(orgId, db);
+    }
+
+    await logAudit(c, 'delete', 'transaction', txnId, existing, null);
+    return c.json({ success: true });
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
 app.get('/api/businesses/:businessId/members', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
