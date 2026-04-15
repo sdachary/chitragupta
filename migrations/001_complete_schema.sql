@@ -341,18 +341,20 @@ CREATE POLICY "Members can view budget alerts" ON budget_alerts
 
 -- ============================================
 -- PERMISSIONS (Run Last)
+-- NOTE: chitragupta is an internal schema - NOT exposed to PostgREST
+-- Only service_role (backend) has access
 -- ============================================
 
--- Grant Permissions
-GRANT USAGE ON SCHEMA chitragupta TO anon, authenticated, service_role;
-GRANT ALL ON ALL TABLES IN SCHEMA chitragupta TO anon, authenticated, service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA chitragupta TO anon, authenticated, service_role;
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA chitragupta TO anon, authenticated, service_role;
+-- Grant Permissions to service_role only (internal backend access)
+GRANT USAGE ON SCHEMA chitragupta TO service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA chitragupta TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA chitragupta TO service_role;
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA chitragupta TO service_role;
 
--- Set Default Privileges
-ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON TABLES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
+-- Set Default Privileges for service_role only
+ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON SEQUENCES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO service_role;
 
 -- ============================================
 -- DONE
