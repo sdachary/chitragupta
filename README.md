@@ -1,124 +1,117 @@
 # Chitragupta — Financial Settlement Engine
 
-**Chitragupta** is the high-fidelity financial ledger for business partnerships. It provides an automated, emerald-accented command center for tracking shared investments, daily sales revenue, and profit settlements.
+**Chitragupta** is a high-fidelity financial ledger for business partnerships. It provides an automated command center for tracking shared investments, daily sales revenue, and profit settlements.
 
 ---
 
-## What's New (April 2026)
+## 🚀 Features
 
+### Core Features
 | Feature | Description |
 |---------|-------------|
-| **Ledger Console** | Clean, professional UI driven by Inter and JetBrains Mono |
+| **Multi-Organization** | Support for multiple organizations per user |
+| **Partner Management** | Multi-partner ownership split with automated sharing |
+| **Transaction Tracking** | Income, Expense, Capital categories |
+| **Service Management** | Track services with GST configurations |
 | **Atomic Settlement** | One-click balancing of partner investments vs. withdrawals |
-| **Revenue Stream** | Real-time transaction categories (Income, Expense, Capital) |
-| **Partner Mesh** | Multi-partner ownership split with automated sharing logic |
-| **PWA Native** | Installable offline-first ledger with service workers |
+
+### Reporting
+| Report | Endpoint |
+|--------|----------|
+| Partner Summary | `/api/v1/organizations/:org_id/reports/partner-summary` |
+| Profit & Loss | `/api/v1/organizations/:org_id/reports/profit-loss` |
+| GST Tax | `/api/v1/organizations/:org_id/reports/tax/gst` |
+| Tax Summary | `/api/v1/organizations/:org_id/reports/tax/summary` |
+| Tax Export | `/api/v1/organizations/:org_id/reports/tax/export` |
+| TDS Reports | `/api/v1/organizations/:org_id/tds` |
+
+### Authentication & Security
+- **EdDSA JWT** with automatic key rotation (90 days)
+- **RBAC**: Owner, Admin, Member, Viewer roles
+- **Organization Context**: Multi-tenant isolation
+- **Subscription Checks**: Rate limiting per plan
+- **JWKS Endpoint**: `/.well-known/jwks.json` for token verification
+
+### API Endpoints
+
+#### Auth
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/auth/signup` | User registration |
+| POST | `/api/auth/login` | User login |
+| POST | `/api/logout` | User logout |
+| POST | `/api/v1/auth/switch-org` | Switch organization context |
+| GET | `/api/v1/auth/orgs` | List user organizations |
+| POST | `/api/v1/auth/invite` | Invite members to org |
+
+#### Organizations
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET/POST | `/api/v1/organizations` | List/Create organizations |
+| GET/PUT/DELETE | `/api/v1/organizations/:org_id` | CRUD operations |
+| GET | `/api/v1/organizations/:org_id/members` | List members |
+| GET | `/api/v1/organizations/:org_id/transactions` | List transactions |
+
+#### Transactions
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/organizations/:org_id/transactions` | List transactions |
+| POST | `/api/v1/organizations/:org_id/transactions` | Create transaction |
+| DELETE | `/api/v1/organizations/:org_id/transactions/:txnId` | Delete transaction |
+
+#### Services
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/organizations/:org_id/services` | List services |
+| POST | `/api/v1/organizations/:org_id/services` | Create service |
+| DELETE | `/api/v1/organizations/:org_id/services/:serviceId` | Delete service |
+| POST | `/api/v1/organizations/:org_id/services/:serviceId/gst-config` | Configure GST |
+
+#### Tax
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/organizations/:org_id/tax/categorize` | Auto-categorize transactions |
+| GET/POST | `/api/v1/organizations/:org_id/tds` | TDS reports |
 
 ---
 
-## Architecture: Transaction Lifecycle & State
+## Deployment
 
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: Txn Created
-    Pending --> Validated: Auth Check
-    Validated --> Committed: Write to Supabase
-    Committed --> Computed: Aggregate Balances
-    
-    state "Settlement Logic" as SL {
-        Computed --> Reconciled: Check Partner Shares
-        Reconciled --> Adjusted: Post-Settlement Txn
-    }
-    
-    Adjusted --> [*]
-```
-
----
-
-## 🚀 Deployment Guide
-
-**Chitragupta**
-> **"Professional Settlement Hub" (Internal ID)** — Comprehensive ledger & accounting system.
-
-Deploy the **Chitragupta** settlement engine to Cloudflare Pages:
-
-### Configuration Settings
-| Setting | Value |
-|---------|-------|
-| **Project Name** | `chitragupta` |
-| **Framework Preset** | `None` |
-| **Build Command** | `npm run build` |
-| **Build Output Directory** | `dist` |
-| **Root Directory** | `/` |
-| **Compatibility Date** | `2024-11-05` |
-
-### Required Environment Variables (Critical)
-> [!IMPORTANT]
-> Configure these in Cloudflare **Settings > Functions > Environment Variables**. Without these, the ledger will fail to connect to your database.
-
-| Secret | Mandatory | Purpose |
-|---|---|---|
-| `SUPABASE_URL` | **Yes** | Your dedicated Supabase Project URL |
-| `SUPABASE_ANON_KEY` | **Yes** | Public API key (Vault-guarded) |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Yes** | Admin key for settlement overrides |
-| `SUPABASE_SCHEMA` | No | Default: `chitragupta` (Recommended) |
-
-### Functional Bindings (Identity Logic)
-Create this in **Settings > Functions > Bindings**:
-- **KV Namespace**: `AUTH_KEYS`
-  > This is required for the **Zero-Touch Asymmetric Auth** system to store encryption keys.
-| `SUPABASE_SCHEMA` | Database schema (default: `chitragupta`) |
-| `JWT_SECRET` | Secret for signing access tokens |
-| `JWT_REFRESH_SECRET` | Secret for signing long-lived refresh tokens |
-| `ALLOWED_ORIGINS` | Comma-separated list for CORS (e.g., `https://kanak.pages.dev`) |
-
----
-
-## 🔐 Zero-Touch Security Upgrade (Asymmetric EdDSA)
-Chitragupta now features an automated, zero-disruption security system that replaces manual `JWT_SECRET` rotation.
-
-### 1. Functional Bindings (Required)
-To enable auto-rotation at **Zero Cost**, you must create a KV Namespace in the Cloudflare Dashboard:
-- **Namespace Name**: `AUTH_KEYS`
-- **Variable Name**: `AUTH_KEYS`
-
-### 2. Automated Rotation
-- **Frequency**: Every 90 Days.
-- **Grace Period**: 24 Hours (Old keys remain valid for active sessions).
-- **Manual Trigger**: `npx wrangler scheduled --env production` (For testing).
-
-### 3. Public Key Discovery
-Your other services (Vishwakarma, Kanak, Indra) can now verify tokens without sharing secrets by fetching your Public Key Set:
-- **JWKS URL**: `https://chitragupta.pages.dev/.well-known/jwks.json`
-
----
-
-## 🛠️ Operational Tasks
-
+### Cloudflare Pages
 ```bash
-# Install dependencies
 npm install
-
-# Local Development
-npm run dev
-
-# Production Build
 npm run build
-
-# Direct Deployment
 npm run deploy
 ```
 
-## 📂 Structure
-- `/pages/_worker.js`: The core API logic and routing.
-- `/docs`: Detailed API reference and deployment guides.
-- `/wrangler.toml`: Cloudflare deployment configuration.
+### Environment Variables
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `SUPABASE_URL` | ✅ | Supabase project URL |
+| `SUPABASE_ANON_KEY` | ✅ | Public API key |
+| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Admin key |
+| `SUPABASE_SCHEMA` | No | Default: `chitragupta` |
+| `JWT_SECRET` | ✅ | Token signing secret |
+| `ALLOWED_ORIGINS` | ✅ | CORS whitelist |
 
-## 🚦 Getting Started
-1.  **Install Dependencies**: `npm install`
-2.  **Local Dev**: `npx wrangler dev`
-3.  **Deploy**: `npx wrangler deploy`
+### KV Bindings
+| Binding | Purpose |
+|----------|----------|
+| `AUTH_KEYS` | EdDSA key storage for auto-rotation |
+| `CACHE` | Report caching |
 
-## 📖 Documentation
-- [API Endpoints](docs/API_ENDPOINTS.md)
-- [Deployment Guide](docs/DEPLOYMENT.md)
+---
+
+## Tech Stack
+
+- Platform: Cloudflare Pages
+- Backend: Hono (CF Workers)
+- Database: Supabase PostgreSQL
+- Auth: EdDSA JWT with automatic rotation
+- Security: RBAC, rate limiting, security headers
+
+---
+
+## PWA Support
+
+Chitragupta includes service worker (`/public/sw.js`) for offline-first capability.
