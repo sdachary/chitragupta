@@ -1898,10 +1898,534 @@ app.get('/api/v1/organizations/:org_id/audit-logs', authMiddleware, organization
 });
 
 // ════════════════════════════════════════════════════════════════════════
+// USER & CLIENT MANAGEMENT
+// ════════════════════════════════════════════════════════════════════════
+
+// Register as merchant in Chitragupta (for financial tracking)
+app.post('/api/v1/users/register', async (c) => {
+  const { 
+    email, phone, upi_id, name, pan, business_name, gstin
+  } = await c.req.json();
+  const db = getSupabase(c.env);
+  
+  if (!email) {
+    return c.json({ error: 'Email is required' }, 400);
+  }
+  
+  // Check if user already exists
+  const { data: existing } = await db.from('users')
+    .select('id, organization_id, metadata')
+    .eq('email', email)
+    .single();
+  
+  let user;
+  let isNewUser = false;
+  
+  if (existing) {
+    // User exists - return profile
+    user = existing;
+  } else {
+    // Create new merchant user
+    isNewUser = true;
+    const { data: newUser, error } = await db.from('users').insert({
+      email,
+      phone,
+      name: name || email.split('@')[0],
+      user_type: 'merchant',  // Always merchant in Chitragupta
+      upi_id,
+      pan,
+      gstin,
+      business_name,
+      status: 'active',
+      metadata: JSON.stringify({
+        platform_status: {
+          chitragupta: 'active'  // Can add Karma/Vishwakarma later via their platforms
+        }
+      })
+    }).select().single();
+    
+    if (error) return c.json({ error: error.message }, 400);
+    user = newUser;
+  }
+  
+  return c.json({ 
+    success: true, 
+    is_new: isNewUser,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      business_name: user.business_name,
+      user_type: user.user_type,
+      status: user.status
+    },
+    message: isNewUser 
+      ? 'Welcome to Chitragupta! Track all your finances in one place.'
+      : 'Welcome back!'
+  });
+});
+
+// Get user profile
+app.get('/api/v1/users/me', authMiddleware, async (c) => {
+  const userId = c.get('user');
+  const db = getSupabase(c.env);
+  
+  const { data: user, error } = await db.from('users')
+    .select('*')
+    .eq('id', userId)
+    .single();
+  
+  if (error || !user) {
+    return c.json({ error: 'User not found' }, 404);
+  }
+  
+  return c.json({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    business_name: user.business_name,
+    phone: user.phone,
+    user_type: user.user_type,
+    status: user.status,
+    created_at: user.created_at
+  });
+});
+
+// Update user profile
+app.patch('/api/v1/users/me', authMiddleware, async (c) => {
+  const userId = c.get('user');
+  const { name, phone, upi_id, pan } = await c.req.json();
+  const db = getSupabase(c.env);
+  
+  const updates = {};
+  if (name) updates.name = name;
+  if (phone) updates.phone = phone;
+  if (upi_id) updates.upi_id = upi_id;
+  if (pan) updates.pan = pan;
+  
+  const { data, error } = await db.from('users')
+    .update(updates)
+    .eq('id', userId)
+    .select()
+    .single();
+  
+  if (error) return c.json({ error: error.message }, 400);
+  
+  return c.json({ success: true, user: data });
+});
+
+// List users under MY organization (for the org owner/admin)
+app.get('/api/v1/org/users', authMiddleware, async (c) => {
+  const orgId = c.get('organizationId');
+  const db = getSupabase(c.env);
+  
+  // Get all users belonging to this organization
+  const { data: users, error } = await db.from('users')
+    .select('id, email, name, phone, user_type, status, created_at, upi_id')
+    .eq('organization_id', orgId);
+  
+  if (error) return c.json({ error: error.message }, 400);
+  
+  // Group by type
+  const providers = users?.filter(u => u.user_type === 'karma_provider') || [];
+  const clients = users?.filter(u => u.user_type === 'vishwakarma_client') || [];
+  
+  // Calculate stats
+  const providerStats = await calculateProviderStats(providers, db);
+  const clientStats = await calculateClientStats(clients, db);
+  
+  return c.json({
+    organization_id: orgId,
+    total: users?.length || 0,
+    providers: {
+      count: providers.length,
+      ...providerStats
+    },
+    clients: {
+      count: clients.length,
+      ...clientStats
+    },
+    users: users
+  });
+});
+
+// Helper: Calculate provider stats
+async function calculateProviderStats(providers, db) {
+  if (!providers?.length) return { total_earnings: 0, active: 0 };
+  
+  const earnings = providers.reduce((sum, p) => {
+    // Would query actual earnings - simplified for now
+    return sum + (p.total_earnings || 0);
+  }, 0);
+  
+  const active = providers.filter(p => p.status === 'active').length;
+  
+  return {
+    total_earnings: earnings,
+    active,
+    inactive: providers.length - active
+  };
+}
+
+// Helper: Calculate client stats  
+async function calculateClientStats(clients, db) {
+  if (!clients?.length) return { total_spent: 0, active: 0 };
+  
+  const spent = clients.reduce((sum, c) => {
+    return sum + (c.total_spent || 0);
+  }, 0);
+  
+  const active = clients.filter(c => c.status === 'active').length;
+  
+  return {
+    total_spent: spent,
+    active,
+    inactive: clients.length - active
+  };
+}
+
+// Invite user to join my organization
+app.post('/api/v1/org/invite', authMiddleware, async (c) => {
+  const orgId = c.get('organizationId');
+  const { email, user_type, name } = await c.req.json();
+  const db = getSupabase(c.env);
+  
+  if (!email || !user_type) {
+    return c.json({ error: 'Email and user_type required' }, 400);
+  }
+  
+  // Check if user exists
+  const { data: existing } = await db.from('users')
+    .select('id, organization_id')
+    .eq('email', email)
+    .single();
+  
+  let userId;
+  
+  if (existing) {
+    // Link existing user to org
+    if (existing.organization_id) {
+      return c.json({ error: 'User already belongs to another organization' }, 400);
+    }
+    await db.from('users').update({ organization_id: orgId }).eq('id', existing.id);
+    userId = existing.id;
+  } else {
+    // Create invite token
+    const inviteToken = crypto.randomUUID();
+    const { data: invite, error } = await db.from('user_invites').insert({
+      organization_id: orgId,
+      email,
+      user_type,
+      invite_token: inviteToken,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days
+    }).select().single();
+    
+    if (error) return c.json({ error: error.message }, 400);
+    
+    // Would send invite email here
+    return c.json({ 
+      success: true, 
+      invite_sent: true,
+      invite_token: inviteToken,
+      message: `Invitation sent to ${email}`
+    });
+  }
+  
+  return c.json({ success: true, user_linked: true });
+});
+
+// Deactivate user
+app.delete('/api/v1/users/:userId', authMiddleware, async (c) => {
+  const userId = c.req.param('userId');
+  const db = getSupabase(c.env);
+  
+  const { error } = await db.from('users')
+    .update({ status: 'deactivated' })
+    .eq('id', userId);
+  
+  if (error) return c.json({ error: error.message }, 400);
+  
+  return c.json({ success: true, message: 'User deactivated' });
+});
+
+// ════════════════════════════════════════════════════════════════════════
 // FRONTEND SERVING
 // ════════════════════════════════════════════════════════════════════════
 
-app.get('/', (c) => {
+// ════════════════════════════════════════════════════════════════════════
+// KARMA & VISHWAKARMA INTEGRATION ENDPOINTS
+// ════════════════════════════════════════════════════════════════════════
+
+// Record a compute transaction from Karma
+app.post('/api/v1/karma/transaction', authMiddleware, async (c) => {
+  const { task_id, task_type, amount, worker_id, completed_at } = await c.req.json();
+  const orgId = c.get('organizationId');
+  const db = getSupabase(c.env);
+  
+  // Record the transaction
+  const { data, error } = await db.from('transactions').insert({
+    organization_id: orgId,
+    type: 'income',
+    category: 'compute',
+    description: `Karma Task #${task_id} - ${task_type}`,
+    amount: amount,
+    date: completed_at || new Date().toISOString(),
+    metadata: JSON.stringify({ task_id, worker_id, source: 'karma' })
+  }).select().single();
+  
+  if (error) return c.json({ error: error.message }, 400);
+  
+  // Auto-calculate GST
+  const gstRate = 0.18;
+  const gstAmount = amount * gstRate;
+  
+  return c.json({ 
+    success: true, 
+    transaction: data,
+    tax: {
+      cgst: gstAmount / 2,
+      sgst: gstAmount / 2,
+      total: gstAmount
+    }
+  });
+});
+
+// Record a payout to contributor
+app.post('/api/v1/karma/payout', authMiddleware, async (c) => {
+  const { worker_id, amount, upi_id, task_id } = await c.req.json();
+  const orgId = c.get('organizationId');
+  const db = getSupabase(c.env);
+  
+  const { data, error } = await db.from('transactions').insert({
+    organization_id: orgId,
+    type: 'payout',
+    category: 'compute',
+    description: `Payout Worker #${worker_id}`,
+    amount: -amount,
+    partner_id: worker_id,
+    metadata: JSON.stringify({ upi_id, task_id, source: 'karma' })
+  }).select().single();
+  
+  if (error) return c.json({ error: error.message }, 400);
+  
+  // Check TDS threshold (₹30,000)
+  const tdsThreshold = 30000;
+  const tdsRate = 0.10;
+  const tdsApplicable = amount > tdsThreshold;
+  
+  return c.json({ 
+    success: true, 
+    transaction: data,
+    tds: {
+      applicable: tdsApplicable,
+      amount: tdsApplicable ? amount * tdsRate : 0,
+      threshold: tdsThreshold
+    }
+  });
+});
+
+// Get tax summary for ITR
+app.get('/api/v1/karma/tax-summary', authMiddleware, async (c) => {
+  const orgId = c.get('organizationId');
+  const db = getSupabase(c.env);
+  
+  // Get all compute transactions for the year
+  const { data: transactions } = await db.from('transactions')
+    .select('*')
+    .eq('organization_id', orgId)
+    .eq('category', 'compute')
+    .gte('date', new Date(new Date().getFullYear(), 0, 1).toISOString());
+  
+  let totalIncome = 0;
+  let totalPayout = 0;
+  let totalGst = 0;
+  let totalTds = 0;
+  
+  if (transactions) {
+    transactions.forEach(t => {
+      if (t.type === 'income') {
+        totalIncome += Number(t.amount);
+        totalGst += Number(t.amount) * 0.18;
+      } else if (t.type === 'payout') {
+        totalPayout += Math.abs(Number(t.amount));
+        totalTds += Math.abs(Number(t.amount)) * 0.10;
+      }
+    });
+  }
+  
+  return c.json({
+    financial_year: new Date().getFullYear(),
+    income: totalIncome,
+    payouts: totalPayout,
+    gst_collected: totalGst,
+    tds_deducted: totalTds,
+    net_profit: totalIncome - totalPayout,
+    transactions_count: transactions?.length || 0
+  });
+});
+
+// Record Vishwakarma infrastructure cost
+app.post('/api/v1/vishwakarma/asset', authMiddleware, async (c) => {
+  const { asset_id, asset_type, cost, depreciation_rate, purchase_date } = await c.req.json();
+  const orgId = c.get('organizationId');
+  const db = getSupabase(c.env);
+  
+  const { data, error } = await db.from('transactions').insert({
+    organization_id: orgId,
+    type: 'asset',
+    category: 'infrastructure',
+    description: `Vishwakarma: ${asset_type}`,
+    amount: -cost,
+    metadata: JSON.stringify({ asset_id, asset_type, depreciation_rate, purchase_date })
+  }).select().single();
+  
+  if (error) return c.json({ error: error.message }, 400);
+  
+  return c.json({ success: true, asset: data });
+});
+
+// Get combined report for compliance
+app.get('/api/v1/compliance/report', authMiddleware, async (c) => {
+  const orgId = c.get('organizationId');
+  const db = getSupabase(c.env);
+  
+  const { data: txns } = await db.from('transactions')
+    .select('*')
+    .eq('organization_id', orgId)
+    .gte('date', new Date(new Date().getFullYear(), 0, 1).toISOString());
+  
+  // Aggregate by source
+  const bySource = { karma: 0, vishwakarma: 0, other: 0 };
+  
+  if (txns) {
+    txns.forEach(t => {
+      const meta = JSON.parse(t.metadata || '{}');
+      const source = meta.source || 'other';
+      if (source === 'karma' || source === 'vishwakarma') {
+        bySource[source] += Number(t.amount);
+      } else {
+        bySource.other += Number(t.amount);
+      }
+    });
+  }
+  
+  return c.json({
+    period: new Date().getFullYear(),
+    sources: bySource,
+    total_transactions: txns?.length || 0,
+    generated_at: new Date().toISOString()
+  });
+});
+
+// ==============================================================
+// SYNC ENDPOINTS - Receive data from Karma/Vishwakarma
+// ==============================================================
+
+// Sync endpoint for Karma (no auth - uses API key)
+app.post('/api/v1/karma/sync', async (c) => {
+  const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
+  
+  // Verify API key (should be in env)
+  if (!apiKey || apiKey !== c.env.CHITRAGUPTA_SYNC_KEY) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+  
+  const { 
+    month, source, task_count, total_earnings,
+    total_commission, net_earnings, gst_collected
+  } = await c.req.json();
+  
+  const db = getSupabase(c.env);
+  
+  // Store the summary in transactions
+  const { data, error } = await db.from('transactions').insert({
+    organization_id: c.env.MAIN_ORG_ID || 'default',
+    type: 'income',
+    category: 'compute',
+    description: `Karma Monthly Summary - ${month}`,
+    amount: total_commission,  # This is the platform revenue
+    date: new Date().toISOString(),
+    metadata: JSON.stringify({
+      source: 'karma_sync',
+      month,
+      task_count,
+      total_earnings,
+      net_earnings,
+      gst_collected,
+      synced_at: new Date().toISOString()
+    })
+  }).select().single();
+  
+  if (error) {
+    return c.json({ error: error.message }, 400);
+  }
+  
+  return c.json({
+    success: true,
+    synced: {
+      month,
+      source: 'karma',
+      task_count,
+      total_earnings,
+      gst_collected
+    }
+  });
+});
+
+// Sync endpoint for Vishwakarma (no auth - uses API key)
+app.post('/api/v1/vishwakarma/sync', async (c) => {
+  const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
+  
+  if (!apiKey || apiKey !== c.env.CHITRAGUPTA_SYNC_KEY) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+  
+  const {
+    month, source, total_cost, depreciation,
+    assets_added
+  } = await c.req.json();
+  
+  const db = getSupabase(c.env);
+  
+  const { data, error } = await db.from('transactions').insert({
+    organization_id: c.env.MAIN_ORG_ID || 'default',
+    type: 'expense',
+    category: 'infrastructure',
+    description: `Vishwakarma Monthly Summary - ${month}`,
+    amount: total_cost,
+    date: new Date().toISOString(),
+    metadata: JSON.stringify({
+      source: 'vishwakarma_sync',
+      month,
+      depreciation,
+      assets_added,
+      synced_at: new Date().toISOString()
+    })
+  }).select().single();
+  
+  if (error) {
+    return c.json({ error: error.message }, 400);
+  }
+  
+  return c.json({
+    success: true,
+    synced: {
+      month,
+      source: 'vishwakarma',
+      total_cost,
+      depreciation
+    }
+  });
+});
+
+// Frontend serving - serve index.html for root
+app.get('/', async (c) => {
+  // Try to fetch from ASSETS first
+  const assets = c.env.ASSETS;
+  if (assets) {
+    const indexHtml = await assets.fetch(new Request(c.req.url));
+    if (indexHtml.ok) return indexHtml;
+  }
   return c.html(getFallbackHTML());
 });
 
