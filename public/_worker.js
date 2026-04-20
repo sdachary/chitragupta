@@ -592,8 +592,22 @@ app.post('/api/auth/signup', async (c) => {
       return c.json({ error: 'SERVER_CONFIG_ERROR: SUPABASE_SERVICE_ROLE_KEY is missing.' }, 500);
     }
     
-    const { data: userData, error: userError } = await db.from('users').insert({ email, password_hash: passwordHash, name: fullName }).select().single();
-    if (userError) throw userError;
+    let userData;
+    const { data: existingUser, error: checkError } = await db.from('users').select('*').eq('email', email).maybeSingle();
+    
+    if (existingUser) {
+      // Check if they have any organizations
+      const { data: memberData } = await db.from('business_members').select('id').eq('user_id', existingUser.id).limit(1);
+      if (memberData && memberData.length > 0) {
+        return c.json({ error: 'Email already registered. Please login.' }, 409);
+      }
+      // If user exists but no orgs, allow continuing the flow (e.g. from a failed previous attempt)
+      userData = existingUser;
+    } else {
+      const { data, error: userError } = await db.from('users').insert({ email, password_hash: passwordHash, name: fullName }).select().single();
+      if (userError) throw userError;
+      userData = data;
+    }
 
     let organizationId;
     let role = 'MEMBER';
