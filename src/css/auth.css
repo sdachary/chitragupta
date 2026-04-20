@@ -78,6 +78,11 @@
     box-shadow: 0 0 0 4px rgba(255, 191, 112, 0.15);
 }
 
+.auth-container input:focus-visible {
+    outline: 2px solid #ffbf70;
+    outline-offset: 2px;
+}
+
 .auth-container input:hover:not(:focus) {
     border-color: rgba(214, 228, 249, 0.15);
 }
@@ -176,4 +181,16 @@
 
 @keyframes spin {
     to { transform: rotate(360deg); }
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }

@@ -70,12 +70,16 @@
         <h1>Chitragupta</h1>
         <p class="auth-subtitle">Create your business dashboard</p>
         <form id="signup-form">
-            <div id="error-msg" class="error-message"></div>
-            <input type="text" id="fullName" placeholder="Full Name" required autocomplete="name">
-            <input type="text" id="businessName" placeholder="Business Name" required>
-            <input type="email" id="email" placeholder="Email" required autocomplete="email">
-            <input type="password" id="password" placeholder="Password (min 8 characters)" required autocomplete="new-password">
-            <button type="submit" id="submit-btn" class="glass-btn">Signup</button>
+            <div id="error-msg" class="error-message" role="alert" aria-live="polite"></div>
+            <label for="fullName" class="sr-only">Full Name</label>
+            <input type="text" id="fullName" placeholder="Full Name" required autocomplete="name" aria-describedby="error-msg">
+            <label for="businessName" class="sr-only">Business Name</label>
+            <input type="text" id="businessName" placeholder="Business Name" required aria-describedby="error-msg">
+            <label for="email" class="sr-only">Email address</label>
+            <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
+            <label for="password" class="sr-only">Password</label>
+            <input type="password" id="password" placeholder="Password (min 8 characters)" required autocomplete="new-password" aria-describedby="error-msg">
+            <button type="submit" id="submit-btn" class="glass-btn" aria-busy="false">Signup</button>
         </form>
         <p>Already have an account? <a href="login.html">Login</a></p>
     </div>
@@ -100,6 +104,7 @@
 
             errorEl.classList.remove('show');
             btn.classList.add('btn-loading');
+            btn.setAttribute('aria-busy', 'true');
 
             try {
                 await auth.signup({ fullName, businessName, email, password });
@@ -110,6 +115,7 @@
                 errorEl.classList.add('show');
             } finally {
                 btn.classList.remove('btn-loading');
+                btn.setAttribute('aria-busy', 'false');
             }
         });
     </script>

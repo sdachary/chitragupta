@@ -71,10 +71,12 @@
         <h1>Chitragupta</h1>
         <p class="auth-subtitle">Sign in to your business dashboard</p>
         <form id="login-form">
-            <div id="error-msg" class="error-message"></div>
-            <input type="email" id="email" placeholder="Email" required autocomplete="email">
-            <input type="password" id="password" placeholder="Password" required autocomplete="current-password">
-            <button type="submit" id="submit-btn">Login</button>
+            <div id="error-msg" class="error-message" role="alert" aria-live="polite"></div>
+            <label for="email" class="sr-only">Email address</label>
+            <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
+            <label for="password" class="sr-only">Password</label>
+            <input type="password" id="password" placeholder="Password" required autocomplete="current-password" aria-describedby="error-msg">
+            <button type="submit" id="submit-btn" aria-busy="false">Login</button>
         </form>
         <p>Don't have an account? <a href="signup.html">Signup</a></p>
     </div>
@@ -97,6 +99,7 @@
             
             errorEl.classList.remove('show');
             btn.classList.add('btn-loading');
+            btn.setAttribute('aria-busy', 'true');
 
             try {
                 await auth.login({ email, password });
@@ -107,6 +110,7 @@
                 errorEl.classList.add('show');
             } finally {
                 btn.classList.remove('btn-loading');
+                btn.setAttribute('aria-busy', 'false');
             }
         });
     </script>
