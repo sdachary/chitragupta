@@ -2343,7 +2343,7 @@ app.post('/api/v1/karma/sync', async (c) => {
     type: 'income',
     category: 'compute',
     description: `Karma Monthly Summary - ${month}`,
-    amount: total_commission,  # This is the platform revenue
+    amount: total_commission,  // This is the platform revenue
     date: new Date().toISOString(),
     metadata: JSON.stringify({
       source: 'karma_sync',
