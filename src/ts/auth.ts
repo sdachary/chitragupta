@@ -1,12 +1,11 @@
 import { api } from './api';
 
-const CHITRAGUPTA_URL = 'https://chitragupta.pages.dev';
 
 export const auth = {
   signup: async (data: any) => {
     const res = await api.post('/auth/signup', {
       ...data,
-      emailRedirectTo: CHITRAGUPTA_URL
+      emailRedirectTo: window.location.origin
     });
     localStorage.setItem('token', res.token);
     localStorage.setItem('refreshToken', res.refreshToken);
