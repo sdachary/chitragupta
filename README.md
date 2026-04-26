@@ -1,3 +1,11 @@
+---
+project: chitragupta
+type: 
+status: active
+priority: medium
+tags: [project/chitragupta]
+---
+
 # Chitragupta — Financial Settlement Engine
 
 **Chitragupta** is a high-fidelity financial ledger for business partnerships. Automated command center for tracking investments, revenue, and profit settlements.

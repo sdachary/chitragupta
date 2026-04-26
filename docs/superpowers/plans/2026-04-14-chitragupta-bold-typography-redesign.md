@@ -1,3 +1,11 @@
+---
+project: chitragupta
+type: 
+status: active
+priority: medium
+tags: [project/chitragupta]
+---
+
 # Chitragupta Bold Typography Redesign Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

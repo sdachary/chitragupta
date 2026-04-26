@@ -1,3 +1,11 @@
+---
+project: chitragupta
+type: 
+status: active
+priority: medium
+tags: [project/chitragupta]
+---
+
 # Chitragupta API Endpoints
 
 Base URL: `https://syncledger-api.vishwakarma-ops.pages.dev/api`

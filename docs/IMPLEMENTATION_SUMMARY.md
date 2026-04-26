@@ -1,3 +1,11 @@
+---
+project: chitragupta
+type: 
+status: active
+priority: medium
+tags: [project/chitragupta]
+---
+
 # Chitragupta - SAAS Implementation Complete
 
 ## Status: ✅ ALL TASKS COMPLETED

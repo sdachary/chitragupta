@@ -1,3 +1,11 @@
+---
+project: chitragupta
+type: 
+status: active
+priority: medium
+tags: [project/chitragupta]
+---
+
 # Chitragupta: Unified Cloudflare Deployment Guide
 
 Chitragupta is now a **unified Cloudflare Pages project**. This means your Frontend (Vite) and Backend (Hono Worker) are deployed together as a single unit.
