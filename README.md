@@ -1,6 +1,21 @@
 # Chitragupta — Financial Settlement Engine
 
-**Chitragupta** is a high-fidelity financial ledger for business partnerships. It provides an automated command center for tracking shared investments, daily sales revenue, and profit settlements.
+**Chitragupta** is a high-fidelity financial ledger for business partnerships. Automated command center for tracking investments, revenue, and profit settlements.
+
+---
+
+## MCP Integration
+
+Connected to **MCP Hub** (`localhost:3000`):
+
+```bash
+curl -H "X-API-Key: $MCP_API_KEY" localhost:3000/api/health
+```
+
+**Task flow:**
+- Financial reports → Chitragupta API
+- Settlement triggers → Indra webhook
+- AI analysis → Claude Code via `/api/ai/execute`
 
 ---
 
