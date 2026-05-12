@@ -99,6 +99,16 @@ const getSupabaseAdmin = (env) => {
   return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { db: { schema } });
 };
 
+// Convert rupee amount to paise (integer) to avoid floating-point precision issues
+function toPaise(amount) {
+  return Math.round(Number(amount) * 100);
+}
+
+// Convert paise back to rupees for display
+function fromPaise(paise) {
+  return (Number(paise) / 100).toFixed(2);
+}
+
 async function fetchWithRetry(url, options, retries = 3, backoff = 1000) {
   for (let i = 0; i < retries; i++) {
     try {
@@ -116,10 +126,18 @@ async function fetchWithRetry(url, options, retries = 3, backoff = 1000) {
 }
 
 async function updateDynamicOwnership(orgId, db) {
+  try {
+    // Try atomic database function first (race-condition-safe)
+    const { error } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
+    if (!error) return;
+  } catch (e) {
+    // Fallback to JS logic if RPC not available
+  }
+
   const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
   if (!members || members.length === 0) return;
 
-  const { data: txns } = await db.from('transactions').select('partner_id, amount, type').eq('business_id', orgId).in('type', ['investment', 'withdrawal']);
+  const { data: txns } = await db.from('transactions').select('partner_id, amount, amount_paise, type').eq('business_id', orgId).in('type', ['investment', 'withdrawal']);
   
   let totalNet = 0;
   const partnerNet = {};
@@ -128,7 +146,7 @@ async function updateDynamicOwnership(orgId, db) {
   if (txns) {
     txns.forEach(t => {
       if (t.partner_id && partnerNet[t.partner_id] !== undefined) {
-        const amt = Number(t.amount);
+        const amt = t.amount_paise ? Number(t.amount_paise) : toPaise(t.amount);
         if (t.type === 'investment') partnerNet[t.partner_id] += amt;
         else if (t.type === 'withdrawal') partnerNet[t.partner_id] -= amt;
       }
@@ -257,6 +275,37 @@ const SUBSCRIPTION_TIERS = {
 };
 
 // ════════════════════════════════════════════════════════════════════════
+// RATE LIMITER
+// ════════════════════════════════════════════════════════════════════════
+
+const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
+  return async (c, next) => {
+    if (!c.env.CACHE) return next();
+    
+    const key = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || 'unknown';
+    const now = Math.floor(Date.now() / 1000);
+    const windowKey = `ratelimit:${key}:${Math.floor(now / windowSeconds)}`;
+    
+    const current = await c.env.CACHE.get(windowKey);
+    const count = current ? parseInt(current) : 0;
+    
+    if (count >= maxRequests) {
+      return c.json({ 
+        error: 'Too many requests. Try again later.',
+        retryAfter: windowSeconds - (now % windowSeconds)
+      }, 429);
+    }
+    
+    await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    
+    c.res.headers.set('X-RateLimit-Limit', String(maxRequests));
+    c.res.headers.set('X-RateLimit-Remaining', String(maxRequests - count - 1));
+    
+    return next();
+  };
+};
+
+// ════════════════════════════════════════════════════════════════════════
 // MIDDLEWARE
 // ════════════════════════════════════════════════════════════════════════
 
@@ -284,6 +333,12 @@ app.use('*', cors({
   allowHeaders: ['Content-Type', 'Authorization'],
   maxAge: 86400,
 }));
+
+// Global rate limiting: 100 req/min for all API routes
+app.use('/api/*', rateLimitMiddleware(100, 60));
+
+// Stricter rate limit for auth endpoints
+app.use('/api/auth/*', rateLimitMiddleware(20, 60));
 
 const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -485,6 +540,81 @@ const InvoiceSchema = z.object({
   total: z.number().positive(),
   status: z.enum(['draft', 'sent', 'paid', 'overdue']).default('draft'),
   due_date: z.string().optional()
+});
+
+const ServiceSchema = z.object({
+  name: z.string().min(1, 'Service name required'),
+  price_per_unit: z.number().positive('Price must be positive'),
+  unit: z.string().default('unit')
+});
+
+const GstConfigSchema = z.object({
+  hsn_code: z.string().min(4, 'HSN code required'),
+  gst_rate: z.number().refine(v => [0, 5, 12, 18, 28].includes(v), 'Invalid GST rate'),
+  is_inter_state: z.boolean().default(false)
+});
+
+const TdsSchema = z.object({
+  transaction_id: z.string().uuid('Invalid transaction ID'),
+  recipient_name: z.string().min(1, 'Recipient name required'),
+  recipient_tan: z.string().optional(),
+  amount: z.number().positive('Amount must be positive'),
+  tds_rate: z.number().min(0).max(100).default(10),
+  certificate_no: z.string().optional(),
+  filing_period: z.string().optional()
+});
+
+const UpdateProfileSchema = z.object({
+  name: z.string().min(1).optional(),
+  phone: z.string().optional(),
+  upi_id: z.string().optional(),
+  pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, 'Invalid PAN format').optional()
+});
+
+const OrgInviteSchema = z.object({
+  email: z.string().email('Invalid email'),
+  user_type: z.string().min(1, 'User type required'),
+  name: z.string().optional()
+});
+
+const KarmaTransactionSchema = z.object({
+  task_id: z.string().min(1),
+  task_type: z.string().min(1),
+  amount: z.number().positive('Amount must be positive'),
+  worker_id: z.string().optional(),
+  completed_at: z.string().optional()
+});
+
+const KarmaPayoutSchema = z.object({
+  worker_id: z.string().min(1),
+  amount: z.number().positive('Amount must be positive'),
+  upi_id: z.string().optional(),
+  task_id: z.string().optional()
+});
+
+const AssetSchema = z.object({
+  asset_id: z.string().min(1),
+  asset_type: z.string().min(1),
+  cost: z.number().positive('Cost must be positive'),
+  depreciation_rate: z.number().min(0).max(100).optional(),
+  purchase_date: z.string().optional()
+});
+
+const RegisterSchema = z.object({
+  email: z.string().email('Invalid email'),
+  name: z.string().min(1, 'Name required').optional(),
+  phone: z.string().optional(),
+  business_name: z.string().optional(),
+  upi_id: z.string().optional(),
+  pan: z.string().optional(),
+  gstin: z.string().optional()
+});
+
+const InvitePartnerSchema = z.object({
+  email: z.string().email('Invalid email'),
+  partnerName: z.string().min(1, 'Partner name required'),
+  ownership: z.number().min(0).max(100).default(0),
+  role: z.string().default('MEMBER')
 });
 
 function generateInvoiceNumber() {
@@ -1042,29 +1172,34 @@ app.get('/api/v1/organizations/:org_id/services', authMiddleware, organizationCo
 });
 
 app.post('/api/v1/organizations/:org_id/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
-  const orgId = c.get('organizationId');
-  const body = await c.req.json();
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const user = c.get('user');
-  
-  const { data, error } = await db
-    .from('services')
-    .insert({ business_id: orgId, ...body })
-    .select()
-    .single();
-  
-  if (error) return c.json({ error: error.message }, 500);
+  try {
+    const orgId = c.get('organizationId');
+    const body = ServiceSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const user = c.get('user');
+    
+    const { data, error } = await db
+      .from('services')
+      .insert({ business_id: orgId, ...body })
+      .select()
+      .single();
+    
+    if (error) throw error;
 
-  await db.from('audit_logs').insert({
-    organization_id: orgId,
-    user_id: user.userId,
-    action: 'create',
-    entity_type: 'service',
-    entity_id: data.id,
-    new_values: body
-  }).catch(() => {});
+    await db.from('audit_logs').insert({
+      organization_id: orgId,
+      user_id: user.userId,
+      action: 'create',
+      entity_type: 'service',
+      entity_id: data.id,
+      new_values: body
+    }).catch(() => {});
 
-  return c.json({ service: data }, 201);
+    return c.json({ service: data }, 201);
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
 });
 
 app.delete('/api/v1/organizations/:org_id/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
@@ -1450,13 +1585,13 @@ app.post('/api/v1/organizations/:org_id/services/:serviceId/gst-config', authMid
   try {
     const orgId = c.get('organizationId');
     const serviceId = c.req.param('serviceId');
-    const { hsn_code, gst_rate, is_inter_state } = await c.req.json();
+    const body = GstConfigSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    if (gst_rate && !GST_RATES.includes(gst_rate)) return c.json({ error: 'Invalid GST rate. Use 0, 5, 12, 18, or 28' }, 400);
-    const { data, error } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: serviceId, hsn_code, gst_rate, is_inter_state: is_inter_state || false, updated_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
+    const { data, error } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: serviceId, hsn_code: body.hsn_code, gst_rate: body.gst_rate, is_inter_state: body.is_inter_state, updated_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
     if (error) throw error;
     return c.json({ gstConfig: data }, 201);
   } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     return c.json({ error: e.message }, 500);
   }
 });
@@ -1498,13 +1633,14 @@ app.post('/api/v1/organizations/:org_id/tax/categorize', authMiddleware, organiz
 app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
   try {
     const orgId = c.get('organizationId');
-    const { transaction_id, recipient_name, recipient_tan, amount, tds_rate, certificate_no, filing_period } = await c.req.json();
+    const body = TdsSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const tdsAmount = amount * ((tds_rate || 10) / 100);
-    const { data, error } = await db.from('tds_tracking').insert({ organization_id: orgId, transaction_id, recipient_name, recipient_tan, amount: Number(amount), tds_rate: tds_rate || 10, tds_amount: tdsAmount, certificate_no, filing_period }).select().single();
+    const tdsAmount = body.amount * (body.tds_rate / 100);
+    const { data, error } = await db.from('tds_tracking').insert({ organization_id: orgId, transaction_id: body.transaction_id, recipient_name: body.recipient_name, recipient_tan: body.recipient_tan, amount: body.amount, tds_rate: body.tds_rate, tds_amount: tdsAmount, certificate_no: body.certificate_no, filing_period: body.filing_period }).select().single();
     if (error) throw error;
     return c.json({ tdsEntry: data }, 201);
   } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     return c.json({ error: e.message }, 500);
   }
 });
@@ -1618,15 +1754,20 @@ app.get('/api/businesses/:businessId/members', authMiddleware, organizationConte
 });
 
 app.post('/api/businesses/:businessId/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, subscriptionCheckMiddleware('members', 'maxMembers'), rbacMiddleware('canInviteMembers'), async (c) => {
-  const orgId = c.get('organizationId');
-  const { email, partnerName, ownership, role } = await c.req.json();
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data: userRecord } = await db.from('users').select('id').eq('email', email).single();
-  if (!userRecord) return c.json({ error: 'User not found' }, 404);
-  const { data, error } = await db.from('business_members').insert({ business_id: orgId, user_id: userRecord.id, member_name: partnerName, role: role || 'MEMBER', ownership_percentage: ownership || 0 }).select().single();
-  c.res.headers.set('Deprecation', 'true');
-  c.res.headers.set('Link', '</api/v1/auth/invite>; rel="alternate"');
-  return error ? c.json({ error: error.message }, 500) : c.json(data);
+  try {
+    const orgId = c.get('organizationId');
+    const body = InvitePartnerSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
+    if (!userRecord) return c.json({ error: 'User not found' }, 404);
+    const { data, error } = await db.from('business_members').insert({ business_id: orgId, user_id: userRecord.id, member_name: body.partnerName, role: body.role, ownership_percentage: body.ownership }).select().single();
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/auth/invite>; rel="alternate"');
+    return error ? c.json({ error: error.message }, 500) : c.json(data);
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    throw e;
+  }
 });
 
 app.get('/api/businesses/:businessId/settlements/calculate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -1903,14 +2044,10 @@ app.get('/api/v1/organizations/:org_id/audit-logs', authMiddleware, organization
 
 // Register as merchant in Chitragupta (for financial tracking)
 app.post('/api/v1/users/register', async (c) => {
-  const { 
-    email, phone, upi_id, name, pan, business_name, gstin
-  } = await c.req.json();
-  const db = getSupabase(c.env);
-  
-  if (!email) {
-    return c.json({ error: 'Email is required' }, 400);
-  }
+  try {
+    const body = RegisterSchema.parse(await c.req.json());
+    const { email, phone, upi_id, name, pan, business_name, gstin } = body;
+    const db = getSupabase(c.env);
   
   // Check if user already exists
   const { data: existing } = await db.from('users')
@@ -1963,6 +2100,10 @@ app.post('/api/v1/users/register', async (c) => {
       ? 'Welcome to Chitragupta! Track all your finances in one place.'
       : 'Welcome back!'
   });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
 });
 
 // Get user profile
@@ -1993,25 +2134,30 @@ app.get('/api/v1/users/me', authMiddleware, async (c) => {
 
 // Update user profile
 app.patch('/api/v1/users/me', authMiddleware, async (c) => {
-  const userId = c.get('user');
-  const { name, phone, upi_id, pan } = await c.req.json();
-  const db = getSupabase(c.env);
-  
-  const updates = {};
-  if (name) updates.name = name;
-  if (phone) updates.phone = phone;
-  if (upi_id) updates.upi_id = upi_id;
-  if (pan) updates.pan = pan;
-  
-  const { data, error } = await db.from('users')
-    .update(updates)
-    .eq('id', userId)
-    .select()
-    .single();
-  
-  if (error) return c.json({ error: error.message }, 400);
-  
-  return c.json({ success: true, user: data });
+  try {
+    const userId = c.get('user');
+    const body = UpdateProfileSchema.parse(await c.req.json());
+    const db = getSupabase(c.env);
+    
+    const updates = {};
+    if (body.name !== undefined) updates.name = body.name;
+    if (body.phone !== undefined) updates.phone = body.phone;
+    if (body.upi_id !== undefined) updates.upi_id = body.upi_id;
+    if (body.pan !== undefined) updates.pan = body.pan;
+    
+    const { data, error } = await db.from('users')
+      .update(updates)
+      .eq('id', userId)
+      .select()
+      .single();
+    
+    if (error) return c.json({ error: error.message }, 400);
+    
+    return c.json({ success: true, user: data });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
 });
 
 // List users under MY organization (for the org owner/admin)
@@ -2086,52 +2232,50 @@ async function calculateClientStats(clients, db) {
 
 // Invite user to join my organization
 app.post('/api/v1/org/invite', authMiddleware, async (c) => {
-  const orgId = c.get('organizationId');
-  const { email, user_type, name } = await c.req.json();
-  const db = getSupabase(c.env);
-  
-  if (!email || !user_type) {
-    return c.json({ error: 'Email and user_type required' }, 400);
-  }
-  
-  // Check if user exists
-  const { data: existing } = await db.from('users')
-    .select('id, organization_id')
-    .eq('email', email)
-    .single();
-  
-  let userId;
-  
-  if (existing) {
-    // Link existing user to org
-    if (existing.organization_id) {
-      return c.json({ error: 'User already belongs to another organization' }, 400);
+  try {
+    const orgId = c.get('organizationId');
+    const body = OrgInviteSchema.parse(await c.req.json());
+    const { email, user_type } = body;
+    const db = getSupabase(c.env);
+    
+    const { data: existing } = await db.from('users')
+      .select('id, organization_id')
+      .eq('email', email)
+      .single();
+    
+    let userId;
+    
+    if (existing) {
+      if (existing.organization_id) {
+        return c.json({ error: 'User already belongs to another organization' }, 400);
+      }
+      await db.from('users').update({ organization_id: orgId }).eq('id', existing.id);
+      userId = existing.id;
+    } else {
+      const inviteToken = crypto.randomUUID();
+      const { data: invite, error } = await db.from('user_invites').insert({
+        organization_id: orgId,
+        email,
+        user_type,
+        invite_token: inviteToken,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+      }).select().single();
+      
+      if (error) return c.json({ error: error.message }, 400);
+      
+      return c.json({ 
+        success: true, 
+        invite_sent: true,
+        invite_token: inviteToken,
+        message: `Invitation sent to ${email}`
+      });
     }
-    await db.from('users').update({ organization_id: orgId }).eq('id', existing.id);
-    userId = existing.id;
-  } else {
-    // Create invite token
-    const inviteToken = crypto.randomUUID();
-    const { data: invite, error } = await db.from('user_invites').insert({
-      organization_id: orgId,
-      email,
-      user_type,
-      invite_token: inviteToken,
-      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days
-    }).select().single();
     
-    if (error) return c.json({ error: error.message }, 400);
-    
-    // Would send invite email here
-    return c.json({ 
-      success: true, 
-      invite_sent: true,
-      invite_token: inviteToken,
-      message: `Invitation sent to ${email}`
-    });
+    return c.json({ success: true, user_linked: true });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
   }
-  
-  return c.json({ success: true, user_linked: true });
 });
 
 // Deactivate user
@@ -2158,70 +2302,78 @@ app.delete('/api/v1/users/:userId', authMiddleware, async (c) => {
 
 // Record a compute transaction from Karma
 app.post('/api/v1/karma/transaction', authMiddleware, async (c) => {
-  const { task_id, task_type, amount, worker_id, completed_at } = await c.req.json();
-  const orgId = c.get('organizationId');
-  const db = getSupabase(c.env);
-  
-  // Record the transaction
-  const { data, error } = await db.from('transactions').insert({
-    organization_id: orgId,
-    type: 'income',
-    category: 'compute',
-    description: `Karma Task #${task_id} - ${task_type}`,
-    amount: amount,
-    date: completed_at || new Date().toISOString(),
-    metadata: JSON.stringify({ task_id, worker_id, source: 'karma' })
-  }).select().single();
-  
-  if (error) return c.json({ error: error.message }, 400);
-  
-  // Auto-calculate GST
-  const gstRate = 0.18;
-  const gstAmount = amount * gstRate;
-  
-  return c.json({ 
-    success: true, 
-    transaction: data,
-    tax: {
-      cgst: gstAmount / 2,
-      sgst: gstAmount / 2,
-      total: gstAmount
-    }
-  });
+  try {
+    const body = KarmaTransactionSchema.parse(await c.req.json());
+    const { task_id, task_type, amount, worker_id, completed_at } = body;
+    const orgId = c.get('organizationId');
+    const db = getSupabase(c.env);
+    
+    const { data, error } = await db.from('transactions').insert({
+      organization_id: orgId,
+      type: 'income',
+      category: 'compute',
+      description: `Karma Task #${task_id} - ${task_type}`,
+      amount: amount,
+      date: completed_at || new Date().toISOString(),
+      metadata: JSON.stringify({ task_id, worker_id, source: 'karma' })
+    }).select().single();
+    
+    if (error) return c.json({ error: error.message }, 400);
+    
+    const gstRate = 0.18;
+    const gstAmount = amount * gstRate;
+    
+    return c.json({ 
+      success: true, 
+      transaction: data,
+      tax: {
+        cgst: gstAmount / 2,
+        sgst: gstAmount / 2,
+        total: gstAmount
+      }
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
 });
 
-// Record a payout to contributor
 app.post('/api/v1/karma/payout', authMiddleware, async (c) => {
-  const { worker_id, amount, upi_id, task_id } = await c.req.json();
-  const orgId = c.get('organizationId');
-  const db = getSupabase(c.env);
-  
-  const { data, error } = await db.from('transactions').insert({
-    organization_id: orgId,
-    type: 'payout',
-    category: 'compute',
-    description: `Payout Worker #${worker_id}`,
-    amount: -amount,
-    partner_id: worker_id,
-    metadata: JSON.stringify({ upi_id, task_id, source: 'karma' })
-  }).select().single();
-  
-  if (error) return c.json({ error: error.message }, 400);
-  
-  // Check TDS threshold (₹30,000)
-  const tdsThreshold = 30000;
-  const tdsRate = 0.10;
-  const tdsApplicable = amount > tdsThreshold;
-  
-  return c.json({ 
-    success: true, 
-    transaction: data,
-    tds: {
-      applicable: tdsApplicable,
-      amount: tdsApplicable ? amount * tdsRate : 0,
-      threshold: tdsThreshold
-    }
-  });
+  try {
+    const body = KarmaPayoutSchema.parse(await c.req.json());
+    const { worker_id, amount, upi_id, task_id } = body;
+    const orgId = c.get('organizationId');
+    const db = getSupabase(c.env);
+    
+    const { data, error } = await db.from('transactions').insert({
+      organization_id: orgId,
+      type: 'payout',
+      category: 'compute',
+      description: `Payout Worker #${worker_id}`,
+      amount: -amount,
+      partner_id: worker_id,
+      metadata: JSON.stringify({ upi_id, task_id, source: 'karma' })
+    }).select().single();
+    
+    if (error) return c.json({ error: error.message }, 400);
+    
+    const tdsThreshold = 30000;
+    const tdsRate = 0.10;
+    const tdsApplicable = amount > tdsThreshold;
+    
+    return c.json({ 
+      success: true, 
+      transaction: data,
+      tds: {
+        applicable: tdsApplicable,
+        amount: tdsApplicable ? amount * tdsRate : 0,
+        threshold: tdsThreshold
+      }
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
 });
 
 // Get tax summary for ITR
@@ -2266,22 +2418,28 @@ app.get('/api/v1/karma/tax-summary', authMiddleware, async (c) => {
 
 // Record Vishwakarma infrastructure cost
 app.post('/api/v1/vishwakarma/asset', authMiddleware, async (c) => {
-  const { asset_id, asset_type, cost, depreciation_rate, purchase_date } = await c.req.json();
-  const orgId = c.get('organizationId');
-  const db = getSupabase(c.env);
-  
-  const { data, error } = await db.from('transactions').insert({
-    organization_id: orgId,
-    type: 'asset',
-    category: 'infrastructure',
-    description: `Vishwakarma: ${asset_type}`,
-    amount: -cost,
-    metadata: JSON.stringify({ asset_id, asset_type, depreciation_rate, purchase_date })
-  }).select().single();
-  
-  if (error) return c.json({ error: error.message }, 400);
-  
-  return c.json({ success: true, asset: data });
+  try {
+    const body = AssetSchema.parse(await c.req.json());
+    const { asset_id, asset_type, cost, depreciation_rate, purchase_date } = body;
+    const orgId = c.get('organizationId');
+    const db = getSupabase(c.env);
+    
+    const { data, error } = await db.from('transactions').insert({
+      organization_id: orgId,
+      type: 'asset',
+      category: 'infrastructure',
+      description: `Vishwakarma: ${asset_type}`,
+      amount: -cost,
+      metadata: JSON.stringify({ asset_id, asset_type, depreciation_rate, purchase_date })
+    }).select().single();
+    
+    if (error) return c.json({ error: error.message }, 400);
+    
+    return c.json({ success: true, asset: data });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
 });
 
 // Get combined report for compliance
