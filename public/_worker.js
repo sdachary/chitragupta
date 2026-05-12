@@ -499,7 +499,7 @@ const ResetPasswordSchema = z.object({
 });
 
 const SyncPasswordSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  accessToken: z.string().min(1, 'Access token required'),
   password: z.string().min(8, 'Password must be at least 8 characters')
 });
 
@@ -901,12 +901,24 @@ app.post('/api/auth/ensure-auth-user', async (c) => {
 
 app.post('/api/auth/sync-password', async (c) => {
   try {
-    const { email, password } = SyncPasswordSchema.parse(await c.req.json());
+    const { accessToken, password } = SyncPasswordSchema.parse(await c.req.json());
+
+    const userRes = await fetch(`${c.env.SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        'apikey': c.env.SUPABASE_ANON_KEY || '',
+        'Authorization': `Bearer ${accessToken}`,
+      },
+    });
+    if (!userRes.ok) return c.json({ error: 'Invalid or expired access token' }, 401);
+    const userData = await userRes.json();
+    const email = userData?.email;
+    if (!email) return c.json({ error: 'Could not resolve email from token' }, 400);
+
     const passwordHash = await hashPassword(password);
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('users').update({ password_hash: passwordHash }).eq('email', email);
     if (error) throw error;
-    return c.json({ message: 'Password synced successfully' });
+    return c.json({ message: 'Password synced successfully', email });
   } catch (e) {
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     return c.json({ error: e.message }, 500);
