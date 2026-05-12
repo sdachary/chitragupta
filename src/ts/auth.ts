@@ -84,6 +84,16 @@ export const auth = {
     window.location.href = '/login.html';
   },
 
+  forgotPassword: async (email: string) => {
+    const res = await api.post('/auth/forgot-password', { email });
+    return res;
+  },
+
+  resetPassword: async (email: string, token: string, newPassword: string) => {
+    const res = await api.post('/auth/reset-password', { email, token, newPassword });
+    return res;
+  },
+
   getToken: () => localStorage.getItem('token'),
   isAuthenticated: () => !!localStorage.getItem('token'),
 };

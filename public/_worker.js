@@ -488,6 +488,16 @@ const SignupSchema = z.object({
   inviteCode: z.string().optional()
 });
 
+const ForgotPasswordSchema = z.object({
+  email: z.string().email('Invalid email format')
+});
+
+const ResetPasswordSchema = z.object({
+  email: z.string().email('Invalid email format'),
+  token: z.string().uuid('Invalid reset token'),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters')
+});
+
 const SwitchOrgSchema = z.object({
   organizationId: z.string().uuid('Invalid organization ID')
 });
@@ -832,6 +842,52 @@ app.post('/api/auth/login', async (c) => {
     if (e.message.includes('CONFIG_ERROR')) return c.json({ error: e.message }, 500);
     if (e.message.includes('IMPORT_ERROR') || e.message.includes('RUNTIME_ERROR')) return c.json({ error: e.message }, 500);
     return c.json({ error: e.message || "Unknown authentication error" }, 401); 
+  }
+});
+
+app.post('/api/auth/forgot-password', async (c) => {
+  try {
+    const { email } = ForgotPasswordSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const { data: user } = await db.from('users').select('id').eq('email', email).single();
+    if (!user) return c.json({ message: 'If this email exists, a reset link has been sent.' });
+
+    const token = crypto.randomUUID();
+    const expiresAt = Date.now() + 15 * 60 * 1000;
+
+    if (c.env.CACHE) {
+      await c.env.CACHE.put(`reset:${token}`, JSON.stringify({ userId: user.id, email, expiresAt }), { expirationTtl: 900 });
+    }
+
+    return c.json({ message: 'If this email exists, a reset link has been sent.', resetToken: token });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.post('/api/auth/reset-password', async (c) => {
+  try {
+    const { email, token, newPassword } = ResetPasswordSchema.parse(await c.req.json());
+
+    const stored = await c.env.CACHE?.get(`reset:${token}`, 'json');
+    if (!stored || stored.email !== email || stored.expiresAt < Date.now()) {
+      return c.json({ error: 'Invalid or expired reset token' }, 400);
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const { error } = await db.from('users').update({ password_hash: passwordHash }).eq('id', stored.userId);
+    if (error) throw error;
+
+    await c.env.CACHE?.delete(`reset:${token}`);
+
+    return c.json({ message: 'Password updated successfully' });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
   }
 });
 
