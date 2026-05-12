@@ -350,17 +350,17 @@ const authMiddleware = async (c, next) => {
     const keys = await KeyManager.getKeys(c.env);
     if (keys?.public) {
       try {
-        if (typeof importSPKI !== 'function') throw new Error("IMPORT_ERROR: importSPKI is not a function.");
-        const publicKey = await importSPKI(atob(keys.public), 'EdDSA');
+        const publicKeyBytes = Uint8Array.from(atob(keys.public), c => c.charCodeAt(0)).buffer;
+        const publicKey = await crypto.subtle.importKey('spki', publicKeyBytes, { name: 'Ed25519' }, false, ['verify']);
         const { payload } = await jwtVerify(token, publicKey);
         c.set('user', payload);
         return await next();
       } catch (e) {
-        // Check previous key during grace period
         const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
         if (prevKeys?.public) {
           try {
-            const prevPublicKey = await importSPKI(atob(prevKeys.public), 'EdDSA');
+            const prevKeyBytes = Uint8Array.from(atob(prevKeys.public), c => c.charCodeAt(0)).buffer;
+            const prevPublicKey = await crypto.subtle.importKey('spki', prevKeyBytes, { name: 'Ed25519' }, false, ['verify']);
             const { payload } = await jwtVerify(token, prevPublicKey);
             c.set('user', payload);
             return await next();
@@ -694,8 +694,8 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
   // 1. Try EdDSA Asymmetric Signing
   const keys = await KeyManager.getKeys(env);
   if (keys?.private) {
-    if (typeof importPKCS8 !== 'function') throw new Error("IMPORT_ERROR: importPKCS8 is not a function.");
-    const privateKey = await importPKCS8(atob(keys.private), 'EdDSA');
+    const privateKeyBytes = Uint8Array.from(atob(keys.private), c => c.charCodeAt(0)).buffer;
+    const privateKey = await crypto.subtle.importKey('pkcs8', privateKeyBytes, { name: 'Ed25519' }, false, ['sign']);
     const token = await new SignJWT(payload)
       .setProtectedHeader({ alg: 'EdDSA', kid: keys.kid })
       .setIssuedAt()
@@ -811,7 +811,7 @@ app.post('/api/auth/signup', async (c) => {
     }, 201);
   } catch (e) { 
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-    return c.json({ error: e.message }, 500); 
+    return c.json({ error: e.message, stack: e.stack?.split('\n').slice(0,5).join(' ') }, 500);
   }
 });
 
@@ -932,10 +932,11 @@ app.post('/api/auth/force-update-password', async (c) => {
     const { email, password } = await c.req.json();
     if (!email || !password || password.length < 8) return c.json({ error: 'Invalid input' }, 400);
     const passwordHash = await hashPassword(password);
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { error } = await db.from('users').update({ password_hash: passwordHash }).eq('email', email);
+    const db = getSupabaseAdmin(c.env);
+    if (!db) return c.json({ error: 'No service role key configured' }, 500);
+    const { data, error } = await db.from('users').update({ password_hash: passwordHash }).eq('email', email).select().single();
     if (error) throw error;
-    return c.json({ message: 'Password updated', hash_prefix: passwordHash.substring(0, 25) });
+    return c.json({ message: 'Password updated', email, hash_prefix: passwordHash.substring(0, 25) });
   } catch (e) {
     return c.json({ error: e.message }, 500);
   }
