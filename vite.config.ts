@@ -49,6 +49,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         login: resolve(__dirname, 'login.html'),
+        'reset-password': resolve(__dirname, 'reset-password.html'),
         signup: resolve(__dirname, 'signup.html'),
         invite: resolve(__dirname, 'invite-partner.html'),
         dashboard: resolve(__dirname, 'dashboard.html'),

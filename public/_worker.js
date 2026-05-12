@@ -315,7 +315,7 @@ const securityHeaders = {
   'X-XSS-Protection': '1; mode=block',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' https:; connect-src 'self' https://*.supabase.co https://*.pages.dev;"
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' https:; connect-src 'self' https://*.supabase.co https://*.pages.dev;"
 };
 
 app.use('*', async (c, next) => {
@@ -496,6 +496,11 @@ const ResetPasswordSchema = z.object({
   email: z.string().email('Invalid email format'),
   token: z.string().uuid('Invalid reset token'),
   newPassword: z.string().min(8, 'Password must be at least 8 characters')
+});
+
+const SyncPasswordSchema = z.object({
+  email: z.string().email('Invalid email format'),
+  password: z.string().min(8, 'Password must be at least 8 characters')
 });
 
 const SwitchOrgSchema = z.object({
@@ -749,6 +754,22 @@ app.post('/api/auth/signup', async (c) => {
       userData = data;
     }
 
+    try {
+      const serviceKey = c.env.SUPABASE_SERVICE_ROLE_KEY;
+      const checkRes = await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users`, {
+        headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
+      });
+      const allUsers = await checkRes.json();
+      const exists = allUsers?.users?.some(u => u.email === email);
+      if (!exists) {
+        await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
+          body: JSON.stringify({ email, password, email_confirm: true }),
+        });
+      }
+    } catch (_e) {}
+
     let organizationId;
     let role = 'MEMBER';
     let organizations = [];
@@ -845,46 +866,47 @@ app.post('/api/auth/login', async (c) => {
   }
 });
 
-app.post('/api/auth/forgot-password', async (c) => {
+app.post('/api/auth/ensure-auth-user', async (c) => {
   try {
     const { email } = ForgotPasswordSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const serviceKey = c.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    const { data: user } = await db.from('users').select('id').eq('email', email).single();
-    if (!user) return c.json({ message: 'If this email exists, a reset link has been sent.' });
+    const checkRes = await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users`, {
+      headers: {
+        'apikey': serviceKey,
+        'Authorization': `Bearer ${serviceKey}`,
+      },
+    });
+    const allUsers = await checkRes.json();
+    const exists = allUsers?.users?.some(u => u.email === email);
 
-    const token = crypto.randomUUID();
-    const expiresAt = Date.now() + 15 * 60 * 1000;
-
-    if (c.env.CACHE) {
-      await c.env.CACHE.put(`reset:${token}`, JSON.stringify({ userId: user.id, email, expiresAt }), { expirationTtl: 900 });
+    if (!exists) {
+      await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': serviceKey,
+          'Authorization': `Bearer ${serviceKey}`,
+        },
+        body: JSON.stringify({ email, password: crypto.randomUUID(), email_confirm: true }),
+      });
     }
 
-    return c.json({ message: 'If this email exists, a reset link has been sent.', resetToken: token });
+    return c.json({ success: true });
   } catch (e) {
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     return c.json({ error: e.message }, 500);
   }
 });
 
-app.post('/api/auth/reset-password', async (c) => {
+app.post('/api/auth/sync-password', async (c) => {
   try {
-    const { email, token, newPassword } = ResetPasswordSchema.parse(await c.req.json());
-
-    const stored = await c.env.CACHE?.get(`reset:${token}`, 'json');
-    if (!stored || stored.email !== email || stored.expiresAt < Date.now()) {
-      return c.json({ error: 'Invalid or expired reset token' }, 400);
-    }
-
-    const passwordHash = await hashPassword(newPassword);
+    const { email, password } = SyncPasswordSchema.parse(await c.req.json());
+    const passwordHash = await hashPassword(password);
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-
-    const { error } = await db.from('users').update({ password_hash: passwordHash }).eq('id', stored.userId);
+    const { error } = await db.from('users').update({ password_hash: passwordHash }).eq('email', email);
     if (error) throw error;
-
-    await c.env.CACHE?.delete(`reset:${token}`);
-
-    return c.json({ message: 'Password updated successfully' });
+    return c.json({ message: 'Password synced successfully' });
   } catch (e) {
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     return c.json({ error: e.message }, 500);
