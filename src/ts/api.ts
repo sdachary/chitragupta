@@ -1,11 +1,15 @@
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
+function authHeaders(): Record<string, string> {
+  const token = localStorage.getItem('token');
+  if (token) return { 'Authorization': `Bearer ${token}` };
+  return {};
+}
+
 export const api = {
   get: async (endpoint: string) => {
     const res = await fetch(`${API_URL}${endpoint}`, {
-      headers: {
-        'Authorization': `Bearer ${localStorage.getItem('token')}`,
-      },
+      headers: { ...authHeaders() },
     });
     if (!res.ok) {
       const text = await res.text();
@@ -23,7 +27,7 @@ export const api = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        ...authHeaders(),
       },
       body: JSON.stringify(data),
     });
@@ -43,7 +47,27 @@ export const api = {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        ...authHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text);
+        throw json;
+      } catch (e) {
+        throw new Error(text || res.statusText);
+      }
+    }
+    return res.json();
+  },
+  patch: async (endpoint: string, data: any) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders(),
       },
       body: JSON.stringify(data),
     });
@@ -61,9 +85,7 @@ export const api = {
   delete: async (endpoint: string) => {
     const res = await fetch(`${API_URL}${endpoint}`, {
       method: 'DELETE',
-      headers: {
-        'Authorization': `Bearer ${localStorage.getItem('token')}`,
-      },
+      headers: { ...authHeaders() },
     });
     if (!res.ok) {
       const text = await res.text();
