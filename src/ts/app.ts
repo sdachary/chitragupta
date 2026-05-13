@@ -22,6 +22,11 @@ interface Transaction {
   created_at: string;
   partner?: { member_name: string };
   service?: { name: string };
+  hsn_sac_code?: string;
+  gst_rate?: number;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  igst_amount?: number;
 }
 
 interface Member {
@@ -49,6 +54,11 @@ interface State {
     currentPage: number;
     pageSize: number;
   };
+  gstEnabled: boolean;
+  gstin: string;
+  defaultHsnSac: string;
+  defaultGstRate: number;
+  tdsTotal: number;
 }
 
 interface Service {
@@ -74,7 +84,12 @@ let state: State = {
   pagination: {
     currentPage: 1,
     pageSize: 15
-  }
+  },
+  gstEnabled: localStorage.getItem('gstEnabled') === 'true',
+  gstin: localStorage.getItem('gstin') || '',
+  defaultHsnSac: localStorage.getItem('defaultHsnSac') || '',
+  defaultGstRate: Number(localStorage.getItem('defaultGstRate')) || 18,
+  tdsTotal: 0
 };
 
 // Initialization
@@ -112,7 +127,18 @@ async function init() {
   } finally {
     setLoading(false);
     setupEventListeners();
+    applyGstSettings();
+    renderTaxSummary();
   }
+}
+
+function applyTheme(theme: string) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('chitragupta-theme', theme);
+  const icon = document.getElementById('dashboard-theme-icon');
+  const text = document.getElementById('dashboard-theme-text');
+  if (icon) icon.textContent = theme === 'dark' ? 'dark_mode' : 'light_mode';
+  if (text) text.textContent = theme === 'dark' ? 'Dark Mode' : 'Light Mode';
 }
 
 function render() {
@@ -132,6 +158,9 @@ function render() {
   renderServices();
   populateServiceSelect();
   populateEditPartnerSelect();
+  applyGstSettings();
+  renderTaxSummary();
+  loadTdsEntries();
 }
 
 function isAuthorizedToManageTransactions(): boolean {
@@ -144,6 +173,7 @@ function renderDashboard() {
   const totalBalanceEl = document.getElementById('total-balance');
   const totalInvestedEl = document.getElementById('total-invested');
   const totalWithdrawnEl = document.getElementById('total-withdrawn');
+  const gstStatusCard = document.getElementById('gst-status-card');
 
   if (totalBalanceEl) {
     const balance = state.transactions.reduce((acc, t) => {
@@ -165,6 +195,14 @@ function renderDashboard() {
       .filter(t => t.type === 'withdrawal')
       .reduce((acc, t) => acc + Number(t.amount), 0);
     totalWithdrawnEl.textContent = formatMoney(withdrawn);
+  }
+
+  if (gstStatusCard) {
+    gstStatusCard.style.display = state.gstEnabled ? 'block' : 'none';
+    if (state.gstEnabled) {
+      const gstStatusEl = document.getElementById('gst-status');
+      if (gstStatusEl) gstStatusEl.textContent = state.gstin ? 'Configured' : 'Pending';
+    }
   }
 
   // Recent Activity
@@ -286,7 +324,8 @@ function getFilteredTransactions(): Transaction[] {
     result = result.filter(t => 
       t.description.toLowerCase().includes(search) ||
       t.partner?.member_name?.toLowerCase().includes(search) ||
-      t.service?.name?.toLowerCase().includes(search)
+      t.service?.name?.toLowerCase().includes(search) ||
+      t.hsn_sac_code?.toLowerCase().includes(search)
     );
   }
   
@@ -316,14 +355,15 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
   txns.forEach(t => {
     const partnerName = t.partner?.member_name || 'Shop';
     const serviceName = t.service?.name ? `<span class="txn-service-tag">${t.service.name}</span>` : '';
-    
+    const gstInfo = state.gstEnabled && t.hsn_sac_code ? `<span class="txn-service-tag gst-badge-small">GST</span>` : '';
+
     html += `
       <div class="txn-item" data-id="${t.id}">
         <div class="txn-icon ${t.type}">
           <span class="material-icons-round">${getTxnIcon(t.type)}</span>
         </div>
         <div class="txn-details">
-          <h4>${t.description} ${serviceName}</h4>
+          <h4>${t.description} ${serviceName} ${gstInfo}</h4>
           <p>${new Date(t.created_at).toLocaleString()}</p>
         </div>
         <div class="txn-partner">${partnerName}</div>
@@ -409,7 +449,19 @@ function openEditTransactionModal(txnId: string) {
   const serviceSelect = document.getElementById('editTxnService') as HTMLSelectElement;
   serviceSelect.value = t.service_id || '';
 
-  openModal('modal-edit-transaction');
+  // Set GST details if enabled
+  const gstFields = document.getElementById('gst-edit-txn-fields');
+  if (gstFields) {
+    gstFields.style.display = state.gstEnabled ? 'block' : 'none';
+    if (state.gstEnabled) {
+      (document.getElementById('editTxnHsnSac') as HTMLInputElement).value = t.hsn_sac_code || state.defaultHsnSac;
+      (document.getElementById('editTxnGstRate') as HTMLInputElement).value = String(t.gst_rate || state.defaultGstRate);
+      calculateAndDisplayGst('editTxnAmount', 'editTxnGstRate', 'editTxnCgst', 'editTxnSgst', 'editTxnIgst');
+    }
+  }
+
+  const modal = document.getElementById('modal-edit-transaction');
+  if (modal) modal.classList.add('active');
 }
 
 function getTxnIcon(type: string) {
@@ -434,7 +486,7 @@ function renderPartners() {
     const withdrawn = partnerTxns.filter(t => t.type === 'withdrawal').reduce((acc, t) => acc + Number(t.amount), 0);
     
     html += `
-      <div class="partner-card glassmorphism">
+      <div class="partner-card">
         <div class="partner-header">
           <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
           <div>
@@ -566,7 +618,7 @@ async function deleteService(serviceId: string) {
   }
 }
 
-function showToast(message: string, type: 'success' | 'error' = 'success') {
+function showToast(message: string, type: 'success' | 'error' | 'info' = 'success') {
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
 
@@ -576,6 +628,10 @@ function showToast(message: string, type: 'success' | 'error' = 'success') {
   document.body.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 10);
   setTimeout(() => toast.remove(), 3000);
+}
+
+function validateGstin(gstin: string): boolean {
+  return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin);
 }
 
 function setLoading(loading: boolean) {
@@ -597,14 +653,19 @@ function exportTransactionsCSV() {
     return;
   }
 
-  const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service'];
+  const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service', 'HSN/SAC', 'GST Rate', 'CGST', 'SGST', 'IGST'];
   const rows = filtered.map(t => [
     new Date(t.created_at).toLocaleString(),
     t.type,
     t.description,
     t.amount,
     t.partner?.member_name || 'Shop',
-    t.service?.name || '-'
+    t.service?.name || '-',
+    t.hsn_sac_code || '-',
+    t.gst_rate ? `${t.gst_rate}%` : '-',
+    t.cgst_amount || '-',
+    t.sgst_amount || '-',
+    t.igst_amount || '-',
   ]);
 
   const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
@@ -642,7 +703,94 @@ function populateEditPartnerSelect() {
   }
 }
 
+function applyGstSettings() {
+  const taxComplianceNav = document.querySelector('[data-target="tax-compliance"]') as HTMLElement;
+  const gstEnableToggleTrack = document.getElementById('gst-toggle-track');
+  const gstEnableToggleThumb = document.getElementById('gst-toggle-thumb');
+  const gstDetailsSection = document.getElementById('gst-details-section');
+  const gstTxnFields = document.getElementById('gst-txn-fields');
+  const gstEditTxnFields = document.getElementById('gst-edit-txn-fields');
+
+  if (state.gstEnabled) {
+    taxComplianceNav?.classList.add('active'); // Keep nav item active if module is enabled
+    gstEnableToggleTrack?.classList.add('active');
+    gstEnableToggleThumb?.classList.add('active');
+    if (gstDetailsSection) gstDetailsSection.style.display = 'block';
+    if (gstTxnFields) gstTxnFields.style.display = 'block';
+    if (gstEditTxnFields) gstEditTxnFields.style.display = 'block';
+
+    (document.getElementById('gstin') as HTMLInputElement).value = state.gstin;
+    (document.getElementById('default-hsn-sac') as HTMLInputElement).value = state.defaultHsnSac;
+    (document.getElementById('default-gst-rate') as HTMLInputElement).value = String(state.defaultGstRate);
+  } else {
+    // taxComplianceNav?.classList.remove('active'); // Only remove if not explicitly clicked
+    gstEnableToggleTrack?.classList.remove('active');
+    gstEnableToggleThumb?.classList.remove('active');
+    if (gstDetailsSection) gstDetailsSection.style.display = 'none';
+    if (gstTxnFields) gstTxnFields.style.display = 'none';
+    if (gstEditTxnFields) gstEditTxnFields.style.display = 'none';
+  }
+  renderDashboard(); // Re-render dashboard to show/hide GST status card
+}
+
+function calculateAndDisplayGst(amountId: string, rateId: string, cgstId: string, sgstId: string, igstId: string) {
+  const amountInput = document.getElementById(amountId) as HTMLInputElement;
+  const rateInput = document.getElementById(rateId) as HTMLInputElement;
+  const cgstInput = document.getElementById(cgstId) as HTMLInputElement;
+  const sgstInput = document.getElementById(sgstId) as HTMLInputElement;
+  const igstInput = document.getElementById(igstId) as HTMLInputElement;
+
+  const amount = Number(amountInput.value);
+  const gstRate = Number(rateInput.value);
+
+  if (isNaN(amount) || isNaN(gstRate) || amount <= 0 || gstRate < 0) {
+    cgstInput.value = '0.00';
+    sgstInput.value = '0.00';
+    igstInput.value = '0.00';
+    return;
+  }
+
+  const totalGst = amount * (gstRate / 100);
+  const cgst = totalGst / 2;
+  const sgst = totalGst / 2;
+
+  cgstInput.value = cgst.toFixed(2);
+  sgstInput.value = sgst.toFixed(2);
+  igstInput.value = '0.00'; // Assuming intra-state for now
+}
+
+function renderTaxSummary() {
+  const taxableValue = state.transactions.filter(t => t.type === 'income' && t.gst_rate).reduce((acc, t) => acc + Number(t.amount), 0);
+  const totalCgst = state.transactions.reduce((acc, t) => acc + Number(t.cgst_amount || 0), 0);
+  const totalSgst = state.transactions.reduce((acc, t) => acc + Number(t.sgst_amount || 0), 0);
+  const totalIgst = state.transactions.reduce((acc, t) => acc + Number(t.igst_amount || 0), 0);
+  const totalTds = state.tdsTotal;
+
+  const netTaxPayable = (totalCgst + totalSgst + totalIgst) - totalTds;
+
+  const taxableEl = document.getElementById('tax-summary-taxable');
+  const cgstEl = document.getElementById('tax-summary-cgst');
+  const sgstEl = document.getElementById('tax-summary-sgst');
+  const igstEl = document.getElementById('tax-summary-igst');
+  const tdsEl = document.getElementById('tax-summary-tds');
+  const netEl = document.getElementById('tax-summary-net-payable');
+  if (taxableEl) taxableEl.textContent = formatMoney(taxableValue);
+  if (cgstEl) cgstEl.textContent = formatMoney(totalCgst);
+  if (sgstEl) sgstEl.textContent = formatMoney(totalSgst);
+  if (igstEl) igstEl.textContent = formatMoney(totalIgst);
+  if (tdsEl) tdsEl.textContent = formatMoney(totalTds);
+  if (netEl) netEl.textContent = formatMoney(netTaxPayable);
+}
+
 function setupEventListeners() {
+  // Theme toggle
+  document.getElementById('dashboard-theme-toggle')?.addEventListener('click', () => {
+    document.documentElement.classList.add('theme-transition');
+    const current = document.documentElement.getAttribute('data-theme');
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+    setTimeout(() => document.documentElement.classList.remove('theme-transition'), 400);
+  });
+
   // Navigation
   document.querySelectorAll('.nav-item').forEach(item => {
     item.addEventListener('click', (e) => {
@@ -650,36 +798,24 @@ function setupEventListeners() {
       const target = (item as HTMLElement).dataset.target;
       if (!target) return;
 
-      // Remove active class from all views and add exiting class for animation
       document.querySelectorAll('.view-container').forEach(v => {
         v.classList.remove('active');
-        v.classList.add('exiting');
       });
 
-      // Add active class to target view after a brief delay for exit animation
-      setTimeout(() => {
-        const targetView = document.getElementById(`view-${target}`);
-        if (targetView) {
-          targetView.classList.remove('exiting');
-          targetView.classList.add('active');
-        }
-        
-        // Remove exiting class from all views after animation completes
-        document.querySelectorAll('.view-container').forEach(v => {
-          v.classList.remove('exiting');
-        });
-      }, 300); // Match the exit animation duration
-
+      const targetView = document.getElementById(`view-${target}`);
+      if (targetView) {
+        targetView.classList.add('active');
+      }
+      
       document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
       item.classList.add('active');
 
       const pageTitle = document.getElementById('page-title');
-      if (pageTitle) pageTitle.textContent = target.charAt(0).toUpperCase() + target.slice(1);
+      if (pageTitle) pageTitle.textContent = target.replace('-', ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
     });
   });
-}
 
-  // Modals - FIX: Use .active class instead of display: flex
+  // Modals
   const openModal = (id: string) => {
     const modal = document.getElementById(id);
     if (modal) modal.classList.add('active');
@@ -704,8 +840,6 @@ function setupEventListeners() {
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     auth.logout();
   });
-
-
 
   // Toggle Service selection based on transaction type
   document.querySelectorAll('input[name="txnType"], input[name="editTxnType"]').forEach(radio => {
@@ -742,10 +876,30 @@ function setupEventListeners() {
       const serviceId = (e.target as HTMLSelectElement).value;
       const service = state.services.find(s => s.id === serviceId);
       if (service) {
-        const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
+        const amountInput = document.getElementById(isEdit ? 'txnAmount' : 'txnAmount') as HTMLInputElement;
         const descInput = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc') as HTMLInputElement;
         amountInput.value = String(service.price_per_unit);
         descInput.value = service.name;
+        if (state.gstEnabled) {
+          calculateAndDisplayGst(isEdit ? 'editTxnAmount' : 'txnAmount', isEdit ? 'editTxnGstRate' : 'txnGstRate', isEdit ? 'editTxnCgst' : 'txnCgst', isEdit ? 'editTxnSgst' : 'txnSgst', isEdit ? 'editTxnIgst' : 'txnIgst');
+        }
+      }
+    });
+  });
+
+  // GST input change listeners
+  [document.getElementById('txnAmount'), document.getElementById('txnGstRate')].forEach(input => {
+    input?.addEventListener('input', () => {
+      if (state.gstEnabled) {
+        calculateAndDisplayGst('txnAmount', 'txnGstRate', 'txnCgst', 'txnSgst', 'txnIgst');
+      }
+    });
+  });
+
+  [document.getElementById('editTxnAmount'), document.getElementById('editTxnGstRate')].forEach(input => {
+    input?.addEventListener('input', () => {
+      if (state.gstEnabled) {
+        calculateAndDisplayGst('editTxnAmount', 'editTxnGstRate', 'editTxnCgst', 'editTxnSgst', 'editTxnIgst');
       }
     });
   });
@@ -781,6 +935,12 @@ function setupEventListeners() {
     const desc = document.getElementById('txnDesc') as HTMLInputElement;
     const partnerId = document.getElementById('txnPartner') as HTMLSelectElement;
     const serviceId = document.getElementById('txnService') as HTMLSelectElement;
+    
+    const hsnSac = (document.getElementById('txnHsnSac') as HTMLInputElement)?.value;
+    const gstRate = Number((document.getElementById('txnGstRate') as HTMLInputElement)?.value);
+    const cgst = Number((document.getElementById('txnCgst') as HTMLInputElement)?.value);
+    const sgst = Number((document.getElementById('txnSgst') as HTMLInputElement)?.value);
+    const igst = Number((document.getElementById('txnIgst') as HTMLInputElement)?.value);
 
     try {
       setLoading(true);
@@ -790,7 +950,8 @@ function setupEventListeners() {
         amount: Number(amount.value),
         description: desc.value,
         partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
-        service_id: serviceId.value || null
+        service_id: serviceId.value || null,
+        ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
       });
 
       // Refetch transactions to get populated data
@@ -817,6 +978,12 @@ function setupEventListeners() {
     const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
     const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
 
+    const hsnSac = (document.getElementById('editTxnHsnSac') as HTMLInputElement)?.value;
+    const gstRate = Number((document.getElementById('editTxnGstRate') as HTMLInputElement)?.value);
+    const cgst = Number((document.getElementById('editTxnCgst') as HTMLInputElement)?.value);
+    const sgst = Number((document.getElementById('editTxnSgst') as HTMLInputElement)?.value);
+    const igst = Number((document.getElementById('editTxnIgst') as HTMLInputElement)?.value);
+
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
@@ -825,7 +992,8 @@ function setupEventListeners() {
         amount: Number(amount.value),
         description: desc.value,
         partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
-        service_id: serviceId.value || null
+        service_id: serviceId.value || null,
+        ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
       });
 
       // Refetch transactions to get populated data
@@ -1080,6 +1248,153 @@ function setupEventListeners() {
        }
      });
    });
+
+  // GST Settings Toggle
+  document.getElementById('gst-enable-toggle')?.addEventListener('click', () => {
+    state.gstEnabled = !state.gstEnabled;
+    localStorage.setItem('gstEnabled', String(state.gstEnabled));
+    applyGstSettings();
+    showToast(`GST Module ${state.gstEnabled ? 'Enabled' : 'Disabled'}`, 'info');
+  });
+
+  // Save GST Settings
+  document.getElementById('save-gst-settings-btn')?.addEventListener('click', async () => {
+    const gstinInput = document.getElementById('gstin') as HTMLInputElement;
+    const hsnSacInput = document.getElementById('default-hsn-sac') as HTMLInputElement;
+    const gstRateInput = document.getElementById('default-gst-rate') as HTMLInputElement;
+
+    const gstin = gstinInput.value.trim();
+    if (gstin && !validateGstin(gstin)) {
+      showToast('Invalid GSTIN format', 'error');
+      return;
+    }
+
+    state.gstin = gstin;
+    state.defaultHsnSac = hsnSacInput.value.trim();
+    state.defaultGstRate = Number(gstRateInput.value);
+
+    localStorage.setItem('gstin', state.gstin);
+    localStorage.setItem('defaultHsnSac', state.defaultHsnSac);
+    localStorage.setItem('defaultGstRate', String(state.defaultGstRate));
+
+    const organizationId = localStorage.getItem('organizationId');
+    if (organizationId) {
+      try {
+        setLoading(true);
+        await api.put(`/organizations/${organizationId}/gst-config`, {
+          gstin: state.gstin || undefined,
+          default_hsn_sac: state.defaultHsnSac || undefined,
+          default_gst_rate: state.defaultGstRate,
+          is_registered: !!state.gstin
+        });
+      } catch (err) {
+        showToast('Failed to save GST settings to server', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    showToast('GST Settings Saved', 'success');
+    applyGstSettings();
+    renderTaxSummary();
+  });
+
+  // TDS Section Code → Auto-fill Rate
+  document.getElementById('tdsSection')?.addEventListener('change', (e) => {
+    const section = (e.target as HTMLSelectElement).value;
+    const rates: Record<string, number> = { '194J': 10, '194H': 5, '194C': 2, '194I': 10, '194DA': 5 };
+    const rateInput = document.getElementById('tdsRate') as HTMLInputElement;
+    const hint = document.getElementById('tds-rate-hint');
+    if (section === 'other') {
+      rateInput.value = '';
+      rateInput.removeAttribute('readonly');
+      if (hint) hint.textContent = 'Enter custom TDS rate';
+    } else {
+      rateInput.value = String(rates[section] || 10);
+      rateInput.setAttribute('readonly', 'readonly');
+      if (hint) hint.textContent = `Auto-filled from section ${section}`;
+    }
+  });
+
+  // Add TDS Entry Button → Open Modal
+  document.getElementById('add-tds-btn')?.addEventListener('click', () => {
+    const modal = document.getElementById('modal-tds');
+    if (modal) modal.classList.add('active');
+  });
+
+  // TDS Form Submit
+  document.getElementById('form-tds')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    const section = (document.getElementById('tdsSection') as HTMLSelectElement).value;
+    const recipient = (document.getElementById('tdsRecipient') as HTMLInputElement).value;
+    const tan = (document.getElementById('tdsTan') as HTMLInputElement).value;
+    const amount = Number((document.getElementById('tdsAmount') as HTMLInputElement).value);
+    const rate = Number((document.getElementById('tdsRate') as HTMLInputElement).value);
+    const period = (document.getElementById('tdsPeriod') as HTMLInputElement).value;
+    const certNo = (document.getElementById('tdsCertNo') as HTMLInputElement).value;
+
+    try {
+      setLoading(true);
+      await api.post(`/organizations/${organizationId}/tds`, {
+        transaction_id: crypto.randomUUID(),
+        recipient_name: recipient,
+        recipient_tan: tan || undefined,
+        amount,
+        tds_rate: rate,
+        section_code: section,
+        filing_period: period || undefined,
+        certificate_no: certNo || undefined
+      });
+      showToast('TDS entry saved', 'success');
+      (e.target as HTMLFormElement).reset();
+      const modal = (e.target as HTMLElement).closest('.modal-overlay');
+      if (modal) modal.classList.remove('active');
+      loadTdsEntries();
+      renderTaxSummary();
+    } catch (err) {
+      showToast('Failed to save TDS entry', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+}
+
+// TDS: Load entries and update table
+async function loadTdsEntries() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  try {
+    const res: any = await api.get(`/organizations/${organizationId}/tds`);
+    const entries = res.tdsEntries || [];
+    state.tdsTotal = res.totalTds || 0;
+
+    const tbody = document.getElementById('tds-entries-body');
+    if (!tbody) return;
+
+    if (entries.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No TDS entries yet.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = entries.map((t: any) => `
+      <tr>
+        <td>${t.recipient_name || '-'}</td>
+        <td><span class="badge badge-section">${t.section_code || '-'}</span></td>
+        <td>${formatMoney(Number(t.amount))}</td>
+        <td>${t.tds_rate}%</td>
+        <td>${formatMoney(Number(t.tds_amount))}</td>
+        <td>${t.filing_period || '-'}</td>
+        <td>${new Date(t.created_at).toLocaleDateString()}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    // Silent fail — table stays empty
+  }
+}
 
 const formatMoney = (val: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(val);
 

@@ -1,51 +1,118 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Invite Partner - Chitragupta</title>
-    <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#6366f1">
-    <link rel="stylesheet" href="src/css/styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chitragupta — Invite Partner</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0A0A0A">
+  <link rel="stylesheet" href="src/css/design-tokens.css">
+  <link rel="stylesheet" href="src/css/components.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
 </head>
-<body>
-    <div class="container">
-        <h1>Invite Partner</h1>
-        <form id="invite-form">
-            <input type="text" id="partnerName" placeholder="Partner Name" required>
-            <input type="email" id="partnerEmail" placeholder="Partner Email" required>
-            <input type="number" id="ownership" placeholder="Ownership % (e.g. 50)" required>
-            <button type="submit">Send Invite</button>
-        </form>
-        <p><a href="index.html">Back to Dashboard</a></p>
+<body class="auth-page">
+  <div class="grid-overlay"></div>
+  <div class="noise-overlay"></div>
+  <div class="auth-container">
+    <button class="theme-toggle" id="auth-theme-toggle" aria-label="Toggle theme" style="position:absolute;top:16px;right:16px;width:auto;border:none;background:none;padding:8px;">
+      <span class="material-icons-round" id="auth-theme-icon">dark_mode</span>
+    </button>
+    <div class="auth-logo">
+      <span class="material-icons-round">person_add</span>
     </div>
-    <script type="module">
-        import { api } from './src/ts/api.ts';
-        document.getElementById('invite-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const partnerName = document.getElementById('partnerName').value;
-            const partnerEmail = document.getElementById('partnerEmail').value;
-            const ownership = document.getElementById('ownership').value;
-            const businessId = localStorage.getItem('businessId');
-            try {
-                await api.post(`/businesses/${businessId}/invite-partner`, {
-                    partnerName,
-                    email: partnerEmail,
-                    ownership
-                });
-                alert('Invitation sent!');
-                window.location.href = 'index.html';
-            } catch (err) {
-                alert('Invite failed: ' + err.message);
-            }
+    <h1>Invite Partner</h1>
+    <p class="auth-subtitle">Add a partner to your business</p>
+    <form id="invite-form">
+      <div id="error-msg" class="error-message" role="alert" aria-live="polite"></div>
+      <div id="success-msg" class="success-message" style="display:none"></div>
+      <label for="partnerName" class="sr-only">Partner Name</label>
+      <input type="text" id="partnerName" placeholder="Partner Name" required autocomplete="name">
+      <label for="partnerEmail" class="sr-only">Partner Email</label>
+      <input type="email" id="partnerEmail" placeholder="Partner Email" required autocomplete="email">
+      <label for="ownership" class="sr-only">Ownership %</label>
+      <input type="number" id="ownership" placeholder="Ownership % (e.g. 50)" required min="1" max="100">
+      <button type="submit" id="submit-btn" aria-busy="false">Send Invite</button>
+    </form>
+    <p><a href="dashboard.html">&larr; Back to Dashboard</a></p>
+  </div>
+
+  <script>
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('chitragupta-theme', theme);
+      const icon = document.getElementById('auth-theme-icon');
+      if (icon) icon.textContent = theme === 'dark' ? 'dark_mode' : 'light_mode';
+    }
+
+    (function initTheme() {
+      const saved = localStorage.getItem('chitragupta-theme') || 'dark';
+      applyTheme(saved);
+    })();
+
+    document.getElementById('auth-theme-toggle')?.addEventListener('click', () => {
+      document.documentElement.classList.add('theme-transition');
+      const current = document.documentElement.getAttribute('data-theme');
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+      setTimeout(() => document.documentElement.classList.remove('theme-transition'), 400);
+    });
+  </script>
+
+  <script type="module">
+    import { api } from './src/ts/api.ts';
+
+    const businessId = localStorage.getItem('businessId');
+    const organizationId = localStorage.getItem('organizationId');
+
+    if (!businessId && !organizationId) {
+      window.location.href = 'login.html';
+    }
+
+    document.getElementById('invite-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const partnerName = document.getElementById('partnerName').value;
+      const partnerEmail = document.getElementById('partnerEmail').value;
+      const ownership = document.getElementById('ownership').value;
+      const btn = document.getElementById('submit-btn');
+      const errorEl = document.getElementById('error-msg');
+      const successEl = document.getElementById('success-msg');
+
+      errorEl.classList.remove('show');
+      successEl.style.display = 'none';
+
+      const orgId = organizationId || businessId;
+
+      try {
+        btn.classList.add('btn-loading');
+        btn.setAttribute('aria-busy', 'true');
+
+        await api.post(`/businesses/${orgId}/invite-partner`, {
+          partnerName: partnerName,
+          email: partnerEmail,
+          ownership: Number(ownership),
+          role: 'partner'
         });
-    </script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js').catch(() => {});
-            });
-        }
-    </script>
+
+        successEl.textContent = 'Invitation sent successfully!';
+        successEl.style.display = 'block';
+        e.target.reset();
+      } catch (err) {
+        errorEl.textContent = err.error || err.message || 'Invite failed. Please try again.';
+        errorEl.classList.add('show');
+      } finally {
+        btn.classList.remove('btn-loading');
+        btn.setAttribute('aria-busy', 'false');
+      }
+    });
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

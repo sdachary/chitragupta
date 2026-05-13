@@ -536,7 +536,14 @@ const TransactionSchema = z.object({
   type: z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement']),
   description: z.string().max(500, 'Description too long').optional(),
   partner_id: z.string().uuid().nullable().optional(),
-  service_id: z.string().uuid().nullable().optional()
+  service_id: z.string().uuid().nullable().optional(),
+  hsn_sac_code: z.string().optional(),
+  gst_rate: z.number().min(0).max(100).optional(),
+  cgst_amount: z.number().min(0).optional(),
+  sgst_amount: z.number().min(0).optional(),
+  igst_amount: z.number().min(0).optional(),
+  invoice_type: z.enum(['regular', 'bill_of_supply', 'export', 'sez', 'nil_rated', 'reverse_charge']).optional(),
+  place_of_supply: z.string().optional()
 });
 
 const InvoiceSchema = z.object({
@@ -569,6 +576,26 @@ const GstConfigSchema = z.object({
   is_inter_state: z.boolean().default(false)
 });
 
+const OrgGstConfigSchema = z.object({
+  gstin: z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Invalid GSTIN format').optional().or(z.literal('')),
+  business_name: z.string().optional(),
+  address: z.string().optional(),
+  state_code: z.string().optional(),
+  default_hsn_sac: z.string().optional(),
+  default_gst_rate: z.number().min(0).max(100).optional(),
+  invoice_prefix: z.string().max(5).optional(),
+  is_registered: z.boolean().optional()
+});
+
+const TDS_RATES = {
+  '194J': { label: 'Professional Fees', rate: 10 },
+  '194H': { label: 'Commission / Brokerage', rate: 5 },
+  '194C': { label: 'Contract Payments', rate: 2 },
+  '194I': { label: 'Rent', rate: 10 },
+  '194DA': { label: 'Life Insurance', rate: 5 },
+  'other': { label: 'Other', rate: 10 }
+};
+
 const TdsSchema = z.object({
   transaction_id: z.string().uuid('Invalid transaction ID'),
   recipient_name: z.string().min(1, 'Recipient name required'),
@@ -576,7 +603,8 @@ const TdsSchema = z.object({
   amount: z.number().positive('Amount must be positive'),
   tds_rate: z.number().min(0).max(100).default(10),
   certificate_no: z.string().optional(),
-  filing_period: z.string().optional()
+  filing_period: z.string().optional(),
+  section_code: z.enum(['194J', '194H', '194C', '194I', '194DA', 'other']).default('other')
 });
 
 const UpdateProfileSchema = z.object({
@@ -1737,13 +1765,100 @@ app.post('/api/v1/organizations/:org_id/tax/categorize', authMiddleware, organiz
   }
 });
 
+app.get('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  const orgId = c.get('organizationId');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const { data, error } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
+  if (error && error.code !== 'PGRST116') return c.json({ error: error.message }, 500);
+  return c.json({ gstConfig: data || null });
+});
+
+app.put('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const orgId = c.get('organizationId');
+    const body = OrgGstConfigSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('organization_gst_config').upsert({ organization_id: orgId, ...body, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' }).select().single();
+    if (error) throw error;
+    return c.json({ gstConfig: data });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.get('/api/v1/hsn-sac-codes', async (c) => {
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const { data, error } = await db.from('hsn_sac_codes').select('*').eq('is_active', true).order('code');
+  if (error) return c.json({ error: error.message }, 500);
+  return c.json({ codes: data });
+});
+
+app.post('/api/v1/organizations/:org_id/invoices/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const orgId = c.get('organizationId');
+    const body = await c.req.json();
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const { data: config } = await db.from('organization_gst_config').select('invoice_prefix').eq('organization_id', orgId).single();
+    const prefix = config?.invoice_prefix || 'BPR';
+
+    const { data: invoiceNum } = await db.rpc('next_invoice_number', { p_org_id: orgId, p_prefix: prefix });
+    const invoiceNumber = invoiceNum || `INV-${Date.now()}`;
+
+    const invoice = await db.from('invoices').insert({
+      organization_id: orgId,
+      invoice_number: invoiceNumber,
+      customer_name: body.customer_name,
+      customer_email: body.customer_email,
+      items: body.items || [],
+      subtotal: body.subtotal || 0,
+      tax_rate: body.tax_rate || 0,
+      tax_amount: body.tax_amount || 0,
+      total: body.total || 0,
+      status: 'draft',
+      transaction_ids: body.transaction_ids || []
+    }).select().single();
+
+    if (invoice.error) throw invoice.error;
+
+    await db.from('invoice_audit_log').insert({
+      organization_id: orgId,
+      invoice_number: invoiceNumber,
+      action: 'created',
+      new_values: body,
+      performed_by: c.get('user')?.userId
+    }).catch(() => {});
+
+    return c.json({ invoice: invoice.data }, 201);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
 app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
   try {
     const orgId = c.get('organizationId');
     const body = TdsSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const tdsAmount = body.amount * (body.tds_rate / 100);
-    const { data, error } = await db.from('tds_tracking').insert({ organization_id: orgId, transaction_id: body.transaction_id, recipient_name: body.recipient_name, recipient_tan: body.recipient_tan, amount: body.amount, tds_rate: body.tds_rate, tds_amount: tdsAmount, certificate_no: body.certificate_no, filing_period: body.filing_period }).select().single();
+
+    const effectiveRate = body.tds_rate !== 10 ? body.tds_rate : (TDS_RATES[body.section_code]?.rate || 10);
+    const tdsAmount = body.amount * (effectiveRate / 100);
+
+    const { data, error } = await db.from('tds_tracking').insert({
+      organization_id: orgId,
+      transaction_id: body.transaction_id,
+      recipient_name: body.recipient_name,
+      recipient_tan: body.recipient_tan,
+      amount: body.amount,
+      tds_rate: effectiveRate,
+      tds_amount: tdsAmount,
+      amount_paise: Math.round(body.amount * 100),
+      tds_amount_paise: Math.round(tdsAmount * 100),
+      certificate_no: body.certificate_no,
+      filing_period: body.filing_period,
+      section_code: body.section_code
+    }).select().single();
     if (error) throw error;
     return c.json({ tdsEntry: data }, 201);
   } catch (e) {
