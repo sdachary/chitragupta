@@ -275,6 +275,53 @@ const SUBSCRIPTION_TIERS = {
 };
 
 // ════════════════════════════════════════════════════════════════════════
+// STANDARDIZED ERROR RESPONSES
+// ════════════════════════════════════════════════════════════════════════
+
+const ERROR_CODES = {
+  MEMBERSHIP_NOT_FOUND: { status: 403, message: 'Access denied' },
+  MEMBER_INACTIVE: { status: 403, message: 'Membership is inactive' },
+  ORG_NOT_FOUND: { status: 404, message: 'Organization not found' },
+  ORG_SUSPENDED: { status: 403, message: 'Organization is suspended' },
+  INSUFFICIENT_PERMISSION: { status: 403, message: 'Insufficient permissions' },
+  RATE_LIMITED: { status: 429, message: 'Too many requests' },
+  INVALID_INPUT: { status: 400, message: 'Invalid input' },
+  NOT_FOUND: { status: 404, message: 'Resource not found' },
+  INTERNAL_ERROR: { status: 500, message: 'Internal server error' },
+  VALIDATION_FAILED: { status: 400, message: 'Validation failed' },
+};
+
+function errorResponse(c, code, details = {}) {
+  const def = ERROR_CODES[code] || ERROR_CODES.INTERNAL_ERROR;
+  return c.json({ error: details.message || def.message, code, requestId: c.get('requestId'), ...details }, details.status || def.status);
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// WEBHOOK SECURITY
+// ════════════════════════════════════════════════════════════════════════
+
+async function verifyWebhookSignature(signature, body, secret) {
+  if (!secret) return true;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const data = typeof body === 'string' ? encoder.encode(body) : encoder.encode(JSON.stringify(body));
+  const sigBytes = Uint8Array.from(atob(signature), c => c.charCodeAt(0));
+  return crypto.subtle.verify('HMAC', key, sigBytes, data);
+}
+
+const webhookSignatureMiddleware = async (c, next) => {
+  const secret = c.env.WEBHOOK_SECRET;
+  if (!secret) return next();
+  const signature = c.req.header('X-Webhook-Signature');
+  if (!signature) return c.json(errorResponse(c, 'INVALID_INPUT', { message: 'Missing X-Webhook-Signature header' }), 401);
+  const rawBody = await c.req.text();
+  const valid = await verifyWebhookSignature(signature, rawBody, secret);
+  if (!valid) return c.json({ error: 'Invalid webhook signature', code: 'INVALID_SIGNATURE' }, 401);
+  c.set('rawBody', rawBody);
+  await next();
+};
+
+// ════════════════════════════════════════════════════════════════════════
 // RATE LIMITER
 // ════════════════════════════════════════════════════════════════════════
 
@@ -334,11 +381,34 @@ app.use('*', cors({
   maxAge: 86400,
 }));
 
+// Per-org rate limiting middleware (applied after org context)
+const orgRateLimitMiddleware = (orgMaxRequests = 500, windowSeconds = 60) => {
+  return async (c, next) => {
+    if (!c.env.CACHE) return next();
+    const orgId = c.get('organizationId');
+    if (!orgId) return next();
+    const now = Math.floor(Date.now() / 1000);
+    const windowKey = `ratelimit:org:${orgId}:${Math.floor(now / windowSeconds)}`;
+    const current = await c.env.CACHE.get(windowKey);
+    const count = current ? parseInt(current) : 0;
+    if (count >= orgMaxRequests) {
+      return c.json({ error: 'Organization rate limit exceeded', retryAfter: windowSeconds - (now % windowSeconds), code: 'ORG_RATE_LIMIT' }, 429);
+    }
+    await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    c.res.headers.set('X-Org-RateLimit-Limit', String(orgMaxRequests));
+    c.res.headers.set('X-Org-RateLimit-Remaining', String(orgMaxRequests - count - 1));
+    return next();
+  };
+};
+
 // Global rate limiting: 100 req/min for all API routes
 app.use('/api/*', rateLimitMiddleware(100, 60));
 
 // Stricter rate limit for auth endpoints
 app.use('/api/auth/*', rateLimitMiddleware(20, 60));
+
+// Per-org rate limit: 500 req/min for org-scoped routes
+app.use('/api/v1/organizations/:org_id/*', orgRateLimitMiddleware(500, 60));
 
 const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -419,13 +489,21 @@ const organizationValidationMiddleware = async (c, next) => {
     .single();
   
   if (membershipError || !membership) {
-    return c.json({ error: 'Access denied: You do not belong to this organization', requestId: c.get('requestId') }, 403);
+    return c.json({ error: 'Access denied: You do not belong to this organization', code: 'MEMBERSHIP_NOT_FOUND', requestId: c.get('requestId') }, 403);
+  }
+  
+  if (!membership.is_active) {
+    return c.json({ error: 'Your membership is inactive. Contact your organization admin.', code: 'MEMBER_INACTIVE', requestId: c.get('requestId') }, 403);
   }
   
   const organization = membership.business;
   
+  if (!organization) {
+    return c.json({ error: 'Organization not found', code: 'ORG_NOT_FOUND', requestId: c.get('requestId') }, 404);
+  }
+  
   if (organization.status === 'suspended') {
-    return c.json({ error: 'Organization is suspended. Please contact support.', requestId: c.get('requestId') }, 403);
+    return c.json({ error: 'Organization is suspended. Please contact support.', code: 'ORG_SUSPENDED', requestId: c.get('requestId') }, 403);
   }
   
   c.set('organization', organization);
@@ -1529,6 +1607,116 @@ app.get('/api/v1/organizations/:org_id/reports/profit-loss', authMiddleware, org
   return c.json(result);
 });
 
+// --- Batch Transactions ---
+const BatchTransactionSchema = z.object({
+  transactions: z.array(TransactionSchema).min(1, 'At least one transaction required').max(100, 'Max 100 transactions per batch'),
+});
+
+app.post('/api/v1/organizations/:org_id/transactions/batch', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const orgId = c.get('organizationId');
+  const insertedIds = [];
+  try {
+    const body = BatchTransactionSchema.parse(await c.req.json());
+    const txns = body.transactions.map(t => ({ business_id: orgId, ...t }));
+    const { data, error } = await db.from('transactions').insert(txns).select();
+    if (error) throw error;
+    data.forEach(t => insertedIds.push(t.id));
+    await db.rpc('calculate_ownership_percentage', { p_business_id: orgId }).catch(() => {});
+    return c.json({ transactions: data, count: data.length }, 201);
+  } catch (e) {
+    if (insertedIds.length) {
+      await db.from('transactions').delete().in('id', insertedIds).catch(() => {});
+    }
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+// --- Custom Reports ---
+const CustomReportSchema = z.object({
+  filters: z.object({
+    dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
+    types: z.array(z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement'])).optional(),
+    partners: z.array(z.string().uuid()).optional(),
+    services: z.array(z.string().uuid()).optional(),
+  }),
+  groupBy: z.enum(['partner', 'service', 'month', 'type', 'none']).default('none'),
+});
+
+app.post('/api/v1/organizations/:org_id/custom-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  try {
+    const orgId = c.get('organizationId');
+    const body = CustomReportSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId);
+
+    if (body.filters.dateRange) {
+      query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);
+    }
+    if (body.filters.types) {
+      query = query.in('type', body.filters.types);
+    }
+    if (body.filters.partners) {
+      query = query.in('partner_id', body.filters.partners);
+    }
+    if (body.filters.services) {
+      query = query.in('service_id', body.filters.services);
+    }
+
+    const { data: transactions, error } = await query.order('created_at', { ascending: false });
+    if (error) throw error;
+
+    let reportData;
+    if (body.groupBy === 'partner') {
+      const grouped = {};
+      for (const t of transactions || []) {
+        const key = t.partner?.member_name || 'Unassigned';
+        if (!grouped[key]) grouped[key] = { partner: key, count: 0, total: 0, transactions: [] };
+        grouped[key].count++;
+        grouped[key].total += Number(t.amount);
+        grouped[key].transactions.push(t);
+      }
+      reportData = Object.values(grouped);
+    } else if (body.groupBy === 'service') {
+      const grouped = {};
+      for (const t of transactions || []) {
+        const key = t.service?.name || 'No Service';
+        if (!grouped[key]) grouped[key] = { service: key, count: 0, total: 0 };
+        grouped[key].count++;
+        grouped[key].total += Number(t.amount);
+      }
+      reportData = Object.values(grouped);
+    } else if (body.groupBy === 'month') {
+      const grouped = {};
+      for (const t of transactions || []) {
+        const d = new Date(t.created_at);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        if (!grouped[key]) grouped[key] = { month: key, count: 0, total: 0 };
+        grouped[key].count++;
+        grouped[key].total += Number(t.amount);
+      }
+      reportData = Object.values(grouped).sort((a, b) => a.month.localeCompare(b.month));
+    } else if (body.groupBy === 'type') {
+      const grouped = {};
+      for (const t of transactions || []) {
+        if (!grouped[t.type]) grouped[t.type] = { type: t.type, count: 0, total: 0 };
+        grouped[t.type].count++;
+        grouped[t.type].total += Number(t.amount);
+      }
+      reportData = Object.values(grouped);
+    } else {
+      reportData = transactions;
+    }
+
+    return c.json({ filters: body.filters, groupBy: body.groupBy, total: transactions?.length || 0, data: reportData });
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
 // ════════════════════════════════════════════════════════════════════════
 // GST TAX CONFIGURATION & REPORTS
 // ════════════════════════════════════════════════════════════════════════
@@ -1896,16 +2084,22 @@ app.get('/api/businesses/:businessId/transactions', authMiddleware, organization
 });
 
 app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, subscriptionCheckMiddleware('transactions', 'maxTransactions'), async (c) => {
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  let insertedId = null;
   try {
     const orgId = c.get('organizationId');
     const body = TransactionSchema.parse(await c.req.json());
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
     if (error) throw error;
-    
+    insertedId = data.id;
+
     if (body.type === 'investment' || body.type === 'withdrawal') {
-      await updateDynamicOwnership(orgId, db);
+      const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
+      if (ownershipError) {
+        await db.from('transactions').delete().eq('id', insertedId);
+        throw new Error('Ownership update failed: ' + ownershipError.message);
+      }
     }
 
     const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount, body.partner_id, db);
@@ -1913,6 +2107,9 @@ app.post('/api/businesses/:businessId/transactions', authMiddleware, organizatio
     c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
     return c.json({ ...data, new_budget_alerts: newAlerts }, 201);
   } catch (e) {
+    if (insertedId) {
+      try { await db.from('transactions').delete().eq('id', insertedId); } catch (_) {}
+    }
     if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
     return c.json({ error: e.message }, 500);
   }
@@ -2016,6 +2213,279 @@ app.get('/api/businesses/:businessId/settlements/calculate', authMiddleware, org
   return c.json({ income, expense, netProfit: income - expense, balances });
 });
 
+// ════════════════════════════════════════════════════════════════════════
+// SETTLEMENT SCHEDULING
+// ════════════════════════════════════════════════════════════════════════
+
+const SettlementScheduleSchema = z.object({
+  frequency: z.enum(['daily', 'weekly', 'monthly', 'quarterly']),
+  day_of_week: z.number().min(0).max(6).optional(),
+  day_of_month: z.number().min(1).max(31).optional(),
+  run_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Must be HH:MM format'),
+  is_active: z.boolean().optional()
+});
+
+app.post('/api/v1/organizations/:org_id/settlement-schedules', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const orgId = c.req.param('org_id');
+    const body = SettlementScheduleSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('settlement_schedules').insert({
+      organization_id: orgId, ...body
+    }).select().single();
+    if (error) throw error;
+    return c.json(data, 201);
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.get('/api/v1/organizations/:org_id/settlement-schedules', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  const orgId = c.req.param('org_id');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const { data, error } = await db.from('settlement_schedules').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+  if (error) return c.json({ error: error.message }, 500);
+  return c.json(data || []);
+});
+
+app.put('/api/v1/organizations/:org_id/settlement-schedules/:scheduleId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const scheduleId = c.req.param('scheduleId');
+    const body = SettlementScheduleSchema.partial().parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('settlement_schedules').update({ ...body, updated_at: new Date().toISOString() }).eq('id', scheduleId).select().single();
+    if (error) throw error;
+    return c.json(data);
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.delete('/api/v1/organizations/:org_id/settlement-schedules/:scheduleId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  const scheduleId = c.req.param('scheduleId');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const { error } = await db.from('settlement_schedules').delete().eq('id', scheduleId);
+  return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+});
+
+// Execute settlement: creates settlement transactions to balance partners
+app.post('/api/v1/organizations/:org_id/settlements/run', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  const orgId = c.req.param('org_id');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+  try {
+    const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
+    const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement');
+    if (!members || members.length < 2) return c.json({ error: 'Need at least 2 partners to settle' }, 400);
+
+    const balances = {};
+    members.forEach(m => { balances[m.id] = 0; });
+    txns?.forEach(t => {
+      const val = Number(t.amount);
+      if (t.type === 'income') members.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100));
+      else if (t.type === 'expense') members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
+      else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
+      else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+    });
+
+    // Find who owes whom
+    const entries = [];
+    const sorted = members.sort((a, b) => balances[a.id] - balances[b.id]);
+    let i = 0, j = sorted.length - 1;
+    while (i < j) {
+      const debtor = sorted[i];
+      const creditor = sorted[j];
+      const debt = -balances[debtor.id];
+      const credit = balances[creditor.id];
+      if (debt <= 0) { i++; continue; }
+      if (credit <= 0) { j--; continue; }
+      const amount = Math.min(debt, credit);
+      if (amount > 0) entries.push({ from_id: debtor.user_id, to_id: creditor.user_id, amount });
+      balances[debtor.id] += amount;
+      balances[creditor.id] -= amount;
+      if (Math.abs(balances[debtor.id]) < 0.01) i++;
+      if (Math.abs(balances[creditor.id]) < 0.01) j--;
+    }
+
+    // Create settlement transactions
+    const settlements = entries.map(e => ({
+      organization_id: orgId,
+      type: 'settlement',
+      amount: Math.round(e.amount * 100),
+      description: `Settlement: ${e.from_id} → ${e.to_id}`,
+      partner_id: e.to_id,
+      created_at: new Date().toISOString()
+    }));
+
+    if (settlements.length === 0) return c.json({ message: 'Books are already balanced', entries: [] });
+
+    const { data: inserted, error } = await db.from('transactions').insert(settlements).select();
+    if (error) throw error;
+
+    // Update schedule last_run_at if triggered by schedule
+    const scheduleId = c.req.query('schedule_id');
+    if (scheduleId) {
+      await db.from('settlement_schedules').update({ last_run_at: new Date().toISOString() }).eq('id', scheduleId);
+    }
+
+    return c.json({ message: 'Settlement executed', entries: entries.length, transactions: inserted }, 201);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// APPROVAL WORKFLOWS
+// ════════════════════════════════════════════════════════════════════════
+
+const ApprovalRequestSchema = z.object({
+  entity_type: z.enum(['transaction', 'budget', 'service', 'partner_invite', 'settlement']),
+  entity_id: z.string().uuid().optional(),
+  action_type: z.enum(['create', 'update', 'delete']),
+  payload: z.any().optional(),
+  reason: z.string().optional()
+});
+
+app.post('/api/v1/organizations/:org_id/approval-requests', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  try {
+    const orgId = c.req.param('org_id');
+    const body = ApprovalRequestSchema.parse(await c.req.json());
+    const user = c.get('user');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('approval_requests').insert({
+      organization_id: orgId,
+      requested_by: user.userId,
+      ...body
+    }).select().single();
+    if (error) throw error;
+    return c.json(data, 201);
+  } catch (e) {
+    if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.get('/api/v1/organizations/:org_id/approval-requests', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  const orgId = c.req.param('org_id');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const status = c.req.query('status') || 'pending';
+  let query = db.from('approval_requests')
+    .select('*, requester:requested_by(id, email, name), reviewer:reviewed_by(id, email, name)')
+    .eq('organization_id', orgId)
+    .order('created_at', { ascending: false });
+  if (status !== 'all') query = query.eq('status', status);
+  const { data, error } = await query;
+  if (error) return c.json({ error: error.message }, 500);
+  return c.json(data || []);
+});
+
+app.put('/api/v1/organizations/:org_id/approval-requests/:requestId/approve', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const requestId = c.req.param('requestId');
+    const orgId = c.req.param('org_id');
+    const user = c.get('user');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { review_note } = await c.req.json();
+
+    const { data: request } = await db.from('approval_requests').select('*').eq('id', requestId).single();
+    if (!request) return c.json({ error: 'Request not found' }, 404);
+    if (request.status !== 'pending') return c.json({ error: 'Request already ' + request.status }, 400);
+
+    // Execute the approved action
+    if (request.entity_type === 'transaction' && request.action_type === 'create' && request.payload) {
+      const { data: txn } = await db.from('transactions').insert({
+        organization_id: orgId, ...request.payload
+      }).select().single();
+      if (!txn) throw new Error('Failed to create transaction');
+    }
+
+    const { data, error } = await db.from('approval_requests').update({
+      status: 'approved',
+      reviewed_by: user.userId,
+      review_note: review_note || null,
+      reviewed_at: new Date().toISOString()
+    }).eq('id', requestId).select().single();
+    if (error) throw error;
+    return c.json(data);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.put('/api/v1/organizations/:org_id/approval-requests/:requestId/reject', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const requestId = c.req.param('requestId');
+    const user = c.get('user');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { review_note } = await c.req.json();
+    const { data, error } = await db.from('approval_requests').update({
+      status: 'rejected',
+      reviewed_by: user.userId,
+      review_note: review_note || null,
+      reviewed_at: new Date().toISOString()
+    }).eq('id', requestId).select().single();
+    if (error) throw error;
+    return c.json(data);
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// WEBHOOK RETRIES
+// ════════════════════════════════════════════════════════════════════════
+
+app.get('/api/v1/organizations/:org_id/webhook-retries', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  const orgId = c.req.param('org_id');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const status = c.req.query('status') || 'all';
+  const limit = parseInt(c.req.query('limit')) || 50;
+  const offset = parseInt(c.req.query('offset')) || 0;
+  let query = db.from('webhook_retries').select('*', { count: 'exact' }).eq('organization_id', orgId).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  if (status !== 'all') query = query.eq('status', status);
+  const { data, error, count } = await query;
+  if (error) return c.json({ error: error.message }, 500);
+  return c.json({ retries: data || [], total: count, limit, offset });
+});
+
+app.post('/api/v1/organizations/:org_id/webhook-retries/:retryId/retry', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  try {
+    const retryId = c.req.param('retryId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: retry } = await db.from('webhook_retries').select('*').eq('id', retryId).single();
+    if (!retry) return c.json({ error: 'Retry record not found' }, 404);
+    if (retry.status === 'delivered') return c.json({ error: 'Already delivered' }, 400);
+    if (retry.attempt_count >= retry.max_attempts) return c.json({ error: 'Max attempts reached' }, 400);
+
+    // Attempt delivery
+    await db.from('webhook_retries').update({ status: 'delivering', attempt_count: retry.attempt_count + 1, last_attempt_at: new Date().toISOString() }).eq('id', retryId);
+
+    let response;
+    try {
+      response = await fetch(retry.target_url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(retry.payload)
+      });
+    } catch (fetchErr) {
+      const nextRetry = new Date(Date.now() + Math.pow(2, retry.attempt_count) * 60000).toISOString();
+      await db.from('webhook_retries').update({ status: 'failed', last_error: fetchErr.message, next_retry_at: nextRetry }).eq('id', retryId);
+      return c.json({ error: fetchErr.message }, 502);
+    }
+
+    if (response.ok) {
+      await db.from('webhook_retries').update({ status: 'delivered' }).eq('id', retryId);
+      return c.json({ message: 'Webhook delivered successfully' });
+    } else {
+      const nextRetry = new Date(Date.now() + Math.pow(2, retry.attempt_count) * 60000).toISOString();
+      await db.from('webhook_retries').update({ status: 'failed', last_error: `HTTP ${response.status}`, next_retry_at: nextRetry }).eq('id', retryId);
+      return c.json({ error: `HTTP ${response.status}` }, 502);
+    }
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
 app.get('/api/businesses/:businessId/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -2041,6 +2511,158 @@ app.delete('/api/businesses/:businessId/services/:serviceId', authMiddleware, or
   const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
   c.res.headers.set('Deprecation', 'true');
   return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// TWO-FACTOR AUTHENTICATION
+// ════════════════════════════════════════════════════════════════════════
+
+function base32Encode(buffer) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, value = 0, output = '';
+  for (const byte of buffer) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      output += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) output += alphabet[(value << (5 - bits)) & 31];
+  return output;
+}
+
+async function generateTOTP(secret, timeStep = 30) {
+  const counter = Math.floor(Date.now() / 1000 / timeStep);
+  const counterBuf = new ArrayBuffer(8);
+  const view = new DataView(counterBuf);
+  view.setBigUint64(0, BigInt(counter), false);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const hmac = await crypto.subtle.sign('HMAC', key, counterBuf);
+  const hmacArr = new Uint8Array(hmac);
+  const offset = hmacArr[hmacArr.length - 1] & 0xf;
+  const binary = ((hmacArr[offset] & 0x7f) << 24) | ((hmacArr[offset + 1] & 0xff) << 16) | ((hmacArr[offset + 2] & 0xff) << 8) | (hmacArr[offset + 3] & 0xff);
+  return String(binary % 1000000).padStart(6, '0');
+}
+
+app.post('/api/v1/auth/2fa/setup', authMiddleware, async (c) => {
+  try {
+    const user = c.get('user');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const randomBytes = new Uint8Array(20);
+    crypto.getRandomValues(randomBytes);
+    const secret = base32Encode(randomBytes);
+    const email = user.email || 'user@chitragupta.app';
+    const otpauth = `otpauth://totp/Chitragupta:${encodeURIComponent(email)}?secret=${secret}&issuer=Chitragupta&algorithm=SHA1&digits=6&period=30`;
+
+    const { data, error } = await db.from('user_totp_secrets').upsert({
+      user_id: user.userId, secret, is_enabled: false
+    }, { onConflict: 'user_id' }).select().single();
+    if (error) throw error;
+
+    return c.json({ secret, otpauth_url: otpauth });
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.post('/api/v1/auth/2fa/verify', authMiddleware, async (c) => {
+  try {
+    const user = c.get('user');
+    const { code } = await c.req.json();
+    if (!code || !/^\d{6}$/.test(code)) return c.json({ error: 'Invalid code format' }, 400);
+
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: record } = await db.from('user_totp_secrets').select('*').eq('user_id', user.userId).single();
+    if (!record) return c.json({ error: '2FA not set up' }, 400);
+
+    const expected = await generateTOTP(record.secret);
+    if (code !== expected) return c.json({ error: 'Invalid code' }, 400);
+
+    await db.from('user_totp_secrets').update({ is_enabled: true }).eq('user_id', user.userId);
+    return c.json({ message: '2FA enabled successfully' });
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.post('/api/v1/auth/2fa/disable', authMiddleware, async (c) => {
+  try {
+    const user = c.get('user');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { code } = await c.req.json();
+    if (!code || !/^\d{6}$/.test(code)) return c.json({ error: 'Invalid code format' }, 400);
+
+    const { data: record } = await db.from('user_totp_secrets').select('*').eq('user_id', user.userId).single();
+    if (!record) return c.json({ error: '2FA not set up' }, 400);
+
+    const expected = await generateTOTP(record.secret);
+    if (code !== expected) return c.json({ error: 'Invalid code' }, 400);
+
+    await db.from('user_totp_secrets').delete().eq('user_id', user.userId);
+    return c.json({ message: '2FA disabled' });
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
+});
+
+app.get('/api/v1/auth/2fa/status', authMiddleware, async (c) => {
+  try {
+    const user = c.get('user');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data } = await db.from('user_totp_secrets').select('is_enabled').eq('user_id', user.userId).maybeSingle();
+    return c.json({ enabled: !!data?.is_enabled });
+  } catch { return c.json({ enabled: false }); }
+});
+
+// ════════════════════════════════════════════════════════════════════════
+// RECONCILIATION TOOLS
+// ════════════════════════════════════════════════════════════════════════
+
+app.get('/api/v1/organizations/:org_id/reconciliation', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  const orgId = c.req.param('org_id');
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+  try {
+    const issues = [];
+
+    // 1. Check for transactions with missing organization_id
+    const { data: orphanTxns } = await db.from('transactions').select('id').is('organization_id', null);
+    if (orphanTxns?.length) issues.push({ type: 'orphan_transactions', severity: 'high', message: `${orphanTxns.length} transactions have no organization` });
+
+    // 2. Check partner investment vs withdrawal consistency
+    const { data: members } = await db.from('business_members').select('id, member_name, user_id').eq('organization_id', orgId);
+    for (const member of members || []) {
+      const { data: investments } = await db.from('transactions').select('amount').eq('organization_id', orgId).eq('type', 'investment').eq('partner_id', member.id);
+      const { data: withdrawals } = await db.from('transactions').select('amount').eq('organization_id', orgId).eq('type', 'withdrawal').eq('partner_id', member.id);
+      const totalInv = (investments || []).reduce((s, t) => s + Number(t.amount), 0);
+      const totalWth = (withdrawals || []).reduce((s, t) => s + Number(t.amount), 0);
+      if (totalWth > totalInv) {
+        issues.push({ type: 'negative_equity', severity: 'medium', message: `${member.member_name} withdrew ₹${(totalWth - totalInv).toFixed(2)} more than invested` });
+      }
+    }
+
+    // 3. Check ownership percentages sum to 100
+    const totalOwnership = (members || []).reduce((s, m) => s + Number(m.ownership_percentage), 0);
+    if (Math.abs(totalOwnership - 100) > 0.01) {
+      issues.push({ type: 'ownership_mismatch', severity: 'high', message: `Total ownership is ${totalOwnership}%, expected 100%` });
+    }
+
+    // 4. Check for negative amounts in income/expense
+    const { data: negativeTxns } = await db.from('transactions').select('id, amount, type').eq('organization_id', orgId).lt('amount', 0);
+    if (negativeTxns?.length) issues.push({ type: 'negative_amounts', severity: 'low', message: `${negativeTxns.length} transactions have negative amounts` });
+
+    // 5. Check for unregistered GST transactions if GST enabled
+    const { data: gstConfig } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
+    if (gstConfig?.is_registered) {
+      const { data: noGstTxns } = await db.from('transactions').select('id').eq('organization_id', orgId).eq('type', 'income').is('hsn_sac_code', null);
+      if (noGstTxns?.length > 5) issues.push({ type: 'missing_gst_info', severity: 'low', message: `${noGstTxns.length} income transactions missing HSN/SAC codes` });
+    }
+
+    return c.json({ issues, total: issues.length, healthy: issues.length === 0 });
+  } catch (e) {
+    return c.json({ error: e.message }, 500);
+  }
 });
 
 // ════════════════════════════════════════════════════════════════════════
@@ -2942,10 +3564,82 @@ export default {
     return response;
   },
 
-  // Automated 90-Day Rotation (Cron)
+  // Automated Key Rotation + Settlement Execution (Cron)
   async scheduled(event, env, ctx) {
     console.log("🔐 Automated Key Rotation Initiated...");
     await KeyManager.rotate(env);
     console.log("✅ New Ed25519 Keys Generated & Published.");
+
+    // Process due settlement schedules
+    try {
+      const db = getSupabaseAdmin(env) || getSupabase(env);
+      const now = new Date().toISOString();
+      const { data: schedules } = await db.from('settlement_schedules')
+        .select('*')
+        .eq('is_active', true)
+        .lte('next_run_at', now);
+      
+      if (schedules && schedules.length > 0) {
+        console.log(`⚖️ Processing ${schedules.length} due settlement schedule(s)`);
+        
+        for (const schedule of schedules) {
+          try {
+            const orgId = schedule.organization_id;
+            const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
+            const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement');
+            
+            if (!members || members.length < 2) continue;
+
+            const balances = {};
+            members.forEach(m => { balances[m.id] = 0; });
+            txns?.forEach(t => {
+              const val = Number(t.amount);
+              if (t.type === 'income') members.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100));
+              else if (t.type === 'expense') members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
+              else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
+              else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+            });
+
+            const entries = [];
+            const sorted = [...members].sort((a, b) => balances[a.id] - balances[b.id]);
+            let i = 0, j = sorted.length - 1;
+            while (i < j) {
+              const debtor = sorted[i], creditor = sorted[j];
+              const debt = -balances[debtor.id], credit = balances[creditor.id];
+              if (debt <= 0) { i++; continue; }
+              if (credit <= 0) { j--; continue; }
+              const amount = Math.min(debt, credit);
+              if (amount > 0) entries.push({ from: debtor.user_id, to: creditor.user_id, amount });
+              balances[debtor.id] += amount;
+              balances[creditor.id] -= amount;
+              if (Math.abs(balances[debtor.id]) < 0.01) i++;
+              if (Math.abs(balances[creditor.id]) < 0.01) j--;
+            }
+
+            if (entries.length > 0) {
+              const settlements = entries.map(e => ({
+                organization_id: orgId, type: 'settlement',
+                amount: Math.round(e.amount * 100),
+                description: `Auto-settlement: ${e.from} → ${e.to}`,
+                partner_id: e.to,
+                created_at: now
+              }));
+              await db.from('transactions').insert(settlements);
+              console.log(`  ✅ Created ${settlements.length} settlement transaction(s) for org ${orgId}`);
+            }
+
+            await db.from('settlement_schedules').update({
+              last_run_at: now,
+              next_run_at: null  // trigger will recalculate
+            }).eq('id', schedule.id);
+
+          } catch (scheduleErr) {
+            console.error(`  ❌ Failed to process schedule ${schedule.id}:`, scheduleErr.message);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("❌ Settlement schedule processing failed:", err.message);
+    }
   }
 };

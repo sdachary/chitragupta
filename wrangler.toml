@@ -15,3 +15,6 @@ id = "49ffb8f9475b4920b7985c460793a29e"
 [[kv_namespaces]]
 binding = "CACHE"
 id = "7161d251dfc142a6a66b92b84c5c71b6"
+
+[triggers]
+crons = ["0 0 * * *"]

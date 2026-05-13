@@ -49,6 +49,18 @@
         <a href="#" class="nav-item" data-target="reports">
           <span class="material-icons-round">analytics</span> Reports
         </a>
+        <a href="#" class="nav-item" data-target="audit-logs">
+          <span class="material-icons-round">history</span> Audit Log
+        </a>
+        <a href="#" class="nav-item" data-target="budgets">
+          <span class="material-icons-round">account_balance_wallet</span> Budget Limits
+        </a>
+        <a href="#" class="nav-item" data-target="settlements">
+          <span class="material-icons-round">sync_alt</span> Settlements
+        </a>
+        <a href="#" class="nav-item" data-target="approvals">
+          <span class="material-icons-round">how_to_reg</span> Approvals
+        </a>
         <a href="#" class="nav-item" data-target="tax-compliance">
           <span class="material-icons-round">receipt_long</span> Tax & Compliance
         </a>
@@ -448,6 +460,121 @@
         </div>
       </div>
 
+      <!-- Audit Log View -->
+      <div class="view-container" id="view-audit-logs">
+        <div class="filter-bar audit-filter-bar">
+          <select id="audit-filter-action">
+            <option value="">All Actions</option>
+            <option value="create">Create</option>
+            <option value="update">Update</option>
+            <option value="delete">Delete</option>
+            <option value="login">Login</option>
+            <option value="invite">Invite</option>
+          </select>
+          <select id="audit-filter-entity">
+            <option value="">All Entities</option>
+            <option value="transaction">Transaction</option>
+            <option value="business_member">Partner</option>
+            <option value="service">Service</option>
+            <option value="invoice">Invoice</option>
+            <option value="budget">Budget</option>
+          </select>
+          <input type="date" id="audit-filter-from" title="From Date">
+          <input type="date" id="audit-filter-to" title="To Date">
+          <button class="btn btn-primary" id="audit-load-btn">
+            <span class="material-icons-round">refresh</span> Load
+          </button>
+        </div>
+        <div class="audit-log-container" id="audit-log-list">
+          <div class="empty-state">Select filters and click Load to view audit logs.</div>
+        </div>
+        <div id="audit-pagination" class="pagination"></div>
+      </div>
+
+      <!-- Budget Limits View -->
+      <div class="view-container" id="view-budgets">
+        <div class="section-header" style="margin-bottom:20px;">
+          <h3>Budget Limits</h3>
+          <button class="btn btn-primary" id="add-budget-btn">
+            <span class="material-icons-round">add</span> New Budget
+          </button>
+        </div>
+        <div id="budget-alerts-section" style="display:none;margin-bottom:2rem;">
+          <div class="section-header">
+            <h3 style="color:var(--warning);">Active Alerts</h3>
+          </div>
+          <div id="budget-alerts-list"></div>
+        </div>
+        <div class="budgets-grid" id="budgets-list">
+          <div class="empty-state">No budgets created yet. Click "New Budget" to set spending limits.</div>
+        </div>
+      </div>
+
+      <!-- Settlements View -->
+      <div class="view-container" id="view-settlements">
+        <div class="section-header" style="margin-bottom:20px;">
+          <h3>Settlement Status</h3>
+          <div class="header-actions">
+            <button class="btn btn-primary" id="settle-now-btn">
+              <span class="material-icons-round">sync_alt</span> Settle Now
+            </button>
+          </div>
+        </div>
+        <div id="settlement-summary" style="margin-bottom:2rem;">
+          <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);">
+            <div class="stat-card">
+              <div class="stat-header"><span class="stat-title">Total Income</span></div>
+              <div class="stat-value mono" id="settlement-income">₹ 0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-header"><span class="stat-title">Total Expense</span></div>
+              <div class="stat-value mono" id="settlement-expense">₹ 0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-header"><span class="stat-title">Net Profit</span></div>
+              <div class="stat-value mono" id="settlement-profit">₹ 0.00</div>
+            </div>
+          </div>
+          <div id="settlement-balances" style="margin-top:1rem;"></div>
+        </div>
+
+        <div class="section-header" style="margin-bottom:20px;margin-top:2rem;">
+          <h3>Auto-Settlement Schedule</h3>
+          <button class="btn btn-primary" id="add-schedule-btn">
+            <span class="material-icons-round">add</span> New Schedule
+          </button>
+        </div>
+        <div class="section-container" id="settlement-schedules-list">
+          <div class="empty-state">No settlement schedules configured.</div>
+        </div>
+
+        <div class="section-header" style="margin-bottom:20px;margin-top:2rem;">
+          <h3>Reconciliation</h3>
+          <button class="btn btn-primary" id="reconcile-btn">
+            <span class="material-icons-round">fact_check</span> Run Check
+          </button>
+        </div>
+        <div id="reconciliation-results" style="display:none;"></div>
+      </div>
+
+      <!-- Approvals View -->
+      <div class="view-container" id="view-approvals">
+        <div class="filter-bar">
+          <select id="approval-filter-status">
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="all">All</option>
+          </select>
+          <button class="btn btn-primary" id="approval-load-btn">
+            <span class="material-icons-round">refresh</span> Load
+          </button>
+        </div>
+        <div id="approval-requests-list">
+          <div class="empty-state">No approval requests.</div>
+        </div>
+      </div>
+
       <!-- Settings View -->
       <div class="view-container" id="view-settings">
         <div class="section-container">
@@ -472,6 +599,38 @@
                 <tr><td colspan="4" class="empty-state">No services added yet.</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <div class="section-container" style="margin-top:2rem;">
+          <div class="section-header">
+            <h3>Two-Factor Authentication</h3>
+          </div>
+          <div class="stat-card" style="padding:1.25rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-weight:600;margin-bottom:4px;">2FA Status</div>
+                <div style="font-size:0.8125rem;color:var(--mutedForeground);" id="tfa-status-text">Checking...</div>
+              </div>
+              <button class="btn btn-primary" id="tfa-setup-btn" style="display:none;">
+                <span class="material-icons-round">security</span> Enable 2FA
+              </button>
+              <button class="btn btn-secondary" id="tfa-disable-btn" style="display:none;">
+                <span class="material-icons-round">lock_open</span> Disable 2FA
+              </button>
+            </div>
+            <div id="tfa-setup-section" style="display:none;margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid var(--border);">
+              <p style="font-size:0.875rem;color:var(--mutedForeground);margin-bottom:1rem;">Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.):</p>
+              <div id="tfa-qr-code" style="text-align:center;margin-bottom:1rem;"></div>
+              <p style="font-size:0.8125rem;color:var(--mutedForeground);margin-bottom:1rem;word-break:break-all;font-family:var(--font-mono);" id="tfa-secret-text"></p>
+              <div class="form-group">
+                <label>Verify Code</label>
+                <div style="display:flex;gap:1rem;align-items:center;">
+                  <input type="text" id="tfa-verify-code" placeholder="000000" maxlength="6" style="width:150px;font-family:var(--font-mono);text-align:center;font-size:1.25rem;letter-spacing:0.2em;" />
+                  <button class="btn btn-primary" id="tfa-verify-btn">Verify & Enable</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -777,6 +936,107 @@
         <div class="form-actions">
           <button type="button" class="btn btn-secondary close-modal">Cancel</button>
           <button type="submit" class="btn btn-primary">Save TDS Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Settlement Schedule Modal -->
+  <div class="modal-overlay" id="modal-schedule">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="schedule-modal-title">New Settlement Schedule</h3>
+        <button class="icon-btn close-modal"><span class="material-icons-round">close</span></button>
+      </div>
+      <form id="form-schedule" class="modal-body">
+        <div class="form-group">
+          <label>Frequency</label>
+          <select id="scheduleFrequency" required>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+          </select>
+        </div>
+        <div class="form-group" id="schedule-day-of-week-group" style="display:none;">
+          <label>Day of Week</label>
+          <select id="scheduleDayOfWeek">
+            <option value="0">Sunday</option>
+            <option value="1">Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4">Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
+          </select>
+        </div>
+        <div class="form-group" id="schedule-day-of-month-group" style="display:none;">
+          <label>Day of Month</label>
+          <input type="number" id="scheduleDayOfMonth" min="1" max="31" placeholder="1" />
+        </div>
+        <div class="form-group">
+          <label>Run Time</label>
+          <input type="time" id="scheduleRunTime" value="23:59" required />
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary close-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Schedule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Budget Modal -->
+  <div class="modal-overlay" id="modal-budget">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="budget-modal-title">New Budget</h3>
+        <button class="icon-btn close-modal"><span class="material-icons-round">close</span></button>
+      </div>
+      <form id="form-budget" class="modal-body">
+        <div class="form-group">
+          <label>Budget Name</label>
+          <input type="text" id="budgetName" placeholder="e.g. Monthly Supplies" required />
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="budgetCategory" required>
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+            <option value="investment">Investment</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Budget Type</label>
+          <select id="budgetType" required>
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="yearly">Yearly</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+        <div class="form-row" id="budget-date-range" style="display:none;">
+          <div class="form-group">
+            <label>Start Date</label>
+            <input type="date" id="budgetStartDate" />
+          </div>
+          <div class="form-group">
+            <label>End Date</label>
+            <input type="date" id="budgetEndDate" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Limit Amount (₹)</label>
+          <input type="number" id="budgetLimit" placeholder="0.00" required min="1" step="0.01" />
+        </div>
+        <div class="form-group">
+          <label>Alert Thresholds (%)</label>
+          <input type="text" id="budgetThresholds" placeholder="50, 75, 90, 100" value="50, 75, 90, 100" />
+          <small class="hint-text">Comma-separated percentages at which to trigger alerts.</small>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary close-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Budget</button>
         </div>
       </form>
     </div>

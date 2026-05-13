@@ -127,6 +127,7 @@ async function init() {
   } finally {
     setLoading(false);
     setupEventListeners();
+    setupAuditAndBudgetListeners();
     applyGstSettings();
     renderTaxSummary();
   }
@@ -812,6 +813,13 @@ function setupEventListeners() {
 
       const pageTitle = document.getElementById('page-title');
       if (pageTitle) pageTitle.textContent = target.replace('-', ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+
+      // Load data on-demand for lazy-loaded views
+      if (target === 'audit-logs') loadAuditLogs();
+      if (target === 'budgets') { loadBudgets(); loadBudgetAlerts(); }
+      if (target === 'settlements') { loadSettlementStatus(); loadSettlementSchedules(); }
+      if (target === 'approvals') loadApprovalRequests();
+      if (target === 'settings') check2FAStatus();
     });
   });
 
@@ -1397,5 +1405,839 @@ async function loadTdsEntries() {
 }
 
 const formatMoney = (val: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(val);
+
+// ════════════════════════════════════════════════════════════════════════
+// AUDIT LOG FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+interface AuditLogEntry {
+  id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  old_values: any;
+  new_values: any;
+  ip_address: string;
+  user_agent: string;
+  created_at: string;
+  user: { id: string; email: string; name: string } | null;
+}
+
+let auditState = {
+  entries: [] as AuditLogEntry[],
+  total: 0,
+  offset: 0,
+  limit: 50
+};
+
+async function loadAuditLogs(append = false) {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  const action = (document.getElementById('audit-filter-action') as HTMLSelectElement)?.value || '';
+  const entity = (document.getElementById('audit-filter-entity') as HTMLSelectElement)?.value || '';
+  const from = (document.getElementById('audit-filter-from') as HTMLInputElement)?.value || '';
+  const to = (document.getElementById('audit-filter-to') as HTMLInputElement)?.value || '';
+
+  if (!append) auditState.offset = 0;
+
+  try {
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (action) params.set('action', action);
+    if (entity) params.set('entity', entity);
+    if (from) params.set('start_date', from);
+    if (to) params.set('end_date', to);
+    params.set('limit', String(auditState.limit));
+    params.set('offset', String(auditState.offset));
+
+    const res: any = await api.get(`/v1/organizations/${organizationId}/audit-logs?${params}`);
+    const entries: AuditLogEntry[] = res.logs || [];
+    auditState.total = res.total || 0;
+
+    if (append) {
+      auditState.entries = [...auditState.entries, ...entries];
+    } else {
+      auditState.entries = entries;
+    }
+
+    renderAuditLogs();
+    renderAuditPagination();
+  } catch (err) {
+    showToast('Failed to load audit logs', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderAuditLogs() {
+  const container = document.getElementById('audit-log-list');
+  if (!container) return;
+
+  if (auditState.entries.length === 0) {
+    container.innerHTML = '<div class="empty-state">No audit log entries found.</div>';
+    return;
+  }
+
+  let html = '';
+  auditState.entries.forEach(entry => {
+    const actionClass = `audit-action-${entry.action}`;
+    const details = entry.old_values || entry.new_values
+      ? JSON.stringify({ old: entry.old_values || {}, new: entry.new_values || {} })
+      : '-';
+    const userName = entry.user?.name || entry.user?.email || 'System';
+    const time = new Date(entry.created_at).toLocaleString();
+
+    html += `
+      <div class="audit-entry">
+        <span class="audit-time">${time}</span>
+        <span class="audit-user">${escHtml(userName)}</span>
+        <span class="audit-action ${actionClass}">${entry.action}</span>
+        <span class="audit-entity">${entry.entity_type.replace(/_/g, ' ')}</span>
+        <span class="audit-details">${escHtml(details)}</span>
+        <span class="audit-ip">${entry.ip_address || '-'}</span>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function renderAuditPagination() {
+  const container = document.getElementById('audit-pagination');
+  if (!container) return;
+
+  const totalPages = Math.ceil(auditState.total / auditState.limit);
+  const currentPage = Math.floor(auditState.offset / auditState.limit) + 1;
+
+  if (totalPages <= 1) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = `
+    <button class="page-btn prev" ${currentPage <= 1 ? 'disabled' : ''}>
+      <span class="material-icons-round">chevron_left</span>
+    </button>
+  `;
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || Math.abs(i - currentPage) <= 1) {
+      html += `<button class="page-btn ${currentPage === i ? 'active' : ''}" data-page="${i}">${i}</button>`;
+    } else if (Math.abs(i - currentPage) === 2) {
+      html += '<span class="page-ellipsis">...</span>';
+    }
+  }
+  html += `
+    <button class="page-btn next" ${currentPage >= totalPages ? 'disabled' : ''}>
+      <span class="material-icons-round">chevron_right</span>
+    </button>
+    <div class="page-info">Page ${currentPage} of ${totalPages}</div>
+  `;
+  container.innerHTML = html;
+
+  container.querySelectorAll('.page-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.classList.contains('prev') && currentPage > 1) {
+        auditState.offset -= auditState.limit;
+        loadAuditLogs();
+      } else if (btn.classList.contains('next') && currentPage < totalPages) {
+        auditState.offset += auditState.limit;
+        loadAuditLogs();
+      } else {
+        const page = (btn as HTMLElement).dataset.page;
+        if (page) {
+          auditState.offset = (Number(page) - 1) * auditState.limit;
+          loadAuditLogs();
+        }
+      }
+    });
+  });
+}
+
+function escHtml(str: string): string {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// BUDGET FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+interface Budget {
+  id: string;
+  name: string;
+  category: string;
+  budget_type: string;
+  limit_amount: number;
+  alert_thresholds: number[];
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+  current_spent?: number;
+}
+
+async function loadBudgets() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  try {
+    const budgets: Budget[] = await api.get(`/v1/organizations/${organizationId}/budgets`);
+    renderBudgets(budgets);
+  } catch (err) {
+    showToast('Failed to load budgets', 'error');
+  }
+}
+
+function renderBudgets(budgets: Budget[]) {
+  const container = document.getElementById('budgets-list');
+  if (!container) return;
+
+  if (budgets.length === 0) {
+    container.innerHTML = '<div class="empty-state">No budgets created yet. Click "New Budget" to set spending limits.</div>';
+    return;
+  }
+
+  let html = '';
+  budgets.forEach(budget => {
+    const limit = Number(budget.limit_amount);
+    const spent = Number(budget.current_spent || 0);
+    const percentage = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0;
+    const remaining = limit - spent;
+    const progressClass = percentage >= 100 ? 'danger' : percentage >= 75 ? 'warning' : '';
+
+    html += `
+      <div class="budget-card" data-id="${budget.id}">
+        <div class="budget-card-header">
+          <div>
+            <div class="budget-card-name">${escHtml(budget.name)}</div>
+            <div style="font-size:0.75rem;color:var(--mutedForeground);text-transform:capitalize;">${budget.budget_type} · ${budget.category}</div>
+          </div>
+          <span class="budget-card-category">${budget.category}</span>
+        </div>
+        <div class="budget-card-stats">
+          <div>
+            <div class="budget-stat-label">Spent</div>
+            <div class="budget-stat-value" style="color:${percentage >= 100 ? 'var(--error)' : 'var(--foreground)'}">${formatMoney(spent)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="budget-stat-label">Limit</div>
+            <div class="budget-stat-value">${formatMoney(limit)}</div>
+          </div>
+        </div>
+        <div class="budget-progress-bar">
+          <div class="budget-progress-fill ${progressClass}" style="width:${percentage}%"></div>
+        </div>
+        <div class="budget-card-footer">
+          <span>${percentage.toFixed(0)}% used · ${formatMoney(Math.max(remaining, 0))} remaining</span>
+          <div class="budget-card-actions">
+            <button class="icon-btn edit-budget-btn" title="Edit"><span class="material-icons-round">edit</span></button>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+
+  container.querySelectorAll('.edit-budget-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const id = (e.currentTarget as HTMLElement).closest('.budget-card')?.getAttribute('data-id');
+      if (id) openEditBudgetModal(id);
+    });
+  });
+}
+
+function openEditBudgetModal(budgetId: string) {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  api.get(`/v1/organizations/${organizationId}/budgets`).then((budgets: any) => {
+    const budget = budgets.find((b: any) => b.id === budgetId);
+    if (!budget) return;
+
+    (document.getElementById('budget-modal-title') as HTMLElement).textContent = 'Edit Budget';
+    (document.getElementById('budgetName') as HTMLInputElement).value = budget.name;
+    (document.getElementById('budgetCategory') as HTMLSelectElement).value = budget.category;
+    (document.getElementById('budgetType') as HTMLSelectElement).value = budget.budget_type;
+    (document.getElementById('budgetLimit') as HTMLInputElement).value = String(budget.limit_amount);
+    (document.getElementById('budgetThresholds') as HTMLInputElement).value = (budget.alert_thresholds || []).join(', ');
+    if (budget.start_date) (document.getElementById('budgetStartDate') as HTMLInputElement).value = budget.start_date;
+    if (budget.end_date) (document.getElementById('budgetEndDate') as HTMLInputElement).value = budget.end_date;
+    (document.getElementById('form-budget') as HTMLFormElement).dataset.editId = budgetId;
+
+    const dateRange = document.getElementById('budget-date-range');
+    if (dateRange) dateRange.style.display = budget.budget_type === 'custom' ? 'flex' : 'none';
+
+    const modal = document.getElementById('modal-budget');
+    if (modal) modal.classList.add('active');
+  }).catch(() => showToast('Failed to load budget details', 'error'));
+}
+
+async function loadBudgetAlerts() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  try {
+    const alerts: any[] = await api.get(`/v1/organizations/${organizationId}/budgets/alerts`);
+    const section = document.getElementById('budget-alerts-section');
+    const list = document.getElementById('budget-alerts-list');
+    if (!section || !list) return;
+
+    if (alerts.length === 0) {
+      section.style.display = 'none';
+      return;
+    }
+
+    section.style.display = 'block';
+    list.innerHTML = alerts.map(alert => `
+      <div class="budget-alert-item" data-id="${alert.id}">
+        <div class="alert-info">
+          <span class="material-icons-round">warning_amber</span>
+          <span>${escHtml(alert.budget?.name || 'Budget')} exceeded ${alert.threshold}% threshold 
+            (${formatMoney(alert.current_spent || 0)} spent of ${formatMoney(alert.budget?.limit_amount || 0)})</span>
+        </div>
+        <button class="budget-alert-dismiss" data-id="${alert.id}" title="Dismiss">
+          <span class="material-icons-round">close</span>
+        </button>
+      </div>
+    `).join('');
+
+    list.querySelectorAll('.budget-alert-dismiss').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const alertId = (e.currentTarget as HTMLElement).dataset.id;
+        if (alertId) {
+          try {
+            await api.put(`/v1/organizations/${organizationId}/budgets/alerts/${alertId}/dismiss`, {});
+            loadBudgetAlerts();
+          } catch { /* silent */ }
+        }
+      });
+    });
+  } catch { /* silent */ }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// APPROVAL FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+interface ApprovalRequest {
+  id: string;
+  entity_type: string;
+  entity_id: string | null;
+  action_type: string;
+  payload: any;
+  reason: string | null;
+  status: string;
+  review_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  requester: { id: string; email: string; name: string } | null;
+  reviewer: { id: string; email: string; name: string } | null;
+}
+
+async function loadApprovalRequests() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  const status = (document.getElementById('approval-filter-status') as HTMLSelectElement)?.value || 'pending';
+
+  try {
+    setLoading(true);
+    const requests: ApprovalRequest[] = await api.get(`/v1/organizations/${organizationId}/approval-requests?status=${status}`);
+    renderApprovalRequests(requests);
+  } catch (err) {
+    showToast('Failed to load approval requests', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderApprovalRequests(requests: ApprovalRequest[]) {
+  const container = document.getElementById('approval-requests-list');
+  if (!container) return;
+
+  if (requests.length === 0) {
+    container.innerHTML = '<div class="empty-state">No approval requests found.</div>';
+    return;
+  }
+
+  const userId = localStorage.getItem('userId');
+  const currentUser = state.members.find(m => m.user_id === userId);
+  const canReview = currentUser?.role === 'OWNER' || currentUser?.role === 'ADMIN';
+
+  container.innerHTML = requests.map(req => {
+    const statusClass = `approval-status-${req.status}`;
+    const requesterName = req.requester?.name || req.requester?.email || 'Unknown';
+    const reviewerName = req.reviewer?.name || req.reviewer?.email || '';
+    const payloadStr = req.payload ? JSON.stringify(req.payload, null, 2) : '-';
+    const isPending = req.status === 'pending';
+
+    return `
+      <div class="approval-card" data-id="${req.id}">
+        <div class="approval-header">
+          <div>
+            <div class="approval-title">
+              ${escHtml(req.action_type.toUpperCase())} ${escHtml(req.entity_type.replace(/_/g, ' '))}
+              ${req.entity_id ? `<span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--mutedForeground);">(${req.entity_id.substring(0, 8)}…)</span>` : ''}
+            </div>
+          </div>
+          <span class="approval-status ${statusClass}">${req.status}</span>
+        </div>
+        <div class="approval-meta">
+          <span>Requested by: ${escHtml(requesterName)}</span>
+          <span>${new Date(req.created_at).toLocaleString()}</span>
+          ${req.reviewed_at && reviewerName ? `<span>Reviewed by: ${escHtml(reviewerName)}</span>` : ''}
+        </div>
+        ${req.reason ? `<div class="approval-reason">"${escHtml(req.reason)}"</div>` : ''}
+        <div class="approval-payload">${escHtml(payloadStr)}</div>
+        ${isPending && canReview ? `
+          <div class="approval-actions">
+            <button class="btn btn-primary approve-request-btn" data-id="${req.id}">
+              <span class="material-icons-round" style="font-size:1rem;">check</span> Approve
+            </button>
+            <button class="btn btn-secondary reject-request-btn" data-id="${req.id}">
+              <span class="material-icons-round" style="font-size:1rem;">close</span> Reject
+            </button>
+          </div>
+        ` : req.review_note ? `<div style="font-size:0.75rem;color:var(--mutedForeground);">Note: ${escHtml(req.review_note)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  const approveOrgId = organizationId;
+  container.querySelectorAll('.approve-request-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = (e.currentTarget as HTMLElement).dataset.id;
+      if (!id) return;
+      const note = prompt('Approval note (optional):');
+      try {
+        await api.put(`/v1/organizations/${approveOrgId}/approval-requests/${id}/approve`, { review_note: note || undefined });
+        showToast('Request approved', 'success');
+        loadApprovalRequests();
+      } catch (err) {
+        showToast('Failed to approve request', 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('.reject-request-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = (e.currentTarget as HTMLElement).dataset.id;
+      if (!id) return;
+      const note = prompt('Reason for rejection:');
+      try {
+        await api.put(`/v1/organizations/${approveOrgId}/approval-requests/${id}/reject`, { review_note: note || undefined });
+        showToast('Request rejected', 'success');
+        loadApprovalRequests();
+      } catch (err) {
+        showToast('Failed to reject request', 'error');
+      }
+    });
+  });
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// SETTLEMENT FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+async function loadSettlementStatus() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    const res: any = await api.get(`/businesses/${organizationId}/settlements/calculate`);
+    const incomeEl = document.getElementById('settlement-income');
+    const expenseEl = document.getElementById('settlement-expense');
+    const profitEl = document.getElementById('settlement-profit');
+    const balancesEl = document.getElementById('settlement-balances');
+    if (incomeEl) incomeEl.textContent = formatMoney(res.income || 0);
+    if (expenseEl) expenseEl.textContent = formatMoney(res.expense || 0);
+    if (profitEl) profitEl.textContent = formatMoney(res.netProfit || 0);
+    if (balancesEl && res.balances) {
+      const members = state.members;
+      balancesEl.innerHTML = '<h4 style="font-size:0.75rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);">Partner Balances</h4>';
+      for (const [memberId, balance] of Object.entries(res.balances)) {
+        const member = members.find(m => m.id === memberId);
+        const name = member?.member_name || memberId.substring(0, 8);
+        const bal = balance as number;
+        balancesEl.innerHTML += `
+          <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.875rem;">
+            <span>${escHtml(name)}</span>
+            <span style="font-family:var(--font-mono);font-weight:700;color:${Math.abs(bal) < 0.01 ? 'var(--mutedForeground)' : bal > 0 ? 'var(--success)' : 'var(--error)'}">
+              ${formatMoney(bal)}
+            </span>
+          </div>`;
+      }
+    }
+  } catch { /* silent */ }
+}
+
+interface Schedule {
+  id: string;
+  frequency: string;
+  day_of_week: number | null;
+  day_of_month: number | null;
+  run_time: string;
+  next_run_at: string;
+  last_run_at: string | null;
+  is_active: boolean;
+}
+
+async function loadSettlementSchedules() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    const schedules: Schedule[] = await api.get(`/v1/organizations/${organizationId}/settlement-schedules`);
+    const container = document.getElementById('settlement-schedules-list');
+    if (!container) return;
+    if (schedules.length === 0) {
+      container.innerHTML = '<div class="empty-state">No settlement schedules configured.</div>';
+      return;
+    }
+    container.innerHTML = schedules.map(s => {
+      const freqDetail = s.frequency === 'weekly' ? ` (${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][s.day_of_week || 0]})` :
+                         s.frequency === 'monthly' || s.frequency === 'quarterly' ? ` (day ${s.day_of_month || 1})` : '';
+      return `
+        <div class="budget-card" data-id="${s.id}" style="margin-bottom:0.75rem;">
+          <div class="budget-card-header">
+            <div>
+              <div class="budget-card-name" style="text-transform:capitalize;">${s.frequency}${freqDetail}</div>
+              <div style="font-size:0.75rem;color:var(--mutedForeground);">
+                Runs at ${s.run_time?.substring(0, 5)} · Next: ${s.next_run_at ? new Date(s.next_run_at).toLocaleString() : 'N/A'}
+                ${s.last_run_at ? `· Last: ${new Date(s.last_run_at).toLocaleString()}` : ''}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:0.625rem;letter-spacing:0.1em;text-transform:uppercase;padding:2px 8px;border:1px solid ${s.is_active ? 'var(--success)' : 'var(--border)'};color:${s.is_active ? 'var(--success)' : 'var(--mutedForeground)'}">
+                ${s.is_active ? 'Active' : 'Inactive'}
+              </span>
+              <button class="icon-btn delete-schedule-btn" title="Delete"><span class="material-icons-round">delete</span></button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.delete-schedule-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('[data-id]')?.getAttribute('data-id');
+        if (id && confirm('Delete this settlement schedule?')) {
+          try {
+            await api.delete(`/v1/organizations/${organizationId}/settlement-schedules/${id}`, {});
+            loadSettlementSchedules();
+            showToast('Schedule deleted', 'success');
+          } catch { showToast('Failed to delete schedule', 'error'); }
+        }
+      });
+    });
+  } catch { /* silent */ }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// 2FA FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+// Simple QR code generator (inline SVG via ANSI/QR code algorithm)
+function generateQRSVG(text: string, size = 200): string {
+  // Minimal QR-like representation using a simple grid pattern
+  // For production, use a QR library; this provides visual placeholder
+  const modules = 21;
+  const cellSize = size / modules;
+  const encodeText = (s: string): string[][] => {
+    const grid: string[][] = Array.from({ length: modules }, () => Array(modules).fill('white'));
+    // Finder patterns
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+      const isBorder = i === 0 || i === 6 || j === 0 || j === 6;
+      const isInner = (i >= 2 && i <= 4 && j >= 2 && j <= 4);
+      grid[i][j] = (isBorder || isInner) ? 'black' : 'white';
+      grid[i][modules - 1 - j] = (isBorder || isInner) ? 'black' : 'white';
+      grid[modules - 1 - i][j] = (isBorder || isInner) ? 'black' : 'white';
+    }
+    // Data area fill with some pattern
+    for (let i = 8; i < modules - 8; i++) for (let j = 8; j < modules - 8; j++) {
+      grid[i][j] = ((i + j + s.charCodeAt((i * j) % s.length)) % 3 === 0) ? 'black' : 'white';
+    }
+    return grid;
+  };
+  const grid = encodeText(text);
+  const rects = grid.map((row, y) => row.map((cell, x) =>
+    cell === 'black' ? `<rect x="${x * cellSize}" y="${y * cellSize}" width="${cellSize}" height="${cellSize}" fill="currentColor"/>` : ''
+  ).join('')).join('');
+  return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" style="color:var(--foreground);width:200px;height:200px;"><rect width="${size}" height="${size}" fill="transparent"/>${rects}</svg>`;
+}
+
+async function check2FAStatus() {
+  try {
+    const res: any = await api.get('/v1/auth/2fa/status');
+    const statusText = document.getElementById('tfa-status-text');
+    const setupBtn = document.getElementById('tfa-setup-btn');
+    const disableBtn = document.getElementById('tfa-disable-btn');
+    const setupSection = document.getElementById('tfa-setup-section');
+    if (res.enabled) {
+      if (statusText) statusText.textContent = '✅ Two-factor authentication is enabled';
+      if (setupBtn) setupBtn.style.display = 'none';
+      if (disableBtn) disableBtn.style.display = 'inline-flex';
+      if (setupSection) setupSection.style.display = 'none';
+    } else {
+      if (statusText) statusText.textContent = '❌ Two-factor authentication is not enabled';
+      if (setupBtn) setupBtn.style.display = 'inline-flex';
+      if (disableBtn) disableBtn.style.display = 'none';
+      if (setupSection) setupSection.style.display = 'none';
+    }
+  } catch {
+    const statusText = document.getElementById('tfa-status-text');
+    if (statusText) statusText.textContent = 'Unable to check 2FA status';
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// RECONCILIATION FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+async function runReconciliation() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  try {
+    setLoading(true);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/reconciliation`);
+    const container = document.getElementById('reconciliation-results');
+    if (!container) return;
+
+    container.style.display = 'block';
+
+    if (res.healthy) {
+      container.innerHTML = '<div class="recon-healthy"><span class="material-icons-round" style="font-size:2rem;display:block;margin-bottom:0.5rem;">check_circle</span>All checks passed — your books are healthy.</div>';
+      return;
+    }
+
+    container.innerHTML = `
+      <div style="margin-bottom:1rem;font-size:0.875rem;font-weight:600;">Found ${res.total} issue(s)</div>
+      ${res.issues.map((issue: any) => `
+        <div class="recon-issue recon-${issue.severity}">
+          <span class="recon-severity ${issue.severity}">${issue.severity}</span>
+          <div>
+            <div style="font-weight:600;text-transform:capitalize;margin-bottom:2px;">${issue.type.replace(/_/g, ' ')}</div>
+            <div style="color:var(--mutedForeground);">${escHtml(issue.message)}</div>
+          </div>
+        </div>
+      `).join('')}
+    `;
+    showToast('Reconciliation complete', 'success');
+  } catch (err) {
+    showToast('Reconciliation check failed', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// EVENT LISTENER EXTENSIONS
+// ════════════════════════════════════════════════════════════════════════
+
+function setupAuditAndBudgetListeners() {
+  // Audit Log Load
+  document.getElementById('audit-load-btn')?.addEventListener('click', () => loadAuditLogs());
+
+  // Approval filter
+  document.getElementById('approval-load-btn')?.addEventListener('click', () => loadApprovalRequests());
+  document.getElementById('approval-filter-status')?.addEventListener('change', () => loadApprovalRequests());
+
+  // Budget Type toggle for custom date range
+  document.getElementById('budgetType')?.addEventListener('change', (e) => {
+    const type = (e.target as HTMLSelectElement).value;
+    const dateRange = document.getElementById('budget-date-range');
+    if (dateRange) dateRange.style.display = type === 'custom' ? 'flex' : 'none';
+  });
+
+  // Add Budget button
+  document.getElementById('add-budget-btn')?.addEventListener('click', () => {
+    (document.getElementById('budget-modal-title') as HTMLElement).textContent = 'New Budget';
+    (document.getElementById('form-budget') as HTMLFormElement).dataset.editId = '';
+    const modal = document.getElementById('modal-budget');
+    if (modal) modal.classList.add('active');
+  });
+
+  // Budget form submit
+  document.getElementById('form-budget')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    const form = e.target as HTMLFormElement;
+    const editId = form.dataset.editId;
+    const name = (document.getElementById('budgetName') as HTMLInputElement).value;
+    const category = (document.getElementById('budgetCategory') as HTMLSelectElement).value;
+    const budgetType = (document.getElementById('budgetType') as HTMLSelectElement).value;
+    const limit = Number((document.getElementById('budgetLimit') as HTMLInputElement).value);
+    const thresholds = (document.getElementById('budgetThresholds') as HTMLInputElement).value.split(',').map(s => Number(s.trim())).filter(n => !isNaN(n));
+    const startDate = (document.getElementById('budgetStartDate') as HTMLInputElement).value;
+    const endDate = (document.getElementById('budgetEndDate') as HTMLInputElement).value;
+
+    const payload: any = {
+      name,
+      category,
+      type: budgetType,
+      limit_amount: limit,
+      alert_thresholds: thresholds.length > 0 ? thresholds : [50, 75, 90, 100]
+    };
+
+    if (budgetType === 'custom' && startDate) payload.start_date = startDate;
+    if (budgetType === 'custom' && endDate) payload.end_date = endDate;
+
+    try {
+      setLoading(true);
+      if (editId) {
+        await api.put(`/v1/organizations/${organizationId}/budgets/${editId}`, payload);
+        showToast('Budget updated', 'success');
+      } else {
+        await api.post(`/v1/organizations/${organizationId}/budgets`, payload);
+        showToast('Budget created', 'success');
+      }
+      form.reset();
+      const modal = form.closest('.modal-overlay') as HTMLElement;
+      if (modal) modal.classList.remove('active');
+      delete form.dataset.editId;
+      loadBudgets();
+      loadBudgetAlerts();
+    } catch (err) {
+      showToast('Failed to save budget', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // Dashboard Settle Up button → open settlement view
+  document.getElementById('settle-up-btn')?.addEventListener('click', () => {
+    const settleNav = document.querySelector('[data-target="settlements"]') as HTMLElement;
+    if (settleNav) settleNav.click();
+  });
+
+  // Settlements: Settle Now button
+  document.getElementById('settle-now-btn')?.addEventListener('click', async () => {
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+    if (!confirm('Execute settlement now? This will create settlement transactions to balance partner accounts.')) return;
+    try {
+      setLoading(true);
+      const res: any = await api.post(`/v1/organizations/${organizationId}/settlements/run`, {});
+      showToast(res.message || 'Settlement executed', 'success');
+      loadSettlementStatus();
+      // Refresh transactions
+      const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
+      state.transactions = updatedTxns;
+      render();
+    } catch (err: any) {
+      showToast(err.message || 'Settlement failed', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // Add Schedule button
+  document.getElementById('add-schedule-btn')?.addEventListener('click', () => {
+    (document.getElementById('schedule-modal-title') as HTMLElement).textContent = 'New Settlement Schedule';
+    (document.getElementById('form-schedule') as HTMLFormElement).dataset.editId = '';
+    const modal = document.getElementById('modal-schedule');
+    if (modal) modal.classList.add('active');
+  });
+
+  // Schedule frequency toggle
+  document.getElementById('scheduleFrequency')?.addEventListener('change', (e) => {
+    const freq = (e.target as HTMLSelectElement).value;
+    const dowGroup = document.getElementById('schedule-day-of-week-group');
+    const domGroup = document.getElementById('schedule-day-of-month-group');
+    if (dowGroup) dowGroup.style.display = freq === 'weekly' ? 'block' : 'none';
+    if (domGroup) domGroup.style.display = freq === 'monthly' || freq === 'quarterly' ? 'block' : 'none';
+  });
+
+  // Schedule form submit
+  document.getElementById('form-schedule')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    const form = e.target as HTMLFormElement;
+    const editId = form.dataset.editId;
+    const frequency = (document.getElementById('scheduleFrequency') as HTMLSelectElement).value;
+    const runTime = (document.getElementById('scheduleRunTime') as HTMLInputElement).value;
+    const dayOfWeek = frequency === 'weekly' ? Number((document.getElementById('scheduleDayOfWeek') as HTMLSelectElement).value) : undefined;
+    const dayOfMonth = (frequency === 'monthly' || frequency === 'quarterly') ? Number((document.getElementById('scheduleDayOfMonth') as HTMLInputElement).value) || 1 : undefined;
+
+    const payload = { frequency, run_time: runTime, day_of_week: dayOfWeek, day_of_month: dayOfMonth };
+
+    try {
+      setLoading(true);
+      if (editId) {
+        await api.put(`/v1/organizations/${organizationId}/settlement-schedules/${editId}`, payload);
+        showToast('Schedule updated', 'success');
+      } else {
+        await api.post(`/v1/organizations/${organizationId}/settlement-schedules`, payload);
+        showToast('Schedule created', 'success');
+      }
+      form.reset();
+      const modal = form.closest('.modal-overlay') as HTMLElement;
+      if (modal) modal.classList.remove('active');
+      delete form.dataset.editId;
+      loadSettlementSchedules();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save schedule', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // 2FA Setup button
+  document.getElementById('tfa-setup-btn')?.addEventListener('click', async () => {
+    try {
+      setLoading(true);
+      const res: any = await api.post('/v1/auth/2fa/setup', {});
+      const secretText = document.getElementById('tfa-secret-text');
+      const qrContainer = document.getElementById('tfa-qr-code');
+      const setupSection = document.getElementById('tfa-setup-section');
+      if (secretText) secretText.textContent = `Secret: ${res.secret}`;
+      if (qrContainer) qrContainer.innerHTML = generateQRSVG(res.otpauth_url);
+      if (setupSection) setupSection.style.display = 'block';
+      document.getElementById('tfa-setup-btn')!.style.display = 'none';
+    } catch (err: any) {
+      showToast(err.message || 'Failed to setup 2FA', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // 2FA Verify button
+  document.getElementById('tfa-verify-btn')?.addEventListener('click', async () => {
+    const code = (document.getElementById('tfa-verify-code') as HTMLInputElement).value;
+    if (!code || code.length !== 6) { showToast('Enter a valid 6-digit code', 'error'); return; }
+    try {
+      setLoading(true);
+      await api.post('/v1/auth/2fa/verify', { code });
+      showToast('2FA enabled successfully', 'success');
+      check2FAStatus();
+    } catch (err: any) {
+      showToast(err.message || 'Verification failed', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // 2FA Disable button
+  document.getElementById('tfa-disable-btn')?.addEventListener('click', async () => {
+    const code = prompt('Enter your authenticator code to disable 2FA:');
+    if (!code || code.length !== 6) { showToast('Invalid code', 'error'); return; }
+    try {
+      setLoading(true);
+      await api.post('/v1/auth/2fa/disable', { code });
+      showToast('2FA disabled', 'success');
+      check2FAStatus();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to disable 2FA', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // Reconciliation button
+  document.getElementById('reconcile-btn')?.addEventListener('click', runReconciliation);
+}
 
 init();
