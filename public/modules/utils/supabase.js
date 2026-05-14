@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+
 // Supabase client utilities
 export const getSupabase = (env) => {
   if (!env.SUPABASE_URL) throw new Error("CONFIG_ERROR: SUPABASE_URL is required.");
