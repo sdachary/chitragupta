@@ -1,0 +1,680 @@
+import { z } from 'zod';
+import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { CacheService } from '../utils/cache-service.js';
+import { errorResponse } from '../utils/errors.js';
+import { logAudit } from '../utils/audit-log.js';
+import { TransactionSchema, InvoiceSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema, generateInvoiceNumber } from '../utils/schemas.js';
+import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
+import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
+import { subscriptionCheckMiddleware } from '../utils/subscription.js';
+import { updateDynamicOwnership } from '../utils/ownership.js';
+
+export function registerComplianceRoutes(app) {
+  // --- Custom Reports ---
+  const CustomReportSchema = z.object({
+    filters: z.object({
+      dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
+      types: z.array(z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement'])).optional(),
+      partners: z.array(z.string().uuid()).optional(),
+      services: z.array(z.string().uuid()).optional(),
+    }),
+    groupBy: z.enum(['partner', 'service', 'month', 'type', 'none']).default('none'),
+  });
+
+  app.post('/api/v1/organizations/:org_id/custom-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = CustomReportSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId);
+
+      if (body.filters.dateRange) {
+        query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);
+      }
+      if (body.filters.types) {
+        query = query.in('type', body.filters.types);
+      }
+      if (body.filters.partners) {
+        query = query.in('partner_id', body.filters.partners);
+      }
+      if (body.filters.services) {
+        query = query.in('service_id', body.filters.services);
+      }
+
+      const { data: transactions, error } = await query.order('created_at', { ascending: false });
+      if (error) throw error;
+
+      let reportData;
+      if (body.groupBy === 'partner') {
+        const grouped = {};
+        for (const t of transactions || []) {
+          const key = t.partner?.member_name || 'Unassigned';
+          if (!grouped[key]) grouped[key] = { partner: key, count: 0, total: 0, transactions: [] };
+          grouped[key].count++;
+          grouped[key].total += Number(t.amount);
+          grouped[key].transactions.push(t);
+        }
+        reportData = Object.values(grouped);
+      } else if (body.groupBy === 'service') {
+        const grouped = {};
+        for (const t of transactions || []) {
+          const key = t.service?.name || 'No Service';
+          if (!grouped[key]) grouped[key] = { service: key, count: 0, total: 0 };
+          grouped[key].count++;
+          grouped[key].total += Number(t.amount);
+        }
+        reportData = Object.values(grouped);
+      } else if (body.groupBy === 'month') {
+        const grouped = {};
+        for (const t of transactions || []) {
+          const d = new Date(t.created_at);
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          if (!grouped[key]) grouped[key] = { month: key, count: 0, total: 0 };
+          grouped[key].count++;
+          grouped[key].total += Number(t.amount);
+        }
+        reportData = Object.values(grouped).sort((a, b) => a.month.localeCompare(b.month));
+      } else if (body.groupBy === 'type') {
+        const grouped = {};
+        for (const t of transactions || []) {
+          if (!grouped[t.type]) grouped[t.type] = { type: t.type, count: 0, total: 0 };
+          grouped[t.type].count++;
+          grouped[t.type].total += Number(t.amount);
+        }
+        reportData = Object.values(grouped);
+      } else {
+        reportData = transactions;
+      }
+
+      return c.json({ filters: body.filters, groupBy: body.groupBy, total: transactions?.length || 0, data: reportData });
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  // GST TAX CONFIGURATION & REPORTS
+  // ════════════════════════════════════════════════════════════════════════
+
+  const GST_RATES = [0, 5, 12, 18, 28];
+
+  const DEFAULT_HSN_CODES = {
+    '9971': { description: 'Financial and related services', rate: 18 },
+    '9972': { description: 'Real estate services', rate: 18 },
+    '9973': { description: 'Leasing or rental services', rate: 18 },
+    '9982': { description: 'Legal and accounting services', rate: 18 },
+    '9983': { description: 'Other professional services', rate: 18 },
+    '9984': { description: 'Telecommunications services', rate: 18 },
+    '9985': { description: 'Support services', rate: 18 },
+    '9992': { description: 'Education services', rate: 0 },
+    '9994': { description: 'Other services', rate: 18 }
+  };
+
+  function getQuarterDates(quarter, year) {
+    const quarters = {
+      1: { start: `${year}-04-01`, end: `${year}-06-30` },
+      2: { start: `${year}-07-01`, end: `${year}-09-30` },
+      3: { start: `${year}-10-01`, end: `${year}-12-31` },
+      4: { start: `${year + 1}-01-01`, end: `${year + 1}-03-31` }
+    };
+    return quarters[quarter] || quarters[1];
+  }
+
+  function calculateGST(amount, rate, isInterState = false) {
+    const taxAmount = amount * (rate / 100);
+    if (isInterState) {
+      return { cgst: 0, sgst: 0, igst: taxAmount, totalTax: taxAmount };
+    }
+    return { cgst: taxAmount / 2, sgst: taxAmount / 2, igst: 0, totalTax: taxAmount };
+  }
+
+  function getFilingDueDate(quarter, year) {
+    const dueDates = {
+      1: `${year}-07-31`,
+      2: `${year}-10-31`,
+      3: `${year + 1}-01-31`,
+      4: `${year + 1}-05-31`
+    };
+    return dueDates[quarter] || `${year}-07-31`;
+  }
+
+  app.get('/api/v1/organizations/:org_id/reports/tax/gst', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const quarter = parseInt(c.req.query('quarter') || '1');
+      const year = parseInt(c.req.query('year') || new Date().getFullYear().toString());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { start: startDate, end: endDate } = getQuarterDates(quarter, year);
+
+      const { data: transactions, error: txnError } = await db
+        .from('transactions')
+        .select('*, service:service_id(name)')
+        .eq('business_id', orgId)
+        .eq('type', 'income')
+        .gte('created_at', startDate)
+        .lte('created_at', endDate + 'T23:59:59');
+
+      if (txnError) throw txnError;
+
+      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
+      const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
+
+      const hsnSummary = {};
+      const b2cSupplies = [];
+      let totalTaxLiability = 0;
+
+      for (const txn of transactions || []) {
+        const serviceId = txn.service_id;
+        let hsnCode = '9994';
+        let gstRate = 18;
+        let isInterState = false;
+
+        if (serviceId && configMap.has(serviceId)) {
+          const config = configMap.get(serviceId);
+          if (config.hsn_code) hsnCode = config.hsn_code;
+          if (config.gst_rate) gstRate = config.gst_rate;
+          isInterState = config.is_inter_state || false;
+        }
+
+        const { cgst, sgst, igst, totalTax } = calculateGST(Number(txn.amount), gstRate, isInterState);
+
+        if (!hsnSummary[hsnCode]) {
+          hsnSummary[hsnCode] = { hsnCode, description: DEFAULT_HSN_CODES[hsnCode]?.description || 'Other services', totalValue: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0 };
+        }
+        hsnSummary[hsnCode].totalValue += Number(txn.amount);
+        hsnSummary[hsnCode].cgst += cgst;
+        hsnSummary[hsnCode].sgst += sgst;
+        hsnSummary[hsnCode].igst += igst;
+        hsnSummary[hsnCode].totalTax += totalTax;
+        totalTaxLiability += totalTax;
+
+        b2cSupplies.push({ invoiceNo: txn.id?.substring(0, 8).toUpperCase() || txn.id, amount: Number(txn.amount), tax: Math.round(totalTax * 100) / 100, date: txn.created_at });
+      }
+
+      return c.json({
+        period: { quarter, year, startDate, endDate },
+        hsnSummary: Object.values(hsnSummary).map((h) => ({ hsnCode: h.hsnCode, description: h.description, totalValue: Math.round(h.totalValue * 100) / 100, cgst: Math.round(h.cgst * 100) / 100, sgst: Math.round(h.sgst * 100) / 100, igst: Math.round(h.igst * 100) / 100, totalTax: Math.round(h.totalTax * 100) / 100 })),
+        b2bSupplies: [],
+        b2cSupplies,
+        totalTaxLiability: Math.round(totalTaxLiability * 100) / 100,
+        inputTaxCredit: 0,
+        netTaxPayable: Math.round(totalTaxLiability * 100) / 100,
+        filingDueDate: getFilingDueDate(quarter, year)
+      });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/v1/organizations/:org_id/reports/tax/summary', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const year = parseInt(c.req.query('year') || new Date().getFullYear().toString());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const yearlyData = { totalRevenue: 0, totalTaxCollected: 0, quarterlyBreakup: {} };
+
+      for (let q = 1; q <= 4; q++) {
+        const { start: startDate, end: endDate } = getQuarterDates(q, year);
+        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+        const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
+        const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
+        let quarterTax = 0, quarterRevenue = 0;
+        for (const txn of txns || []) {
+          let gstRate = 18;
+          if (txn.service_id && configMap.has(txn.service_id)) gstRate = configMap.get(txn.service_id).gst_rate || 18;
+          quarterTax += Number(txn.amount) * (gstRate / 100);
+          quarterRevenue += Number(txn.amount);
+        }
+        yearlyData.quarterlyBreakup[`Q${q}`] = { revenue: Math.round(quarterRevenue * 100) / 100, taxCollected: Math.round(quarterTax * 100) / 100 };
+        yearlyData.totalRevenue += quarterRevenue;
+        yearlyData.totalTaxCollected += quarterTax;
+      }
+
+      yearlyData.totalRevenue = Math.round(yearlyData.totalRevenue * 100) / 100;
+      yearlyData.totalTaxCollected = Math.round(yearlyData.totalTaxCollected * 100) / 100;
+      yearlyData.netTax = Math.round((yearlyData.totalTaxCollected - yearlyData.totalTaxPaid) * 100) / 100;
+
+      return c.json({ year, ...yearlyData });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/v1/organizations/:org_id/reports/tax/export', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const format = c.req.query('format') || 'json';
+      const year = parseInt(c.req.query('year') || new Date().getFullYear().toString());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const exportData = { organizationId: orgId, generatedAt: new Date().toISOString(), year, quarters: {} };
+
+      for (let q = 1; q <= 4; q++) {
+        const { start: startDate, end: endDate } = getQuarterDates(q, year);
+        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+        const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
+        const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
+        const invoices = [];
+        for (const txn of txns || []) {
+          let gstRate = 18, hsnCode = '9994';
+          if (txn.service_id && configMap.has(txn.service_id)) { const config = configMap.get(txn.service_id); gstRate = config.gst_rate || 18; hsnCode = config.hsn_code || '9994'; }
+          const tax = Number(txn.amount) * (gstRate / 100);
+          invoices.push({ invoiceNo: txn.id?.substring(0, 8).toUpperCase() || txn.id, date: txn.created_at, description: txn.description || txn.service?.name || 'Service', hsnCode, amount: Number(txn.amount), gstRate, taxAmount: Math.round(tax * 100) / 100, total: Math.round((Number(txn.amount) + tax) * 100) / 100 });
+        }
+        exportData.quarters[`Q${q}`] = { period: { start: startDate, end: endDate }, invoices, totalRevenue: Math.round(invoices.reduce((sum, inv) => sum + inv.amount, 0) * 100) / 100, totalTax: Math.round(invoices.reduce((sum, inv) => sum + inv.taxAmount, 0) * 100) / 100 };
+      }
+
+      if (format === 'excel') {
+        const csvRows = ['Quarter,Invoice No,Date,Description,HSN Code,Amount,GST Rate,Tax Amount,Total'];
+        for (const [q, data] of Object.entries(exportData.quarters)) {
+          for (const inv of data.invoices) csvRows.push(`${q},${inv.invoiceNo},${inv.date},${inv.description},${inv.hsnCode},${inv.amount},${inv.gstRate}%,${inv.taxAmount},${inv.total}`);
+        }
+        return c.text(csvRows.join('\n'), 200, { 'Content-Type': 'text/csv' });
+      }
+      return c.json(exportData);
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.post('/api/v1/organizations/:org_id/services/:serviceId/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const serviceId = c.req.param('serviceId');
+      const body = GstConfigSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data, error } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: serviceId, hsn_code: body.hsn_code, gst_rate: body.gst_rate, is_inter_state: body.is_inter_state, updated_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
+      if (error) throw error;
+      return c.json({ gstConfig: data }, 201);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/v1/organizations/:org_id/services/:serviceId/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const serviceId = c.req.param('serviceId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('service_gst_config').select('*').eq('organization_id', orgId).eq('service_id', serviceId).single();
+    if (error && error.code !== 'PGRST116') return c.json({ error: error.message }, 500);
+    return c.json({ gstConfig: data || null });
+  });
+
+  app.post('/api/v1/organizations/:org_id/tax/categorize', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data: services } = await db.from('services').select('id, name').eq('business_id', orgId).eq('is_active', true);
+      const { data: existingConfigs } = await db.from('service_gst_config').select('service_id, hsn_code, gst_rate').eq('organization_id', orgId);
+      const configMap = new Map((existingConfigs || []).map((c) => [c.service_id, c]));
+      const updated = [];
+      for (const service of services || []) {
+        if (!configMap.has(service.id)) {
+          const nameLower = service.name.toLowerCase();
+          let hsnCode = '9994', gstRate = 18;
+          if (nameLower.includes('education') || nameLower.includes('training')) { hsnCode = '9992'; gstRate = 0; }
+          else if (nameLower.includes('consult') || nameLower.includes('legal')) { hsnCode = '9982'; gstRate = 18; }
+          else if (nameLower.includes('financial') || nameLower.includes('bank')) { hsnCode = '9971'; gstRate = 18; }
+          const { data: config } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: service.id, hsn_code: hsnCode, gst_rate: gstRate, is_inter_state: false, created_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
+          if (config) updated.push({ service: service.name, hsnCode, gstRate });
+        }
+      }
+      return c.json({ message: 'Auto-categorization complete', updatedServices: updated });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
+    if (error && error.code !== 'PGRST116') return c.json({ error: error.message }, 500);
+    return c.json({ gstConfig: data || null });
+  });
+
+  app.put('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = OrgGstConfigSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data, error } = await db.from('organization_gst_config').upsert({ organization_id: orgId, ...body, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' }).select().single();
+      if (error) throw error;
+      return c.json({ gstConfig: data });
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/v1/hsn-sac-codes', async (c) => {
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('hsn_sac_codes').select('*').eq('is_active', true).order('code');
+    if (error) return c.json({ error: error.message }, 500);
+    return c.json({ codes: data });
+  });
+
+  app.post('/api/v1/organizations/:org_id/invoices/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = await c.req.json();
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: config } = await db.from('organization_gst_config').select('invoice_prefix').eq('organization_id', orgId).single();
+      const prefix = config?.invoice_prefix || 'BPR';
+
+      const { data: invoiceNum } = await db.rpc('next_invoice_number', { p_org_id: orgId, p_prefix: prefix });
+      const invoiceNumber = invoiceNum || `INV-${Date.now()}`;
+
+      const invoice = await db.from('invoices').insert({
+        organization_id: orgId,
+        invoice_number: invoiceNumber,
+        customer_name: body.customer_name,
+        customer_email: body.customer_email,
+        items: body.items || [],
+        subtotal: body.subtotal || 0,
+        tax_rate: body.tax_rate || 0,
+        tax_amount: body.tax_amount || 0,
+        total: body.total || 0,
+        status: 'draft',
+        transaction_ids: body.transaction_ids || []
+      }).select().single();
+
+      if (invoice.error) throw invoice.error;
+
+      await db.from('invoice_audit_log').insert({
+        organization_id: orgId,
+        invoice_number: invoiceNumber,
+        action: 'created',
+        new_values: body,
+        performed_by: c.get('user')?.userId
+      }).catch(() => {});
+
+      return c.json({ invoice: invoice.data }, 201);
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = TdsSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const effectiveRate = body.tds_rate !== 10 ? body.tds_rate : (TDS_RATES[body.section_code]?.rate || 10);
+      const tdsAmount = body.amount * (effectiveRate / 100);
+
+      const { data, error } = await db.from('tds_tracking').insert({
+        organization_id: orgId,
+        transaction_id: body.transaction_id,
+        recipient_name: body.recipient_name,
+        recipient_tan: body.recipient_tan,
+        amount: body.amount,
+        tds_rate: effectiveRate,
+        tds_amount: tdsAmount,
+        amount_paise: Math.round(body.amount * 100),
+        tds_amount_paise: Math.round(tdsAmount * 100),
+        certificate_no: body.certificate_no,
+        filing_period: body.filing_period,
+        section_code: body.section_code
+      }).select().single();
+      if (error) throw error;
+      return c.json({ tdsEntry: data }, 201);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('tds_tracking').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+    if (error) return c.json({ error: error.message }, 500);
+    const totalTds = (data || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0);
+    return c.json({ tdsEntries: data, totalTds: Math.round(totalTds * 100) / 100 });
+  });
+
+  // --- Legacy Business Routes ---
+  // DEPRECATED: These routes are deprecated. Use /api/v1/organizations/:org_id instead.
+
+  app.get('/api/businesses/:businessId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const organization = c.get('organization');
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/organizations/:org_id>; rel="alternate"');
+    return c.json({ id: organization.id, name: organization.name, status: organization.status, subscription_tier: organization.subscription_tier });
+  });
+
+  app.get('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).order('created_at', { ascending: false });
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
+    return error ? c.json({ error: error.message }, 500) : c.json(data);
+  });
+
+  app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    let insertedId = null;
+    try {
+      const orgId = c.get('organizationId');
+      const body = TransactionSchema.parse(await c.req.json());
+      const user = c.get('user');
+      const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
+      if (error) throw error;
+      insertedId = data.id;
+
+      if (body.type === 'investment' || body.type === 'withdrawal') {
+        const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
+        if (ownershipError) {
+          await db.from('transactions').delete().eq('id', insertedId);
+          throw new Error('Ownership update failed: ' + ownershipError.message);
+        }
+      }
+
+      const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount, body.partner_id, db);
+      c.res.headers.set('Deprecation', 'true');
+      c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
+      return c.json({ ...data, new_budget_alerts: newAlerts }, 201);
+    } catch (e) {
+      if (insertedId) {
+        try { await db.from('transactions').delete().eq('id', insertedId); } catch (_) {}
+      }
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.patch('/api/businesses/:businessId/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('txnId');
+      const body = TransactionSchema.partial().parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      
+      const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+
+      const { data, error } = await db.from('transactions').update(body).eq('id', txnId).eq('business_id', orgId).select().single();
+      if (error) throw error;
+
+      if (existing.type === 'investment' || existing.type === 'withdrawal' || body.type === 'investment' || body.type === 'withdrawal') {
+        await updateDynamicOwnership(orgId, db);
+      }
+
+      await logAudit(c, 'update', 'transaction', txnId, existing, data);
+      return c.json(data);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.delete('/api/businesses/:businessId/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('txnId');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+
+      const { error } = await db.from('transactions').delete().eq('id', txnId).eq('business_id', orgId);
+      if (error) throw error;
+
+      if (existing.type === 'investment' || existing.type === 'withdrawal') {
+        await updateDynamicOwnership(orgId, db);
+      }
+
+      await logAudit(c, 'delete', 'transaction', txnId, existing, null);
+      return c.json({ success: true });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/businesses/:businessId/members', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('business_members').select('*').eq('business_id', orgId);
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
+    return error ? c.json({ error: error.message }, 500) : c.json(data);
+  });
+
+  app.post('/api/businesses/:businessId/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = InvitePartnerSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
+      if (!userRecord) return c.json({ error: 'User not found' }, 404);
+
+      // Check if adding this partner would exceed 100% total ownership
+      const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
+      const currentTotal = existingMembers?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
+      const newTotal = currentTotal + Number(body.ownership);
+      
+      if (newTotal > 100) {
+        return c.json({ 
+          error: `Adding this partner would make total ownership ${newTotal}% (currently ${currentTotal}%). Maximum allowed is 100%.` 
+        }, 400);
+      }
+
+      const { data, error } = await db.from('business_members').insert({ 
+        business_id: orgId, 
+        user_id: userRecord.id, 
+        member_name: body.partnerName, 
+        role: body.role, 
+        ownership_percentage: body.ownership 
+      }).select().single();
+      
+      c.res.headers.set('Deprecation', 'true');
+      c.res.headers.set('Link', '</api/v1/auth/invite>; rel="alternate"');
+      return error ? c.json({ error: error.message }, 500) : c.json(data);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      throw e;
+    }
+  });
+
+  // Update member ownership percentage
+  app.patch('/api/v1/organizations/:org_id/members/:memberId/ownership', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.req.param('org_id');
+      const memberId = c.req.param('memberId');
+      const { ownership_percentage } = await c.req.json();
+      
+      // Validate ownership percentage
+      const ownership = Number(ownership_percentage);
+      if (isNaN(ownership) || ownership < 0 || ownership > 100) {
+        return c.json({ error: 'Ownership percentage must be between 0 and 100' }, 400);
+      }
+      
+      // Check if setting this ownership would exceed 100% total (excluding this member's current ownership)
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data: members } = await db.from('business_members').select('ownership_percentage, id').eq('organization_id', orgId);
+      const currentTotal = members?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
+      const memberToUpdate = members?.find(m => m.id === memberId);
+      const currentMemberOwnership = memberToUpdate ? Number(memberToUpdate.ownership_percentage) : 0;
+      const newTotal = currentTotal - currentMemberOwnership + ownership;
+      
+      if (newTotal > 100) {
+        return c.json({ 
+          error: `Setting ownership to ${ownership}% would make total ownership ${newTotal}% (excluding this member's current ${currentMemberOwnership}%). Maximum allowed is 100%.` 
+        }, 400);
+      }
+      
+      const { data, error } = await db.from('business_members')
+        .update({ ownership_percentage: ownership })
+        .eq('id', memberId)
+        .select()
+        .single();
+        
+      if (error) throw error;
+      return c.json(data);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.get('/api/businesses/:businessId/settlements/calculate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
+    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).neq('type', 'settlement');
+    
+    let income = 0, expense = 0;
+    const balances = {};
+    members.forEach(m => balances[m.id] = 0);
+    txns.forEach(t => {
+      const val = Number(t.amount);
+      if (t.type === 'income') {
+        income += val;
+        members.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100));
+      } else if (t.type === 'expense') {
+        expense += val;
+        members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
+      } else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
+      else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+    });
+    c.res.headers.set('Deprecation', 'true');
+    return c.json({ income, expense, netProfit: income - expense, balances });
+  });
+
+  // --- Legacy Service CRUD ---
+  app.get('/api/businesses/:businessId/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
+    return error ? c.json({ error: error.message }, 500) : c.json(data);
+  });
+
+  app.post('/api/businesses/:businessId/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
+    const orgId = c.get('organizationId');
+    const body = await c.req.json();
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
+    c.res.headers.set('Deprecation', 'true');
+    c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
+    return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
+  });
+
+  app.delete('/api/businesses/:businessId/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
+    const serviceId = c.req.param('serviceId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
+    c.res.headers.set('Deprecation', 'true');
+    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+  });
+}

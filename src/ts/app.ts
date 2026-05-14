@@ -480,38 +480,41 @@ function renderPartners() {
   const container = document.getElementById('partners-list');
   if (!container) return;
 
-  let html = '';
-  state.members.forEach(m => {
-    const partnerTxns = state.transactions.filter(t => t.partner_id === m.id);
-    const invested = partnerTxns.filter(t => t.type === 'investment').reduce((acc, t) => acc + Number(t.amount), 0);
-    const withdrawn = partnerTxns.filter(t => t.type === 'withdrawal').reduce((acc, t) => acc + Number(t.amount), 0);
-    
-    html += `
-      <div class="partner-card">
-        <div class="partner-header">
-          <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
-          <div>
-            <div class="partner-name-display">${m.member_name}</div>
-            <div class="partner-role">${m.role} (${m.ownership_percentage}%)</div>
-          </div>
-        </div>
-        <div class="partner-stats">
-          <div class="p-stat">
-            <span class="p-label">Invested</span>
-            <span class="p-val green">${formatMoney(invested)}</span>
-          </div>
-          <div class="p-stat">
-            <span class="p-label">Withdrawn</span>
-            <span class="p-val orange">${formatMoney(withdrawn)}</span>
-          </div>
-          <div class="p-stat highlight">
-            <span class="p-label">Net Equity</span>
-            <span class="p-val">${formatMoney(invested - withdrawn)}</span>
-          </div>
-        </div>
-      </div>
-    `;
-  });
+       let html = '';
+       state.members.forEach(m => {
+         const partnerTxns = state.transactions.filter(t => t.partner_id === m.id);
+         const invested = partnerTxns.filter(t => t.type === 'investment').reduce((acc, t) => acc + Number(t.amount), 0);
+         const withdrawn = partnerTxns.filter(t => t.type === 'withdrawal').reduce((acc, t) => acc + Number(t.amount), 0);
+         
+         html += `
+           <div class="partner-card" data-id="${m.id}">
+             <div class="partner-header">
+               <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
+               <div>
+                 <div class="partner-name-display">${m.member_name}</div>
+                 <div class="partner-role">${m.role} (${m.ownership_percentage}%)</div>
+               </div>
+             </div>
+             <div class="partner-stats">
+               <div class="p-stat">
+                 <span class="p-label">Invested</span>
+                 <span class="p-val green">${formatMoney(invested)}</span>
+               </div>
+               <div class="p-stat">
+                 <span class="p-label">Withdrawn</span>
+                 <span class="p-val orange">${formatMoney(withdrawn)}</span>
+               </div>
+               <div class="p-stat highlight">
+                 <span class="p-label">Net Equity</span>
+                 <span class="p-val">${formatMoney(invested - withdrawn)}</span>
+               </div>
+               <div class="p-stat edit-ownership">
+                 <button class="icon-btn edit-ownership-btn" title="Edit Ownership"><span class="material-icons-round">edit</span></button>
+               </div>
+             </div>
+           </div>
+         `;
+       });
   container.innerHTML = html;
 
   const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
@@ -2238,6 +2241,97 @@ function setupAuditAndBudgetListeners() {
 
   // Reconciliation button
   document.getElementById('reconcile-btn')?.addEventListener('click', runReconciliation);
+
+  // Edit Ownership button in partners view
+  document.getElementById('partners-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.edit-ownership-btn');
+    if (!btn) return;
+    const partnerCard = btn.closest('.partner-card');
+    if (!partnerCard) return;
+    const memberId = partnerCard.dataset.id;
+    if (!memberId) return;
+
+    // Find member in state
+    const member = state.members.find(m => m.id === memberId);
+    if (!member) return;
+
+    // Populate modal
+    (document.getElementById('edit-ownership-name') as HTMLInputElement).value = member.member_name;
+    (document.getElementById('edit-ownership-current') as HTMLInputElement).value = String(member.ownership_percentage);
+    (document.getElementById('edit-ownership-new') as HTMLInputElement).value = String(member.ownership_percentage);
+    (document.getElementById('form-edit-ownership') as HTMLFormElement).dataset.memberId = memberId;
+
+    // Show modal
+    const modal = document.getElementById('modal-edit-ownership');
+    if (modal) modal.classList.add('active');
+  });
+
+  // Edit Ownership form submit
+  document.getElementById('form-edit-ownership')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const memberId = form.dataset.memberId;
+    if (!memberId) return;
+
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    const newOwnership = Number((document.getElementById('edit-ownership-new') as HTMLInputElement).value);
+    if (isNaN(newOwnership) || newOwnership < 0 || newOwnership > 100) {
+      showToast('Ownership must be between 0 and 100', 'error');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      await api.patch(`/v1/organizations/${organizationId}/members/${memberId}/ownership`, {
+        ownership_percentage: newOwnership
+      });
+      showToast('Ownership updated successfully', 'success');
+      form.reset();
+      delete form.dataset.memberId;
+      const modal = form.closest('.modal-overlay') as HTMLElement;
+      if (modal) modal.classList.remove('active');
+      // Refresh partners and dependent data
+      const [membersResp, businessesResp] = await Promise.allSettled([
+        api.get(`/businesses/${organizationId}/members`),
+        api.get(`/businesses/${organizationId}`)
+      ]);
+      if (membersResp.status === 'fulfilled') state.members = membersResp.value;
+      if (businessesResp.status === 'fulfilled') state.business = businessesResp.value;
+      render();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update ownership', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // Close ownership modal
+  document.querySelectorAll('#modal-edit-ownership .close-modal')?.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const modal = document.getElementById('modal-edit-ownership');
+      if (modal) modal.classList.remove('active');
+      const form = document.getElementById('form-edit-ownership') as HTMLFormElement;
+      if (form) {
+        form.reset();
+        delete form.dataset.memberId;
+      }
+    });
+  });
+
+  // Close ownership modal on backdrop click
+  document.getElementById('modal-edit-ownership')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      const modal = document.getElementById('modal-edit-ownership');
+      if (modal) modal.classList.remove('active');
+      const form = document.getElementById('form-edit-ownership') as HTMLFormElement;
+      if (form) {
+        form.reset();
+        delete form.dataset.memberId;
+      }
+    }
+  });
 }
 
 init();

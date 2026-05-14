@@ -839,6 +839,35 @@
     </div>
   </div>
 
+  <!-- Edit Ownership Modal -->
+  <div class="modal-overlay" id="modal-edit-ownership">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="edit-ownership-title">Edit Ownership Percentage</h3>
+        <button class="icon-btn close-modal"><span class="material-icons-round">close</span></button>
+      </div>
+      <form id="form-edit-ownership" class="modal-body">
+        <div class="form-group">
+          <label>Partner Name</label>
+          <input type="text" id="edit-ownership-name" readonly />
+        </div>
+        <div class="form-group">
+          <label>Current Ownership (%)</label>
+          <input type="text" id="edit-ownership-current" readonly />
+        </div>
+        <div class="form-group">
+          <label>New Ownership (%)</label>
+          <input type="number" id="edit-ownership-new" placeholder="e.g. 50" min="0" max="100" step="0.01" required />
+          <small class="hint-text">Total ownership across all partners must not exceed 100%.</small>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary close-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Ownership</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Add Service Modal -->
   <div class="modal-overlay" id="modal-service">
     <div class="modal-content">
