@@ -12,12 +12,12 @@ export const organizationContextMiddleware = async (c, next) => {
   await next();
 };
 
-import { getSupabase } from '../utils/supabase.js';
+import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 
 export const organizationValidationMiddleware = async (c, next) => {
   const orgId = c.get('organizationId');
   const user = c.get('user');
-  const db = getSupabase(c.env);
+  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   
   const { data: membership, error: membershipError } = await db
     .from('business_members')
