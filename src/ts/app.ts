@@ -1292,7 +1292,7 @@ function setupEventListeners() {
     if (organizationId) {
       try {
         setLoading(true);
-        await api.put(`/organizations/${organizationId}/gst-config`, {
+        await api.put(`/v1/organizations/${organizationId}/gst-config`, {
           gstin: state.gstin || undefined,
           default_hsn_sac: state.defaultHsnSac || undefined,
           default_gst_rate: state.defaultGstRate,
@@ -1349,7 +1349,7 @@ function setupEventListeners() {
 
     try {
       setLoading(true);
-      await api.post(`/organizations/${organizationId}/tds`, {
+      await api.post(`/v1/organizations/${organizationId}/tds`, {
         transaction_id: crypto.randomUUID(),
         recipient_name: recipient,
         recipient_tan: tan || undefined,
@@ -1379,7 +1379,7 @@ async function loadTdsEntries() {
   if (!organizationId) return;
 
   try {
-    const res: any = await api.get(`/organizations/${organizationId}/tds`);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/tds`);
     const entries = res.tdsEntries || [];
     state.tdsTotal = res.totalTds || 0;
 

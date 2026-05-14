@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SignJWT } from 'jose';
+import { SignJWT, jwtVerify } from 'jose';
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { CacheService } from '../utils/cache-service.js';
 import { errorResponse } from '../utils/errors.js';
@@ -284,6 +284,59 @@ export function registerAuthRoutes(app) {
       if (e.message.includes('CONFIG_ERROR')) return c.json({ error: e.message }, 500);
       if (e.message.includes('IMPORT_ERROR') || e.message.includes('RUNTIME_ERROR')) return c.json({ error: e.message }, 500);
       return c.json({ error: e.message || "Unknown authentication error" }, 401); 
+    }
+  });
+
+  app.post('/api/auth/refresh', async (c) => {
+    try {
+      const { refreshToken } = await c.req.json();
+      if (!refreshToken) return c.json({ error: 'Refresh token required' }, 400);
+
+      const keys = await KeyManager.getKeys(c.env);
+      let payload;
+
+      if (keys?.public) {
+        try {
+          const publicKeyBytes = Uint8Array.from(atob(keys.public), c => c.charCodeAt(0)).buffer;
+          const publicKey = await crypto.subtle.importKey('spki', publicKeyBytes, { name: 'Ed25519' }, false, ['verify']);
+          const result = await jwtVerify(refreshToken, publicKey);
+          payload = result.payload;
+        } catch {
+          const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
+          if (prevKeys?.public) {
+            const prevKeyBytes = Uint8Array.from(atob(prevKeys.public), c => c.charCodeAt(0)).buffer;
+            const prevKey = await crypto.subtle.importKey('spki', prevKeyBytes, { name: 'Ed25519' }, false, ['verify']);
+            const result = await jwtVerify(refreshToken, prevKey);
+            payload = result.payload;
+          }
+        }
+      }
+
+      if (!payload) {
+        const secret = c.env.JWT_REFRESH_SECRET || 'secret';
+        const hmacKey = new TextEncoder().encode(secret);
+        try {
+          const result = await jwtVerify(refreshToken, hmacKey);
+          payload = result.payload;
+        } catch {
+          return c.json({ error: 'Invalid or expired refresh token' }, 401);
+        }
+      }
+
+      const userId = payload.userId || payload.sub;
+      if (!userId) return c.json({ error: 'Invalid token payload' }, 401);
+
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data: memberData } = await db.from('business_members').select('business_id, role').eq('user_id', userId);
+      if (!memberData || memberData.length === 0) return c.json({ error: 'No organization access' }, 401);
+
+      const organizations = memberData.map(m => ({ id: m.business_id, role: m.role }));
+      const defaultOrg = organizations[0];
+
+      const tokens = await generateTokens(userId, defaultOrg.id, organizations, defaultOrg.role, c.env);
+      return c.json({ token: tokens.token, refreshToken: tokens.refreshToken });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
     }
   });
 
