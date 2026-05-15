@@ -57,7 +57,7 @@ export const OrganizationUpdateSchema = z.object({
 });
 
 export const TransactionSchema = z.object({
-  amount: z.number().positive('Amount must be positive'),
+  amount: z.number().positive('Amount must be positive').optional(),
   type: z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement']),
   description: z.string().max(500, 'Description too long').optional(),
   partner_id: z.string().uuid().nullable().optional(),
@@ -68,7 +68,21 @@ export const TransactionSchema = z.object({
   sgst_amount: z.number().min(0).optional(),
   igst_amount: z.number().min(0).optional(),
   invoice_type: z.enum(['regular', 'bill_of_supply', 'export', 'sez', 'nil_rated', 'reverse_charge']).optional(),
-  place_of_supply: z.string().optional()
+  place_of_supply: z.string().optional(),
+  customer_name: z.string().optional(),
+  revenue_amount: z.number().min(0).optional(),
+  cost_amount: z.number().min(0).optional(),
+  expense_borne_by: z.string().uuid().nullable().optional(),
+  amount_received_by: z.string().nullable().optional(),
+  needs_refinement: z.boolean().optional()
+}).refine(data => {
+  if (data.type === 'income' && (data.revenue_amount !== undefined || data.cost_amount !== undefined)) {
+    return true;
+  }
+  if (data.type !== 'income' && !data.amount) {
+    return false;
+  }
+  return true;
 });
 
 export const InvoiceSchema = z.object({
@@ -179,10 +193,11 @@ export const RegisterSchema = z.object({
 });
 
 export const InvitePartnerSchema = z.object({
-  email: z.string().email('Invalid email'),
+  email: z.string().email('Invalid email').optional().or(z.literal('')),
   partnerName: z.string().min(1, 'Partner name required'),
   ownership: z.number().min(0).max(100).default(0),
-  role: z.string().default('MEMBER')
+  role: z.string().default('MEMBER'),
+  is_silent: z.boolean().default(false)
 });
 
 export function generateInvoiceNumber() {

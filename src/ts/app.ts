@@ -32,6 +32,12 @@ interface Transaction {
   cgst_amount?: number;
   sgst_amount?: number;
   igst_amount?: number;
+  customer_name?: string;
+  revenue_amount?: number;
+  cost_amount?: number;
+  expense_borne_by?: string;
+  amount_received_by?: string;
+  needs_refinement?: boolean;
 }
 
 interface Member {
@@ -40,6 +46,7 @@ interface Member {
   member_name: string;
   role: string;
   ownership_percentage: number;
+  is_silent?: boolean;
 }
 
 interface PaginatedResponse {
@@ -72,6 +79,7 @@ interface State {
   defaultHsnSac: string;
   defaultGstRate: number;
   tdsTotal: number;
+  silentPartnerEnabled: boolean;
 }
 
 interface Service {
@@ -103,7 +111,8 @@ let state: State = {
   gstin: localStorage.getItem('gstin') || '',
   defaultHsnSac: localStorage.getItem('defaultHsnSac') || '',
   defaultGstRate: Number(localStorage.getItem('defaultGstRate')) || 18,
-  tdsTotal: 0
+  tdsTotal: 0,
+  silentPartnerEnabled: localStorage.getItem('silentPartnerEnabled') === 'true'
 };
 
 // Initialization
@@ -144,6 +153,7 @@ async function init() {
     setupEventListeners();
     setupAuditAndBudgetListeners();
     applyGstSettings();
+    applySilentPartnerSettings();
     renderTaxSummary();
   }
 }
@@ -174,7 +184,9 @@ function render() {
   renderServices();
   populateServiceSelect();
   populateEditPartnerSelect();
+  populateEnhancedIncomeSelects();
   applyGstSettings();
+  applySilentPartnerSettings();
   renderTaxSummary();
   loadTdsEntries();
 }
@@ -405,21 +417,22 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
     const partnerName = t.partner?.member_name || 'Shop';
     const serviceName = t.service?.name ? `<span class="txn-service-tag">${t.service.name}</span>` : '';
     const gstInfo = state.gstEnabled && t.hsn_sac_code ? `<span class="txn-service-tag gst-badge-small">GST</span>` : '';
-
+    const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${t.customer_name}</span>` : '';
+    const refinementClass = t.needs_refinement ? 'needs-refinement' : '';
+    const refinementBadge = t.needs_refinement ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);">NEEDS REFINEMENT</span>' : '';
     html += `
-      <div class="txn-item" data-id="${t.id}">
+      <div class="txn-item ${refinementClass}" data-id="${t.id}">
         <div class="txn-icon ${t.type}">
           <span class="material-icons-round">${getTxnIcon(t.type)}</span>
         </div>
         <div class="txn-details">
-          <h4>${t.description} ${serviceName} ${gstInfo}</h4>
+          <h4>${t.description} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge}</h4>
           <p>${new Date(t.created_at).toLocaleString()}</p>
         </div>
         <div class="txn-partner">${partnerName}</div>
         <div class="txn-amount ${t.type}">${formatMoney(t.amount)}</div>
         ${canManage ? `
           <div class="txn-actions">
-            ${t.type === 'income' ? `<button class="icon-btn invoice-txn-btn" title="Invoice"><span class="material-icons-round">receipt</span></button>` : ''}
             <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
             <button class="icon-btn delete-txn-btn" title="Delete"><span class="material-icons-round">delete</span></button>
           </div>
@@ -732,6 +745,13 @@ function openEditTransactionModal(txnId: string) {
     serviceDetails.style.display = t.type === 'income' ? 'block' : 'none';
   }
 
+  // Trigger change event to update field visibility
+  const checkedRadio = form.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
+  if (checkedRadio) {
+    const event = new Event('change', { bubbles: true });
+    checkedRadio.dispatchEvent(event);
+  }
+
   // Set service
   const serviceSelect = document.getElementById('editTxnService') as HTMLSelectElement;
   serviceSelect.value = t.service_id || '';
@@ -744,6 +764,20 @@ function openEditTransactionModal(txnId: string) {
       (document.getElementById('editTxnHsnSac') as HTMLInputElement).value = t.hsn_sac_code || state.defaultHsnSac;
       (document.getElementById('editTxnGstRate') as HTMLInputElement).value = String(t.gst_rate || state.defaultGstRate);
       calculateAndDisplayGst('editTxnAmount', 'editTxnGstRate', 'editTxnCgst', 'editTxnSgst', 'editTxnIgst');
+    }
+  }
+
+  // Set enhanced income fields if silent mode enabled
+  const enhancedFields = document.getElementById('edit-enhanced-income-fields');
+  if (enhancedFields) {
+    const isEnhancedIncome = state.silentPartnerEnabled && t.type === 'income';
+    enhancedFields.style.display = isEnhancedIncome ? 'block' : 'none';
+    if (isEnhancedIncome) {
+      (document.getElementById('editTxnCustomerName') as HTMLInputElement).value = t.customer_name || '';
+      (document.getElementById('editTxnRevenue') as HTMLInputElement).value = String(t.revenue_amount || t.amount || 0);
+      (document.getElementById('editTxnCost') as HTMLInputElement).value = String(t.cost_amount || 0);
+      (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement).value = t.expense_borne_by || '';
+      (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement).value = t.amount_received_by || '';
     }
   }
 
@@ -772,15 +806,16 @@ function renderPartners() {
          const invested = partnerTxns.filter(t => t.type === 'investment').reduce((acc, t) => acc + Number(t.amount), 0);
          const withdrawn = partnerTxns.filter(t => t.type === 'withdrawal').reduce((acc, t) => acc + Number(t.amount), 0);
          
+         const silentBadge = m.is_silent ? '<span class="gst-badge" style="margin-left:6px;font-size:0.6rem;">SILENT</span>' : '';
          html += `
-           <div class="partner-card" data-id="${m.id}">
-             <div class="partner-header">
-               <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
-               <div>
-                 <div class="partner-name-display">${m.member_name}</div>
-                 <div class="partner-role">${m.role} (${m.ownership_percentage}%)</div>
-               </div>
-             </div>
+            <div class="partner-card" data-id="${m.id}">
+              <div class="partner-header">
+                <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
+                <div>
+                  <div class="partner-name-display">${m.member_name}${silentBadge}</div>
+                  <div class="partner-role">${m.role} (${m.ownership_percentage}%)</div>
+                </div>
+              </div>
              <div class="partner-stats">
                <div class="p-stat">
                  <span class="p-label">Invested</span>
@@ -969,7 +1004,7 @@ function exportTransactionsCSV() {
     return;
   }
 
-  const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service', 'HSN/SAC', 'GST Rate', 'CGST', 'SGST', 'IGST'];
+  const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service', 'Customer Name', 'Revenue', 'Cost', 'Expense Borne By', 'Amount Received By', 'HSN/SAC', 'GST Rate', 'CGST', 'SGST', 'IGST'];
   const rows = filtered.map(t => [
     new Date(t.created_at).toLocaleString(),
     t.type,
@@ -977,6 +1012,11 @@ function exportTransactionsCSV() {
     t.amount,
     t.partner?.member_name || 'Shop',
     t.service?.name || '-',
+    t.customer_name || '-',
+    t.revenue_amount || '-',
+    t.cost_amount || '-',
+    t.expense_borne_by || '-',
+    t.amount_received_by || '-',
     t.hsn_sac_code || '-',
     t.gst_rate ? `${t.gst_rate}%` : '-',
     t.cgst_amount || '-',
@@ -1047,6 +1087,46 @@ function applyGstSettings() {
     if (gstEditTxnFields) gstEditTxnFields.style.display = 'none';
   }
   renderDashboard(); // Re-render dashboard to show/hide GST status card
+}
+
+function applySilentPartnerSettings() {
+  const silentToggleTrack = document.getElementById('silent-partner-toggle-track');
+  const silentToggleThumb = document.getElementById('silent-partner-toggle-thumb');
+
+  if (state.silentPartnerEnabled) {
+    silentToggleTrack?.classList.add('active');
+    silentToggleThumb?.classList.add('active');
+  } else {
+    silentToggleTrack?.classList.remove('active');
+    silentToggleThumb?.classList.remove('active');
+  }
+}
+
+function populateEnhancedIncomeSelects() {
+  const selects = [
+    document.getElementById('txnExpenseBorneBy'),
+    document.getElementById('editTxnExpenseBorneBy'),
+    document.getElementById('txnAmountReceivedBy'),
+    document.getElementById('editTxnAmountReceivedBy'),
+  ];
+
+  selects.forEach(select => {
+    if (!select) return;
+    const isAmountReceived = select.id.includes('AmountReceivedBy');
+    let html = isAmountReceived
+      ? '<option value="">Select Partner</option>'
+      : '<option value="">Select Partner</option>';
+
+    state.members.forEach(m => {
+      html += `<option value="${m.id}">${m.member_name}${m.is_silent ? ' (Silent)' : ''}</option>`;
+    });
+
+    if (isAmountReceived) {
+      html += '<option value="pending">Pending</option>';
+    }
+
+    (select as HTMLSelectElement).innerHTML = html;
+  });
 }
 
 function calculateAndDisplayGst(amountId: string, rateId: string, cgstId: string, sgstId: string, igstId: string) {
@@ -1225,8 +1305,24 @@ function setupEventListeners() {
     modal.classList.remove('active');
   };
 
-  document.getElementById('new-txn-btn')?.addEventListener('click', () => openModal('modal-transaction'));
-  document.getElementById('add-partner-btn')?.addEventListener('click', () => openModal('modal-partner'));
+  document.getElementById('new-txn-btn')?.addEventListener('click', () => {
+    openModal('modal-transaction');
+    // Trigger initial visibility for enhanced fields
+    const checkedRadio = document.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
+    if (checkedRadio) {
+      const event = new Event('change', { bubbles: true });
+      checkedRadio.dispatchEvent(event);
+    }
+  });
+  document.getElementById('add-partner-btn')?.addEventListener('click', () => {
+    openModal('modal-partner');
+    // Reset silent toggle state
+    const silentToggle = document.getElementById('partner-silent-toggle') as HTMLInputElement;
+    if (silentToggle) {
+      silentToggle.checked = false;
+      silentToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
   document.getElementById('add-service-btn')?.addEventListener('click', () => openModal('modal-service'));
   
   document.querySelectorAll('.close-modal').forEach(btn => {
@@ -1253,8 +1349,31 @@ function setupEventListeners() {
         incomeDetails.style.display = type === 'income' ? 'block' : 'none';
       }
 
+      // Show/hide enhanced income fields
+      const enhancedFields = document.getElementById(isEdit ? 'edit-enhanced-income-fields' : 'enhanced-income-fields');
+      if (enhancedFields) {
+        const showEnhanced = state.silentPartnerEnabled && type === 'income';
+        enhancedFields.style.display = showEnhanced ? 'block' : 'none';
+      }
+
+      // Show/hide standard amount field
+      const standardAmount = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount')?.closest('.form-group') as HTMLElement;
+      if (standardAmount) {
+        standardAmount.style.display = (state.silentPartnerEnabled && type === 'income') ? 'none' : 'block';
+      }
+
+      // Show/hide standard description and partner fields
+      const descGroup = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc')?.closest('.form-group') as HTMLElement;
+      const partnerField = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner')?.closest('.form-group') as HTMLElement;
+      if (descGroup) {
+        descGroup.style.display = (state.silentPartnerEnabled && type === 'income') ? 'none' : 'block';
+      }
+      if (partnerField) {
+        partnerField.style.display = (state.silentPartnerEnabled && type === 'income') ? 'none' : 'block';
+      }
+
       const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement;
-      if (partnerSelect) {
+      if (partnerSelect && !(state.silentPartnerEnabled && type === 'income')) {
         const shopOption = partnerSelect.querySelector('option[value="shop"], option[value="both"]') as HTMLOptionElement;
         if (type === 'income' || type === 'expense') {
           if (shopOption) shopOption.style.display = '';
@@ -1384,14 +1503,65 @@ function setupEventListeners() {
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
-      await api.post(`/businesses/${organizationId}/transactions`, {
-        type: type.value,
-        amount: Number(amount.value),
-        description: desc.value,
-        partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
-        service_id: serviceId.value || null,
-        ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
-      });
+      
+      if (state.silentPartnerEnabled && type.value === 'income') {
+        // Enhanced income with silent partner fields
+        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement)?.value || '';
+        const revenue = Number((document.getElementById('txnRevenue') as HTMLInputElement)?.value || 0);
+        const cost = Number((document.getElementById('txnCost') as HTMLInputElement)?.value || 0);
+        const expenseBorneBy = (document.getElementById('txnExpenseBorneBy') as HTMLSelectElement)?.value || '';
+        const amountReceivedBy = (document.getElementById('txnAmountReceivedBy') as HTMLSelectElement)?.value || '';
+        const enhancedDesc = (document.getElementById('txnDescEnhanced') as HTMLInputElement)?.value || '';
+
+        // Scenario 1: Revenue=0 AND Cost=0 → no effect
+        if (revenue === 0 && cost === 0) {
+          showToast('Both revenue and cost are zero. No transaction created.', 'error');
+          return;
+        }
+
+        const effectiveAmount = revenue || cost;
+        const needsRefinement = 
+          (revenue === 0 && cost > 0) || // Scenario 2
+          (revenue > 0 && amountReceivedBy === 'pending'); // Scenario 4
+
+        const payload: any = {
+          type: 'income',
+          revenue_amount: revenue,
+          cost_amount: cost,
+          customer_name: customerName || null,
+          expense_borne_by: expenseBorneBy || null,
+          amount_received_by: amountReceivedBy || null,
+          amount: effectiveAmount,
+          description: enhancedDesc || desc.value || '',
+          partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+          service_id: serviceId.value || null,
+          needs_refinement: needsRefinement,
+          ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+        };
+
+        const res = await api.post(`/businesses/${organizationId}/transactions`, payload);
+        if (res.skipped) {
+          showToast('No transaction created (zero values).', 'info');
+          return;
+        }
+
+        let msg = 'Transaction saved';
+        if (needsRefinement) {
+          msg += ' — highlighted for refinement';
+        }
+        showToast(msg, needsRefinement ? 'info' : 'success');
+      } else {
+        // Standard transaction
+        await api.post(`/businesses/${organizationId}/transactions`, {
+          type: type.value,
+          amount: Number(amount.value),
+          description: desc.value,
+          partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+          service_id: serviceId.value || null,
+          ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+        });
+        showToast('Transaction saved', 'success');
+      }
 
       // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
@@ -1399,7 +1569,6 @@ function setupEventListeners() {
       render();
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
       (e.target as HTMLFormElement).reset();
-      showToast('Transaction saved', 'success');
     } catch (error) {
       showToast('Failed to save transaction: ' + (error as Error).message, 'error');
     } finally {
@@ -1426,14 +1595,42 @@ function setupEventListeners() {
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
-      await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
-        type: type.value,
-        amount: Number(amount.value),
-        description: desc.value,
-        partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
-        service_id: serviceId.value || null,
-        ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
-      });
+      
+      if (state.silentPartnerEnabled && type.value === 'income') {
+        const customerName = (document.getElementById('editTxnCustomerName') as HTMLInputElement)?.value || '';
+        const revenue = Number((document.getElementById('editTxnRevenue') as HTMLInputElement)?.value || 0);
+        const cost = Number((document.getElementById('editTxnCost') as HTMLInputElement)?.value || 0);
+        const expenseBorneBy = (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement)?.value || '';
+        const amountReceivedBy = (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement)?.value || '';
+
+        const effectiveAmount = revenue || cost;
+        const wasPending = amountReceivedBy === 'pending';
+        const needsRefinement = (revenue === 0 && cost > 0) || (revenue > 0 && wasPending);
+
+        await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
+          type: 'income',
+          amount: effectiveAmount,
+          description: desc.value,
+          partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+          service_id: serviceId.value || null,
+          customer_name: customerName || null,
+          revenue_amount: revenue,
+          cost_amount: cost,
+          expense_borne_by: expenseBorneBy || null,
+          amount_received_by: amountReceivedBy || null,
+          needs_refinement: needsRefinement,
+          ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+        });
+      } else {
+        await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
+          type: type.value,
+          amount: Number(amount.value),
+          description: desc.value,
+          partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+          service_id: serviceId.value || null,
+          ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+        });
+      }
 
       // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
@@ -1449,23 +1646,51 @@ function setupEventListeners() {
     }
   });
 
+  // Silent partner toggle → hide email
+  document.getElementById('partner-silent-toggle')?.addEventListener('change', (e) => {
+    const isSilent = (e.target as HTMLInputElement).checked;
+    const emailGroup = document.getElementById('partner-email-group');
+    const emailInput = document.getElementById('partner-email') as HTMLInputElement;
+    const title = document.getElementById('partner-modal-title');
+    const submitBtn = document.getElementById('partner-submit-btn');
+
+    if (emailGroup) {
+      emailGroup.style.display = isSilent ? 'none' : 'block';
+    }
+    if (isSilent) {
+      emailInput.removeAttribute('required');
+      if (title) title.textContent = 'Add Silent Partner';
+      if (submitBtn) submitBtn.textContent = 'Add Partner';
+    } else {
+      emailInput.setAttribute('required', 'required');
+      if (title) title.textContent = 'Add Partner';
+      if (submitBtn) submitBtn.textContent = 'Add Partner';
+    }
+  });
+
   document.getElementById('form-partner')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('partner-email') as HTMLInputElement;
     const name = document.getElementById('partner-name') as HTMLInputElement;
     const ownership = document.getElementById('partner-ownership') as HTMLInputElement;
+    const isSilent = (document.getElementById('partner-silent-toggle') as HTMLInputElement).checked;
 
     try {
       const organizationId = localStorage.getItem('organizationId');
-      const res = await api.post(`/businesses/${organizationId}/invite-partner`, {
-        email: email.value,
+      const payload: any = {
         partnerName: name.value,
-        ownership: Number(ownership.value)
-      });
+        ownership: Number(ownership.value),
+        is_silent: isSilent
+      };
+      if (!isSilent) {
+        payload.email = email.value;
+      }
 
-      alert(res.message);
-      if (res.member) {
-        state.members.push(res.member);
+      const res = await api.post(`/businesses/${organizationId}/invite-partner`, payload);
+
+      alert(res.message || 'Partner added successfully');
+      if (res.id || res.member) {
+        state.members.push(res.member || res);
         render();
       }
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
@@ -1694,6 +1919,14 @@ function setupEventListeners() {
     localStorage.setItem('gstEnabled', String(state.gstEnabled));
     applyGstSettings();
     showToast(`GST Module ${state.gstEnabled ? 'Enabled' : 'Disabled'}`, 'info');
+  });
+
+  // Silent Partner Mode Toggle
+  document.getElementById('silent-partner-enable-toggle')?.addEventListener('click', () => {
+    state.silentPartnerEnabled = !state.silentPartnerEnabled;
+    localStorage.setItem('silentPartnerEnabled', String(state.silentPartnerEnabled));
+    applySilentPartnerSettings();
+    showToast(`Silent Partner Mode ${state.silentPartnerEnabled ? 'Enabled' : 'Disabled'}`, 'info');
   });
 
   // Save GST Settings

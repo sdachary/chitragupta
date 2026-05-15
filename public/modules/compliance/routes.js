@@ -507,19 +507,62 @@ export function registerComplianceRoutes(app) {
       const orgId = c.get('organizationId');
       const body = TransactionSchema.parse(await c.req.json());
       const user = c.get('user');
-      const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
-      if (error) throw error;
-      insertedId = data.id;
 
-      if (body.type === 'investment' || body.type === 'withdrawal') {
-        const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
-        if (ownershipError) {
-          await db.from('transactions').delete().eq('id', insertedId);
-          throw new Error('Ownership update failed: ' + ownershipError.message);
+      // Enhanced income transaction handling
+      if (body.type === 'income' && (body.revenue_amount !== undefined || body.cost_amount !== undefined)) {
+        const revenue = Number(body.revenue_amount || 0);
+        const cost = Number(body.cost_amount || 0);
+
+        // Scenario 1: Revenue=0 AND Cost=0 → no effect
+        if (revenue === 0 && cost === 0) {
+          return c.json({ skipped: true, reason: 'Both revenue and cost are zero. No transaction created.' }, 200);
+        }
+
+        // Calculate amount as revenue (for backward compatibility)
+        const effectiveAmount = revenue || cost || 0;
+        const needsRefinement = 
+          // Scenario 2: Revenue=0 AND Cost≠0
+          (revenue === 0 && cost > 0) ||
+          // Scenario 4: Revenue≠0 AND Amount Received = 'pending'
+          (revenue > 0 && body.amount_received_by === 'pending');
+
+        const { data, error } = await db.from('transactions').insert({
+          business_id: orgId,
+          type: 'income',
+          amount: effectiveAmount,
+          description: body.description || '',
+          partner_id: body.partner_id || null,
+          service_id: body.service_id || null,
+          customer_name: body.customer_name || null,
+          revenue_amount: revenue,
+          cost_amount: cost,
+          expense_borne_by: body.expense_borne_by || null,
+          amount_received_by: body.amount_received_by || null,
+          needs_refinement: needsRefinement,
+          hsn_sac_code: body.hsn_sac_code,
+          gst_rate: body.gst_rate,
+          cgst_amount: body.cgst_amount,
+          sgst_amount: body.sgst_amount,
+          igst_amount: body.igst_amount
+        }).select().single();
+        if (error) throw error;
+        insertedId = data.id;
+      } else {
+        // Standard transaction (non-income or simple income)
+        const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
+        if (error) throw error;
+        insertedId = data.id;
+
+        if (body.type === 'investment' || body.type === 'withdrawal') {
+          const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
+          if (ownershipError) {
+            await db.from('transactions').delete().eq('id', insertedId);
+            throw new Error('Ownership update failed: ' + ownershipError.message);
+          }
         }
       }
 
-      const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount, body.partner_id, db);
+      const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount || body.revenue_amount || 0, body.partner_id, db);
       c.res.headers.set('Deprecation', 'true');
       c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
       return c.json({ ...data, new_budget_alerts: newAlerts }, 201);
@@ -541,6 +584,11 @@ export function registerComplianceRoutes(app) {
       
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
       if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+
+      // If refining, clear needs_refinement when revenue and amount_received_by are set
+      if (existing.needs_refinement && body.revenue_amount !== undefined && body.amount_received_by && body.amount_received_by !== 'pending') {
+        body.needs_refinement = false;
+      }
 
       const { data, error } = await db.from('transactions').update(body).eq('id', txnId).eq('business_id', orgId).select().single();
       if (error) throw error;
@@ -616,8 +664,21 @@ export function registerComplianceRoutes(app) {
       const orgId = c.get('organizationId');
       const body = InvitePartnerSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
-      if (!userRecord) return c.json({ error: 'User not found' }, 404);
+
+      let userId = null;
+
+      if (body.is_silent) {
+        // Silent partner: no user account needed
+        userId = null;
+      } else {
+        // Regular partner: must have an account
+        if (!body.email) {
+          return c.json({ error: 'Email is required for non-silent partners' }, 400);
+        }
+        const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
+        if (!userRecord) return c.json({ error: 'User not found. The partner must have a Chitragupta account.' }, 404);
+        userId = userRecord.id;
+      }
 
       // Check if adding this partner would exceed 100% total ownership
       const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
@@ -632,10 +693,11 @@ export function registerComplianceRoutes(app) {
 
       const { data, error } = await db.from('business_members').insert({ 
         business_id: orgId, 
-        user_id: userRecord.id, 
+        user_id: userId, 
         member_name: body.partnerName, 
         role: body.role, 
-        ownership_percentage: body.ownership 
+        ownership_percentage: body.ownership,
+        is_silent: body.is_silent || false
       }).select().single();
       
       c.res.headers.set('Deprecation', 'true');

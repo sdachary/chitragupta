@@ -728,6 +728,21 @@
 
         <div class="section-container" style="margin-top:2rem;">
           <div class="section-header">
+            <h3>Silent Partner Mode</h3>
+          </div>
+          <div class="gst-settings-card">
+            <div class="toggle-switch" id="silent-partner-enable-toggle">
+              <div class="toggle-track" id="silent-partner-toggle-track">
+                <div class="toggle-thumb" id="silent-partner-toggle-thumb"></div>
+              </div>
+              <span class="gst-settings-label">Enable Silent Partner Mode</span>
+            </div>
+            <p class="hint-text" style="margin-top:10px;">When enabled, income transactions show Customer Name, Revenue, Cost fields, and partner assignment for expense and amount received.</p>
+          </div>
+        </div>
+
+        <div class="section-container" style="margin-top:2rem;">
+          <div class="section-header">
             <h3>Two-Factor Authentication</h3>
           </div>
           <div class="stat-card" style="padding:1.25rem;">
@@ -792,6 +807,42 @@
             <div id="qty-group" style="display:none;">
               <label>Quantity / Pages</label>
               <input type="number" id="txnQty" placeholder="1" min="1" step="1" value="1">
+            </div>
+          </div>
+
+          <div class="form-group" id="enhanced-income-fields" style="display:none;">
+            <div class="form-group">
+              <label>Customer Name</label>
+              <input type="text" id="txnCustomerName" placeholder="e.g. Walk-in Customer">
+            </div>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div class="form-group">
+                <label>Revenue (₹)</label>
+                <input type="number" id="txnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
+              </div>
+              <div class="form-group">
+                <label>Cost / Expense (₹)</label>
+                <input type="number" id="txnCost" placeholder="0.00" min="0" step="0.01" value="0">
+              </div>
+            </div>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div class="form-group">
+                <label>Expense Borne By</label>
+                <select id="txnExpenseBorneBy">
+                  <option value="">Select Partner</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Amount Received By</label>
+                <select id="txnAmountReceivedBy">
+                  <option value="">Select Partner</option>
+                  <option value="pending">Pending</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Description</label>
+              <input type="text" id="txnDescEnhanced" placeholder="Transaction description (optional)">
             </div>
           </div>
 
@@ -878,6 +929,38 @@
             </select>
           </div>
 
+          <div class="form-group" id="edit-enhanced-income-fields" style="display:none;">
+            <div class="form-group">
+              <label>Customer Name</label>
+              <input type="text" id="editTxnCustomerName" placeholder="e.g. Walk-in Customer">
+            </div>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div class="form-group">
+                <label>Revenue (₹)</label>
+                <input type="number" id="editTxnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
+              </div>
+              <div class="form-group">
+                <label>Cost / Expense (₹)</label>
+                <input type="number" id="editTxnCost" placeholder="0.00" min="0" step="0.01" value="0">
+              </div>
+            </div>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div class="form-group">
+                <label>Expense Borne By</label>
+                <select id="editTxnExpenseBorneBy">
+                  <option value="">Select Partner</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Amount Received By</label>
+                <select id="editTxnAmountReceivedBy">
+                  <option value="">Select Partner</option>
+                  <option value="pending">Pending</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           <div class="form-group" id="gst-edit-txn-fields" style="display:none;">
             <h4>GST Details <span class="gst-badge">GST ENABLED</span></h4>
             <div class="gst-form-section">
@@ -936,27 +1019,35 @@
   <div class="modal-overlay" id="modal-partner">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>Invite New Partner</h3>
+        <h3 id="partner-modal-title">Add Partner</h3>
         <button class="icon-btn close-modal"><span class="material-icons-round">close</span></button>
       </div>
       <div class="modal-body">
         <form id="form-partner">
-          <div class="form-group">
+          <div class="form-group" id="partner-email-group">
             <label>Partner Email</label>
-            <input type="email" id="partner-email" placeholder="partner@example.com" required>
+            <input type="email" id="partner-email" placeholder="partner@example.com">
             <small class="hint-text">The partner must already have a Chitragupta account with this email.</small>
           </div>
           <div class="form-group">
             <label>Display Name</label>
-            <input type="text" id="partner-name" placeholder="e.g. John Doe">
+            <input type="text" id="partner-name" placeholder="e.g. John Doe" required>
           </div>
           <div class="form-group">
             <label>Ownership Percentage (%)</label>
             <input type="number" id="partner-ownership" placeholder="e.g. 50" min="0" max="100" step="1" required>
           </div>
+          <div class="form-group">
+            <label class="toggle-label">
+              <input type="checkbox" id="partner-silent-toggle">
+              <span class="toggle-slider"></span>
+              <span>Silent Partner</span>
+            </label>
+            <small class="hint-text">Silent partners don't get portal access. The business is managed by active partners only.</small>
+          </div>
           <div class="form-actions">
             <button type="button" class="btn btn-secondary close-modal">Cancel</button>
-            <button type="submit" class="btn btn-primary">Add Partner</button>
+            <button type="submit" class="btn btn-primary" id="partner-submit-btn">Add Partner</button>
           </div>
         </form>
       </div>

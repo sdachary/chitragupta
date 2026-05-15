@@ -1854,3 +1854,60 @@ select {
   max-width: 200px;
   max-height: 200px;
 }
+
+/* === SILENT PARTNER TOGGLE === */
+.toggle-label {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  font-size: 0.9375rem !important;
+  font-weight: 500 !important;
+}
+
+.toggle-label input[type="checkbox"] {
+  display: none;
+}
+
+.toggle-label .toggle-slider {
+  width: 40px;
+  height: 22px;
+  border: 1px solid var(--border);
+  position: relative;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.toggle-label .toggle-slider::after {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: var(--mutedForeground);
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: all 0.15s ease;
+}
+
+.toggle-label input[type="checkbox"]:checked + .toggle-slider {
+  border-color: var(--accent);
+  background: var(--glow-accent);
+}
+
+.toggle-label input[type="checkbox"]:checked + .toggle-slider::after {
+  background: var(--accent);
+  left: 20px;
+}
+
+/* === TRANSACTION NEEDS REFINEMENT === */
+.txn-item.needs-refinement {
+  border-left: 4px solid var(--warning);
+  background: var(--glow-warning);
+}
+
+.txn-item.needs-refinement .txn-details h4::after {
+  content: ' ⚠️';
+  font-size: 0.75rem;
+}
