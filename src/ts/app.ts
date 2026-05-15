@@ -1419,7 +1419,6 @@ function setupEventListeners() {
         partnerSelect.required = !showEnhanced;
       }
 
-      const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement;
       if (partnerSelect && !(state.silentPartnerEnabled && type === 'income')) {
         const shopOption = partnerSelect.querySelector('option[value="shop"], option[value="both"]') as HTMLOptionElement;
         if (state.members.length > 1 && shopOption) {
@@ -1446,7 +1445,7 @@ function setupEventListeners() {
       const serviceId = (e.target as HTMLSelectElement).value;
       const service = state.services.find(s => s.id === serviceId);
       if (service) {
-        const amountInput = document.getElementById(isEdit ? 'txnAmount' : 'txnAmount') as HTMLInputElement;
+        const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
         const descInput = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc') as HTMLInputElement;
         amountInput.value = String(service.price_per_unit);
         descInput.value = service.name;
