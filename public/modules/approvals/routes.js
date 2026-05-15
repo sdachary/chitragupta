@@ -77,11 +77,29 @@ export function registerApprovalRoutes(app) {
       const balances = {};
       members.forEach(m => { balances[m.id] = 0; });
       txns?.forEach(t => {
-        const val = Number(t.amount);
-        if (t.type === 'income') members.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100));
-        else if (t.type === 'expense') members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
-        else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
-        else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+        const amount = Number(t.amount);
+        const revenue = Number(t.revenue_amount || (t.type === 'income' ? amount : 0));
+        const cost = Number(t.cost_amount || (t.type === 'expense' ? amount : 0));
+        
+        if (t.type === 'income') {
+          // Calculate net profit from this transaction
+          const profit = revenue - cost;
+          // Distribute profit based on ownership
+          members.forEach(m => {
+            balances[m.id] += profit * (m.ownership_percentage / 100);
+          });
+          // Credit the bearer for the cost (reimbursement)
+          if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
+            balances[t.expense_borne_by] += cost;
+          }
+        } else if (t.type === 'expense') {
+          // Standard expenses are borne by all partners proportionally
+          members.forEach(m => balances[m.id] -= amount * (m.ownership_percentage / 100));
+        } else if (t.type === 'investment' && t.partner_id) {
+          balances[t.partner_id] += amount;
+        } else if (t.type === 'withdrawal' && t.partner_id) {
+          balances[t.partner_id] -= amount;
+        }
       });
 
       // Find who owes whom

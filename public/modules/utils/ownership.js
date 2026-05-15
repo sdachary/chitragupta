@@ -30,14 +30,25 @@ export async function updateDynamicOwnership(orgId, db) {
     if (partnerNet[pid] > 0) totalNet += partnerNet[pid];
   }
 
+  let totalPct = 0;
+  const partnerPcts = [];
+
   for (const m of members) {
     let pct = 0;
     if (totalNet > 0 && partnerNet[m.id] > 0) {
-      pct = Math.round((partnerNet[m.id] / totalNet) * 100);
+      pct = Math.floor((partnerNet[m.id] / totalNet) * 100);
     } else if (totalNet <= 0) {
       pct = Math.floor(100 / members.length);
     }
+    partnerPcts.push({ id: m.id, pct });
+    totalPct += pct;
+  }
 
-    await db.from('business_members').update({ ownership_percentage: pct }).eq('id', m.id);
+  if (totalPct < 100 && partnerPcts.length > 0) {
+    partnerPcts[0].pct += (100 - totalPct);
+  }
+
+  for (const p of partnerPcts) {
+    await db.from('business_members').update({ ownership_percentage: p.pct }).eq('id', p.id);
   }
 }
