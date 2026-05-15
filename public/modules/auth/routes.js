@@ -11,6 +11,7 @@ import { toPaise } from '../utils/crypto.js';
 import { securityHeaders } from '../utils/security-headers.js';
 import { SUBSCRIPTION_TIERS, subscriptionCheckMiddleware } from '../utils/subscription.js';
 import { updateDynamicOwnership } from '../utils/ownership.js';
+import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
 
 // Native high-performance hashing (under 1ms CPU)
 async function hashPassword(password) {
@@ -742,7 +743,9 @@ export function registerAuthRoutes(app) {
         new_values: body
       }).catch(() => {});
 
-      return c.json({ transaction: data }, 201);
+      const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount || 0, body.partner_id, db);
+
+      return c.json({ transaction: data, new_budget_alerts: newAlerts }, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
       return c.json({ error: e.message }, 500);
