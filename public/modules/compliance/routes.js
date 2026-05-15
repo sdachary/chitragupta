@@ -553,7 +553,8 @@ export function registerComplianceRoutes(app) {
           gst_rate: body.gst_rate,
           cgst_amount: body.cgst_amount,
           sgst_amount: body.sgst_amount,
-          igst_amount: body.igst_amount
+          igst_amount: body.igst_amount,
+          created_at: body.created_at || new Date().toISOString()
         }).select().single();
         if (error) throw error;
         insertedId = data.id;
@@ -772,15 +773,31 @@ export function registerComplianceRoutes(app) {
     const balances = {};
     members.forEach(m => balances[m.id] = 0);
     txns.forEach(t => {
-      const val = Number(t.amount);
       if (t.type === 'income') {
-        income += val;
-        members.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100));
+        const revenue = Number(t.revenue_amount || t.amount || 0);
+        const cost = Number(t.cost_amount || 0);
+        const profit = revenue - cost;
+        
+        income += revenue;
+        expense += cost;
+        
+        members.forEach(m => {
+          balances[m.id] += profit * (m.ownership_percentage / 100);
+        });
+
+        // Reimburse the bearer if specified
+        if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
+          balances[t.expense_borne_by] += cost;
+        }
       } else if (t.type === 'expense') {
+        const val = Number(t.amount);
         expense += val;
         members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
-      } else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
-      else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+      } else if (t.type === 'investment' && t.partner_id) {
+        balances[t.partner_id] += Number(t.amount);
+      } else if (t.type === 'withdrawal' && t.partner_id) {
+        balances[t.partner_id] -= Number(t.amount);
+      }
     });
     c.header('Deprecation', 'true');
     return c.json({ income, expense, netProfit: income - expense, balances });
@@ -804,6 +821,15 @@ export function registerComplianceRoutes(app) {
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
     return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
+  });
+
+  app.put('/api/businesses/:businessId/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
+    const serviceId = c.req.param('serviceId');
+    const orgId = c.get('organizationId');
+    const body = ServiceSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
+    return error ? c.json({ error: error.message }, 500) : c.json(data);
   });
 
   app.delete('/api/businesses/:businessId/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {

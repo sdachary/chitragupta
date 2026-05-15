@@ -792,6 +792,37 @@ select {
   overflow-y: auto;
 }
 
+.modal-content.modal-lg {
+  max-width: 900px;
+}
+
+@media (min-width: 768px) {
+  .modal-lg .modal-body form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+  
+  .modal-lg .form-group {
+    margin-bottom: 0;
+  }
+  
+  .modal-lg .form-actions,
+  .modal-lg .type-selector,
+  .modal-lg #enhanced-income-fields,
+  .modal-lg #gst-txn-fields,
+  .modal-lg #income-details {
+    grid-column: span 2;
+  }
+
+  .modal-lg .form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    grid-column: span 2;
+  }
+}
+
 .modal-header {
   display: flex;
   align-items: center;

@@ -247,12 +247,20 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   for (let i = 0; i < transactions.length; i++) {
     const t = transactions[i];
     const amount = Number(t.amount);
+    const revenue = Number(t.revenue_amount || (t.type === 'income' ? amount : 0));
+    const cost = Number(t.cost_amount || (t.type === 'expense' ? amount : 0));
 
-    if (t.type === 'income' || t.type === 'investment') balance += amount;
-    else balance -= amount;
-
-    if (t.type === 'investment') invested += amount;
-    if (t.type === 'withdrawal') withdrawn += amount;
+    if (t.type === 'income') {
+      balance += (revenue - cost);
+    } else if (t.type === 'investment') {
+      balance += amount;
+      invested += amount;
+    } else if (t.type === 'withdrawal') {
+      balance -= amount;
+      withdrawn += amount;
+    } else if (t.type === 'expense') {
+      balance -= amount;
+    }
 
     const date = new Date(t.created_at);
     const monthKey = months[date.getMonth()];
@@ -261,8 +269,13 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
       monthData = { income: 0, expense: 0 };
       monthMap.set(monthKey, monthData);
     }
-    if (t.type === 'income') monthData.income += amount;
-    else if (t.type === 'expense') monthData.expense += amount;
+
+    if (t.type === 'income') {
+      monthData.income += revenue;
+      monthData.expense += cost;
+    } else if (t.type === 'expense') {
+      monthData.expense += amount;
+    }
 
     if (t.type === 'income' && t.service?.name) {
       const cat = t.service.name;

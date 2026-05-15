@@ -1,8 +1,9 @@
 export const organizationContextMiddleware = async (c, next) => {
   const user = c.get('user');
   const queryOrgId = c.req.query('org_id');
+  const paramOrgId = c.req.param('org_id') || c.req.param('orgId') || c.req.param('businessId');
   
-  let orgId = queryOrgId || user.organizationId || user.orgId || user.businessId;
+  let orgId = queryOrgId || paramOrgId || user.organizationId || user.orgId || user.businessId;
   
   if (!orgId) {
     return c.json({ error: 'Organization ID required. Provide as query param ?org_id= or in JWT claims.', requestId: c.get('requestId') }, 400);

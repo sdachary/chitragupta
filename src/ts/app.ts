@@ -239,9 +239,15 @@ function computeCashFlowProjection(days: number) {
       const key = d.toISOString().split('T')[0];
       let entry = dailyMap.get(key);
       if (!entry) { entry = { income: 0, expense: 0 }; dailyMap.set(key, entry); }
-      const amt = Number(t.amount);
-      if (t.type === 'income') entry.income += amt;
-      else if (t.type === 'expense') entry.expense += amt;
+      const revenue = Number(t.revenue_amount || (t.type === 'income' ? Number(t.amount) : 0));
+      const cost = Number(t.cost_amount || (t.type === 'expense' ? Number(t.amount) : 0));
+      
+      if (t.type === 'income') {
+        entry.income += revenue;
+        entry.expense += cost;
+      } else if (t.type === 'expense') {
+        entry.expense += cost;
+      }
     }
   });
 
@@ -476,6 +482,7 @@ async function deleteTransaction(txnId: string) {
     
     const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
     state.transactions = updatedTxns.transactions ?? [];
+    await fetchTransactionsPage(state.pagination.currentPage);
     render();
     showToast('Transaction deleted', 'info', {
       label: 'Undo',
@@ -733,6 +740,7 @@ function openEditTransactionModal(txnId: string) {
 
   // Set values
   (document.getElementById('editTxnAmount') as HTMLInputElement).value = String(t.amount);
+  (document.getElementById('editTxnDate') as HTMLInputElement).value = t.created_at ? t.created_at.split('T')[0] : new Date().toISOString().split('T')[0];
   (document.getElementById('editTxnDesc') as HTMLInputElement).value = t.description;
   
   // Set partner
@@ -1317,6 +1325,8 @@ function setupEventListeners() {
 
   document.getElementById('new-txn-btn')?.addEventListener('click', () => {
     openModal('modal-transaction');
+    const dateInput = document.getElementById('txnDate') as HTMLInputElement;
+    if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
     // Trigger initial visibility for enhanced fields
     const checkedRadio = document.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
     if (checkedRadio) {
@@ -1333,7 +1343,21 @@ function setupEventListeners() {
       silentToggle.dispatchEvent(new Event('change', { bubbles: true }));
     }
   });
-  document.getElementById('add-service-btn')?.addEventListener('click', () => openModal('modal-service'));
+  document.getElementById('add-service-btn')?.addEventListener('click', () => {
+    openModal('modal-service');
+    const modal = document.getElementById('modal-service');
+    if (modal) {
+      const heading = modal.querySelector('h3');
+      if (heading) heading.textContent = 'New Service / Category';
+      const submitBtn = modal.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.textContent = 'Add Category';
+      const form = modal.querySelector('form') as HTMLFormElement;
+      if (form) {
+        form.reset();
+        delete form.dataset.editId;
+      }
+    }
+  });
   
   document.querySelectorAll('.close-modal').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1359,27 +1383,40 @@ function setupEventListeners() {
         incomeDetails.style.display = type === 'income' ? 'block' : 'none';
       }
 
-      // Show/hide enhanced income fields
       const enhancedFields = document.getElementById(isEdit ? 'edit-enhanced-income-fields' : 'enhanced-income-fields');
+      const showEnhanced = state.silentPartnerEnabled && type === 'income';
       if (enhancedFields) {
-        const showEnhanced = state.silentPartnerEnabled && type === 'income';
         enhancedFields.style.display = showEnhanced ? 'block' : 'none';
       }
 
       // Show/hide standard amount field
-      const standardAmount = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount')?.closest('.form-group') as HTMLElement;
+      const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
+      const standardAmount = amountInput?.closest('.form-group') as HTMLElement;
       if (standardAmount) {
-        standardAmount.style.display = (state.silentPartnerEnabled && type === 'income') ? 'none' : 'block';
+        standardAmount.style.display = showEnhanced ? 'none' : 'block';
+      }
+      if (amountInput) {
+        amountInput.required = !showEnhanced;
       }
 
       // Show/hide standard description and partner fields
-      const descGroup = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc')?.closest('.form-group') as HTMLElement;
-      const partnerField = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner')?.closest('.form-group') as HTMLElement;
+      const descInput = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc') as HTMLInputElement;
+      const descGroup = descInput?.closest('.form-group') as HTMLElement;
+      const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement;
+      const partnerField = partnerSelect?.closest('.form-group') as HTMLElement;
+      
       if (descGroup) {
-        descGroup.style.display = (state.silentPartnerEnabled && type === 'income') ? 'none' : 'block';
+        descGroup.style.display = showEnhanced ? 'none' : 'block';
       }
+      if (descInput) {
+        descInput.required = !showEnhanced;
+      }
+      
       if (partnerField) {
-        partnerField.style.display = (state.silentPartnerEnabled && type === 'income') ? 'none' : 'block';
+        partnerField.style.display = showEnhanced ? 'none' : 'block';
+      }
+      if (partnerSelect) {
+        partnerSelect.required = !showEnhanced;
       }
 
       const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement;
@@ -1512,6 +1549,7 @@ function setupEventListeners() {
     const desc = document.getElementById('txnDesc') as HTMLInputElement;
     const partnerId = document.getElementById('txnPartner') as HTMLSelectElement;
     const serviceId = document.getElementById('txnService') as HTMLSelectElement;
+    const txnDate = (document.getElementById('txnDate') as HTMLInputElement)?.value;
     
     const hsnSac = (document.getElementById('txnHsnSac') as HTMLInputElement)?.value;
     const gstRate = Number((document.getElementById('txnGstRate') as HTMLInputElement)?.value);
@@ -1555,6 +1593,7 @@ function setupEventListeners() {
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           needs_refinement: needsRefinement,
+          created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         };
 
@@ -1577,14 +1616,15 @@ function setupEventListeners() {
           description: desc.value,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
+          created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
         showToast('Transaction saved', 'success');
       }
 
-      // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
       state.transactions = updatedTxns.transactions ?? [];
+      await fetchTransactionsPage(state.pagination.currentPage);
       render();
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
       (e.target as HTMLFormElement).reset();
@@ -1606,6 +1646,7 @@ function setupEventListeners() {
     const desc = document.getElementById('editTxnDesc') as HTMLInputElement;
     const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
     const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
+    const txnDate = (document.getElementById('editTxnDate') as HTMLInputElement)?.value;
 
     const hsnSac = (document.getElementById('editTxnHsnSac') as HTMLInputElement)?.value;
     const gstRate = Number((document.getElementById('editTxnGstRate') as HTMLInputElement)?.value);
@@ -1640,6 +1681,7 @@ function setupEventListeners() {
           expense_borne_by: expenseBorneBy || null,
           amount_received_by: amountReceivedBy || null,
           needs_refinement: needsRefinement,
+          created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
       } else {
@@ -1649,6 +1691,7 @@ function setupEventListeners() {
           description: desc.value,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
+          created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
       }
@@ -1656,6 +1699,7 @@ function setupEventListeners() {
       // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
       state.transactions = updatedTxns.transactions ?? [];
+      await fetchTransactionsPage(state.pagination.currentPage);
       render();
       closeModal(form.closest('.modal-overlay') as HTMLElement);
       form.reset();

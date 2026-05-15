@@ -684,6 +684,7 @@ export function registerUserRoutes(app) {
       .select('*')
       .eq('organization_id', orgId)
       .eq('category', 'compute')
+      .is('deleted_at', null)
       .gte('date', new Date(new Date().getFullYear(), 0, 1).toISOString());
 
     let totalIncome = 0;
@@ -748,6 +749,7 @@ export function registerUserRoutes(app) {
     const { data: txns } = await db.from('transactions')
       .select('*')
       .eq('organization_id', orgId)
+      .is('deleted_at', null)
       .gte('date', new Date(new Date().getFullYear(), 0, 1).toISOString());
 
     // Aggregate by source

@@ -74,7 +74,8 @@ export const TransactionSchema = z.object({
   cost_amount: z.number().min(0).optional(),
   expense_borne_by: z.string().uuid().nullable().optional(),
   amount_received_by: z.string().nullable().optional(),
-  needs_refinement: z.boolean().optional()
+  needs_refinement: z.boolean().optional(),
+  created_at: z.string().optional()
 }).refine(data => {
   if (data.type === 'income' && (data.revenue_amount !== undefined || data.cost_amount !== undefined)) {
     return true;
