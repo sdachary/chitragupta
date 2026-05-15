@@ -840,21 +840,28 @@ function renderPartners() {
 
   const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
   if (partnerSelect) {
-    let options = '<option value="shop">Shop / Both</option>';
+    let options = '';
+    if (state.members.length > 1) {
+      options = '<option value="shop">Shop / Both</option>';
+    }
     state.members.forEach(m => {
       options += `<option value="${m.id}">${m.member_name}</option>`;
     });
     partnerSelect.innerHTML = options;
 
     const type = (document.querySelector('input[name="txnType"]:checked') as HTMLInputElement)?.value;
-    const shopOption = partnerSelect.querySelector('option[value="shop"]') as HTMLOptionElement;
-    if (type === 'income' || type === 'expense') {
-      if (shopOption) shopOption.style.display = '';
-    } else {
-      if (shopOption) shopOption.style.display = 'none';
-      if (partnerSelect.value === 'shop' || partnerSelect.value === '') {
-         partnerSelect.value = state.members[0]?.id || '';
+    if (state.members.length > 1) {
+      const shopOption = partnerSelect.querySelector('option[value="shop"]') as HTMLOptionElement;
+      if (type === 'income' || type === 'expense') {
+        if (shopOption) shopOption.style.display = '';
+      } else {
+        if (shopOption) shopOption.style.display = 'none';
+        if (partnerSelect.value === 'shop' || partnerSelect.value === '') {
+           partnerSelect.value = state.members[0]?.id || '';
+        }
       }
+    } else {
+      partnerSelect.value = state.members[0]?.id || '';
     }
   }
 
@@ -1051,7 +1058,10 @@ function populateServiceSelect() {
 function populateEditPartnerSelect() {
   const partnerSelect = document.getElementById('editTxnPartner') as HTMLSelectElement;
   if (partnerSelect) {
-    let options = '<option value="shop">Shop / Both</option>';
+    let options = '';
+    if (state.members.length > 1) {
+      options = '<option value="shop">Shop / Both</option>';
+    }
     state.members.forEach(m => {
       options += `<option value="${m.id}">${m.member_name}</option>`;
     });
@@ -1375,14 +1385,18 @@ function setupEventListeners() {
       const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement;
       if (partnerSelect && !(state.silentPartnerEnabled && type === 'income')) {
         const shopOption = partnerSelect.querySelector('option[value="shop"], option[value="both"]') as HTMLOptionElement;
-        if (type === 'income' || type === 'expense') {
-          if (shopOption) shopOption.style.display = '';
-          partnerSelect.value = shopOption.value;
-        } else {
-          if (shopOption) shopOption.style.display = 'none';
-          if (partnerSelect.value === 'shop' || partnerSelect.value === 'both' || partnerSelect.value === '') {
-             partnerSelect.value = state.members[0]?.id || '';
+        if (state.members.length > 1 && shopOption) {
+          if (type === 'income' || type === 'expense') {
+            shopOption.style.display = '';
+            partnerSelect.value = shopOption.value;
+          } else {
+            shopOption.style.display = 'none';
+            if (partnerSelect.value === 'shop' || partnerSelect.value === 'both' || partnerSelect.value === '') {
+               partnerSelect.value = state.members[0]?.id || '';
+            }
           }
+        } else {
+          partnerSelect.value = state.members[0]?.id || '';
         }
       }
     });
@@ -1486,8 +1500,13 @@ function setupEventListeners() {
   });
 
   // Form Submissions
+  let isSubmitting = false;
   document.getElementById('form-transaction')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    isSubmitting = true;
+    const submitBtn = (e.target as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     const type = document.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
     const amount = document.getElementById('txnAmount') as HTMLInputElement;
     const desc = document.getElementById('txnDesc') as HTMLInputElement;
@@ -1572,6 +1591,8 @@ function setupEventListeners() {
     } catch (error) {
       showToast('Failed to save transaction: ' + (error as Error).message, 'error');
     } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
       setLoading(false);
     }
   });
