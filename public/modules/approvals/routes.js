@@ -71,7 +71,7 @@ export function registerApprovalRoutes(app) {
 
     try {
       const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
-      const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').isnull('deleted_at', true);
+      const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').is('deleted_at', null);
       if (!members || members.length < 2) return c.json({ error: 'Need at least 2 partners to settle' }, 400);
 
       const balances = {};

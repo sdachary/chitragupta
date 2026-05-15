@@ -28,7 +28,7 @@ export function registerComplianceRoutes(app) {
       const body = CustomReportSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).isnull('deleted_at', true);
+      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).is('deleted_at', null);
 
       if (body.filters.dateRange) {
         query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);
@@ -220,7 +220,7 @@ export function registerComplianceRoutes(app) {
 
       for (let q = 1; q <= 4; q++) {
         const { start: startDate, end: endDate } = getQuarterDates(q, year);
-        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').isnull('deleted_at', true).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').is('deleted_at', null).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
         const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
         const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
         let quarterTax = 0, quarterRevenue = 0;
@@ -256,7 +256,7 @@ export function registerComplianceRoutes(app) {
 
       for (let q = 1; q <= 4; q++) {
         const { start: startDate, end: endDate } = getQuarterDates(q, year);
-        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').isnull('deleted_at', true).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').is('deleted_at', null).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
         const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
         const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
         const invoices = [];
@@ -412,7 +412,7 @@ export function registerComplianceRoutes(app) {
         .select('*, partner:partner_id(member_name), service:service_id(name)')
         .eq('id', txnId)
         .eq('organization_id', orgId)
-        .isnull('deleted_at')
+        .is('deleted_at', null)
         .single();
       if (error || !txn) return errorResponse(c, 404, 'Transaction not found');
 
@@ -486,7 +486,7 @@ export function registerComplianceRoutes(app) {
     const dateFrom = c.req.query('dateFrom') || '';
     const dateTo = c.req.query('dateTo') || '';
 
-    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).isnull('deleted_at', true);
+    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).is('deleted_at', null);
 
     if (type && type !== 'all' && ['income', 'expense', 'investment', 'withdrawal', 'settlement'].includes(type)) query = query.eq('type', type);
     if (partner && partner !== 'all') query = query.eq('partner_id', partner);
@@ -763,7 +763,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
-    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).neq('type', 'settlement').isnull('deleted_at', true);
+    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).neq('type', 'settlement').is('deleted_at', null);
     
     let income = 0, expense = 0;
     const balances = {};
@@ -887,7 +887,7 @@ export function registerComplianceRoutes(app) {
 
       let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)')
         .eq('business_id', orgId)
-        .isnull('deleted_at', true)
+        .is('deleted_at', null)
         .order('created_at', { ascending: true });
       if (before) query = query.lt('created_at', before + 'T23:59:59');
 

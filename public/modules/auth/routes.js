@@ -701,7 +701,7 @@ export function registerAuthRoutes(app) {
     const dateFrom = c.req.query('dateFrom') || '';
     const dateTo = c.req.query('dateTo') || '';
 
-    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).isnull('deleted_at', true);
+    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).is('deleted_at', null);
 
     if (type && type !== 'all' && ['income', 'expense', 'investment', 'withdrawal', 'settlement'].includes(type)) query = query.eq('type', type);
     if (partner && partner !== 'all') query = query.eq('partner_id', partner);
@@ -833,7 +833,7 @@ export function registerAuthRoutes(app) {
       .from('transactions')
       .select('*')
       .eq('business_id', orgId)
-      .isnull('deleted_at', true);
+      .is('deleted_at', null);
     
     const startOfYear = new Date(new Date().getFullYear(), 0, 1).toISOString();
     const ytdTransactions = transactions.filter(t => t.created_at >= startOfYear);
@@ -918,7 +918,7 @@ export function registerAuthRoutes(app) {
       .from('transactions')
       .select('*')
       .eq('business_id', orgId)
-      .isnull('deleted_at', true)
+      .is('deleted_at', null)
       .gte('created_at', startDate)
       .lte('created_at', endDate);
     
@@ -1020,7 +1020,7 @@ export function registerAuthRoutes(app) {
       const body = CustomReportSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).isnull('deleted_at', true);
+      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).is('deleted_at', null);
 
       if (body.filters.dateRange) {
         query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);

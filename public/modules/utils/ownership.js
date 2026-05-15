@@ -10,7 +10,7 @@ export async function updateDynamicOwnership(orgId, db) {
   const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
   if (!members || members.length === 0) return;
 
-  const { data: txns } = await db.from('transactions').select('partner_id, amount, amount_paise, type').eq('business_id', orgId).in('type', ['investment', 'withdrawal']).isnull('deleted_at', true);
+  const { data: txns } = await db.from('transactions').select('partner_id, amount, amount_paise, type').eq('business_id', orgId).in('type', ['investment', 'withdrawal']).is('deleted_at', null);
 
   let totalNet = 0;
   const partnerNet = {};

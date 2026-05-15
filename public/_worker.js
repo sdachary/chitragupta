@@ -11,6 +11,11 @@ import { registerUserRoutes } from './modules/users/routes.js';
 
 const app = new Hono();
 
+app.onError((err, c) => {
+  console.error(`[${c.get('requestId') || 'unknown'}]`, err);
+  return c.json({ error: err.message || 'Internal Server Error', requestId: c.get('requestId') }, 500);
+});
+
 // ════════════════════════════════════════════════════════════════════════
 // MIDDLEWARE
 // ════════════════════════════════════════════════════════════════════════
@@ -88,7 +93,7 @@ export default {
           try {
             const orgId = schedule.organization_id;
             const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
-            const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').isnull('deleted_at', true);
+            const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').is('deleted_at', null);
             
             if (!members || members.length < 2) continue;
 
