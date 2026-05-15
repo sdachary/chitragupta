@@ -137,7 +137,7 @@ async function init() {
     state.business = results[0].status === 'fulfilled' ? results[0].value : null;
     state.members = results[1].status === 'fulfilled' ? results[1].value : [];
     state.services = results[2].status === 'fulfilled' ? results[2].value : [];
-    state.transactions = results[3].status === 'fulfilled' ? results[3].value : [];
+    state.transactions = results[3].status === 'fulfilled' ? (results[3].value.transactions ?? []) : [];
 
     if (results.some(r => r.status === 'rejected')) {
       showToast('Some data failed to load', 'error');
@@ -475,7 +475,7 @@ async function deleteTransaction(txnId: string) {
     await api.delete(`/businesses/${organizationId}/transactions/${txnId}`);
     
     const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
-    state.transactions = updatedTxns;
+    state.transactions = updatedTxns.transactions ?? [];
     render();
     showToast('Transaction deleted', 'info', {
       label: 'Undo',
@@ -484,7 +484,7 @@ async function deleteTransaction(txnId: string) {
         try {
           await api.patch(`/businesses/${organizationId}/transactions/${txnId}/restore`, {});
           const refreshedTxns = await api.get(`/businesses/${organizationId}/transactions`);
-          state.transactions = refreshedTxns;
+          state.transactions = refreshedTxns.transactions ?? [];
           await fetchTransactionsPage(state.pagination.currentPage);
           render();
           showToast('Transaction restored', 'success');
@@ -1474,7 +1474,7 @@ function setupEventListeners() {
       const modal = document.getElementById('modal-csv-import');
       if (modal) modal.classList.remove('active');
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
-      state.transactions = updatedTxns;
+      state.transactions = updatedTxns.transactions ?? [];
       await fetchTransactionsPage(1);
       render();
     } catch (err: any) {
@@ -1565,7 +1565,7 @@ function setupEventListeners() {
 
       // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
-      state.transactions = updatedTxns;
+      state.transactions = updatedTxns.transactions ?? [];
       render();
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
       (e.target as HTMLFormElement).reset();
@@ -1634,7 +1634,7 @@ function setupEventListeners() {
 
       // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
-      state.transactions = updatedTxns;
+      state.transactions = updatedTxns.transactions ?? [];
       render();
       closeModal(form.closest('.modal-overlay') as HTMLElement);
       form.reset();
@@ -2884,7 +2884,7 @@ function setupAuditAndBudgetListeners() {
       loadSettlementStatus();
       // Refresh transactions
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
-      state.transactions = updatedTxns;
+      state.transactions = updatedTxns.transactions ?? [];
       render();
     } catch (err: any) {
       showToast(err.message || 'Settlement failed', 'error');
