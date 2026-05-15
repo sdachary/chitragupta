@@ -492,7 +492,15 @@ export function registerComplianceRoutes(app) {
     if (partner && partner !== 'all') query = query.eq('partner_id', partner);
     if (dateFrom) query = query.gte('created_at', dateFrom);
     if (dateTo) query = query.lte('created_at', dateTo + 'T23:59:59');
-    if (search) query = query.or(`description.ilike.%${search}%,partner.member_name.ilike.%${search}%`);
+    if (search) {
+      const { data: partnerIds } = await db.from('business_members').select('id').ilike('member_name', `%${search}%`);
+      const partnerIdList = (partnerIds || []).map(p => p.id);
+      if (partnerIdList.length > 0) {
+        query = query.or(`description.ilike.%${search}%,partner_id.in.(${partnerIdList.join(',')})`);
+      } else {
+        query = query.ilike('description', `%${search}%`);
+      }
+    }
 
     const { data, error, count } = await query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
     c.header('Deprecation', 'true');
