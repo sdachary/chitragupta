@@ -692,15 +692,26 @@ export function registerAuthRoutes(app) {
   app.get('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    
-    const { data, error } = await db
-      .from('transactions')
-      .select('*, partner:partner_id(member_name), service:service_id(name)')
-      .eq('business_id', orgId)
-      .order('created_at', { ascending: false });
+    const page = Math.max(1, parseInt(c.req.query('page') || '1'));
+    const pageSize = Math.min(100, Math.max(1, parseInt(c.req.query('pageSize') || '15')));
+    const search = c.req.query('search') || '';
+    const type = c.req.query('type') || '';
+    const partner = c.req.query('partner') || '';
+    const dateFrom = c.req.query('dateFrom') || '';
+    const dateTo = c.req.query('dateTo') || '';
+
+    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).isnull('deleted_at', true);
+
+    if (type && type !== 'all' && ['income', 'expense', 'investment', 'withdrawal', 'settlement'].includes(type)) query = query.eq('type', type);
+    if (partner && partner !== 'all') query = query.eq('partner_id', partner);
+    if (dateFrom) query = query.gte('created_at', dateFrom);
+    if (dateTo) query = query.lte('created_at', dateTo + 'T23:59:59');
+    if (search) query = query.or(`description.ilike.%${search}%,partner_id.eq.${search}`);
+
+    const { data, error, count } = await query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
     
     if (error) return c.json({ error: error.message }, 500);
-    return c.json({ transactions: data });
+    return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
   app.post('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, subscriptionCheckMiddleware('transactions', 'maxTransactions'), rbacMiddleware('canManageTransactions'), async (c) => {
@@ -818,7 +829,8 @@ export function registerAuthRoutes(app) {
     const { data: transactions } = await db
       .from('transactions')
       .select('*')
-      .eq('business_id', orgId);
+      .eq('business_id', orgId)
+      .isnull('deleted_at', true);
     
     const startOfYear = new Date(new Date().getFullYear(), 0, 1).toISOString();
     const ytdTransactions = transactions.filter(t => t.created_at >= startOfYear);
@@ -903,6 +915,7 @@ export function registerAuthRoutes(app) {
       .from('transactions')
       .select('*')
       .eq('business_id', orgId)
+      .isnull('deleted_at', true)
       .gte('created_at', startDate)
       .lte('created_at', endDate);
     
@@ -1004,7 +1017,7 @@ export function registerAuthRoutes(app) {
       const body = CustomReportSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId);
+      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).isnull('deleted_at', true);
 
       if (body.filters.dateRange) {
         query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);

@@ -55,6 +55,9 @@
         <a href="#" class="nav-item" data-target="budgets">
           <span class="material-icons-round">account_balance_wallet</span> Budget Limits
         </a>
+        <a href="#" class="nav-item" data-target="recurring">
+          <span class="material-icons-round">repeat</span> Recurring
+        </a>
         <a href="#" class="nav-item" data-target="settlements">
           <span class="material-icons-round">sync_alt</span> Settlements
         </a>
@@ -199,6 +202,25 @@
           </div>
         </div>
 
+        <!-- Cash Flow Projection -->
+        <div class="chart-card" style="grid-column:1/-1;">
+          <div class="chart-header">
+            <h3>Cash Flow Projection</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="cf-projection-days" style="width:auto;font-size:0.75rem;padding:4px 8px;">
+                <option value="7">7 Days</option>
+                <option value="30" selected>30 Days</option>
+              </select>
+              <button class="icon-btn export-chart-btn" data-chart="cashflow" title="Export">
+                <span class="material-icons-round">download</span>
+              </button>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-cashflow"></canvas>
+          </div>
+        </div>
+
         <!-- Recent Activity -->
         <div class="section-container">
           <div class="section-header">
@@ -231,6 +253,9 @@
           <input type="date" id="filter-date-to" title="To Date">
           <button class="btn btn-secondary" id="export-csv-btn" title="Export CSV">
             <span class="material-icons-round">download</span> Export
+          </button>
+          <button class="btn btn-secondary" id="import-csv-btn" title="Import CSV">
+            <span class="material-icons-round">upload</span> Import
           </button>
         </div>
 
@@ -457,6 +482,58 @@
               </table>
             </div>
           </div>
+
+          <!-- GST Returns / Exports -->
+          <div class="section-container" style="margin-top:2rem;">
+            <div class="section-header">
+              <h3>GST Returns & Exports</h3>
+            </div>
+            <div class="gstr-export-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem;">
+              <div class="stat-card" style="padding:1.25rem;">
+                <h4 style="margin-bottom:0.75rem;">GSTR-1</h4>
+                <p style="font-size:0.75rem;color:var(--mutedForeground);margin-bottom:1rem;">Outward supply summary with HSN-wise breakup and B2C invoices.</p>
+                <div class="form-group" style="margin-bottom:0.75rem;">
+                  <label style="font-size:0.75rem;">Year</label>
+                  <select id="gstr1-year" class="gstr-year-select" style="width:100%;"></select>
+                </div>
+                <div class="form-group" style="margin-bottom:0.75rem;">
+                  <label style="font-size:0.75rem;">Quarter</label>
+                  <select id="gstr1-quarter" style="width:100%;">
+                    <option value="1">Q1 (Apr-Jun)</option>
+                    <option value="2">Q2 (Jul-Sep)</option>
+                    <option value="3">Q3 (Oct-Dec)</option>
+                    <option value="4">Q4 (Jan-Mar)</option>
+                  </select>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-primary" id="export-gstr1-json-btn">
+                    <span class="material-icons-round" style="font-size:1rem;">data_object</span> Export JSON
+                  </button>
+                  <button class="btn btn-sm btn-secondary" id="export-gstr1-csv-btn">
+                    <span class="material-icons-round" style="font-size:1rem;">table_chart</span> Export CSV
+                  </button>
+                </div>
+              </div>
+              <div class="stat-card" style="padding:1.25rem;">
+                <h4 style="margin-bottom:0.75rem;">GSTR-3B</h4>
+                <p style="font-size:0.75rem;color:var(--mutedForeground);margin-bottom:1rem;">Summary return with quarterly revenue, tax liability, and ITC.</p>
+                <div class="form-group" style="margin-bottom:0.75rem;">
+                  <label style="font-size:0.75rem;">Year</label>
+                  <select id="gstr3b-year" class="gstr-year-select" style="width:100%;"></select>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-primary" id="export-gstr3b-btn">
+                    <span class="material-icons-round" style="font-size:1rem;">assessment</span> Export Summary
+                  </button>
+                </div>
+                <div id="gstr3b-summary" style="margin-top:1rem;display:none;">
+                  <div class="tax-line-item"><span>Total Revenue</span><span id="gstr3b-revenue">₹ 0</span></div>
+                  <div class="tax-line-item"><span>Total Tax Collected</span><span id="gstr3b-tax">₹ 0</span></div>
+                  <div class="tax-line-item" style="font-weight:700;"><span>Net Tax Payable</span><span id="gstr3b-net">₹ 0</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -507,6 +584,26 @@
         </div>
         <div class="budgets-grid" id="budgets-list">
           <div class="empty-state">No budgets created yet. Click "New Budget" to set spending limits.</div>
+        </div>
+      </div>
+
+      <!-- Recurring Transactions View -->
+      <div class="view-container" id="view-recurring">
+        <div class="section-header" style="margin-bottom:20px;">
+          <h3>Recurring Transactions</h3>
+          <button class="btn btn-secondary" id="add-recurring-btn">
+            <span class="material-icons-round">add</span> New Recurring
+          </button>
+        </div>
+        <div class="filter-bar" style="gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+          <select id="recurring-filter-status" style="width:auto;">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="all">All</option>
+          </select>
+        </div>
+        <div id="recurring-list">
+          <div class="empty-state">Loading recurring transactions...</div>
         </div>
       </div>
 
@@ -577,6 +674,33 @@
 
       <!-- Settings View -->
       <div class="view-container" id="view-settings">
+        <div class="section-container">
+          <div class="section-header">
+            <h3>Data Archival & Export</h3>
+          </div>
+          <div class="stat-card" style="padding:1.25rem;">
+            <p style="font-size:0.8125rem;color:var(--mutedForeground);margin-bottom:1rem;">
+              Download all transactions before a selected date as a backup archive. Transactions remain in the system.
+            </p>
+            <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:end;">
+              <div class="form-group" style="flex:1;min-width:150px;">
+                <label style="font-size:0.75rem;">Cutoff Date</label>
+                <input type="date" id="archive-cutoff-date" style="width:100%;" />
+              </div>
+              <div class="form-group" style="min-width:120px;">
+                <label style="font-size:0.75rem;">Format</label>
+                <select id="archive-format" style="width:100%;">
+                  <option value="json">JSON</option>
+                  <option value="csv">CSV</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" id="archive-download-btn">
+                <span class="material-icons-round">archive</span> Download Archive
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="section-container">
           <div class="section-header">
             <h3>Service Categories & Pricing</h3>
@@ -1068,6 +1192,124 @@
           <button type="submit" class="btn btn-primary">Save Budget</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Recurring Transaction Modal -->
+  <div class="modal-overlay" id="modal-recurring">
+    <div class="modal-content" style="max-width:500px;">
+      <div class="modal-header">
+        <h3 id="recurring-modal-title">New Recurring Transaction</h3>
+        <button class="close-modal"><span class="material-icons-round">close</span></button>
+      </div>
+      <form id="form-recurring">
+        <div class="form-row">
+          <label class="form-label">Type</label>
+          <div class="type-selector" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <label><input type="radio" name="recurringType" value="income" checked> Income</label>
+            <label><input type="radio" name="recurringType" value="expense"> Expense</label>
+            <label><input type="radio" name="recurringType" value="investment"> Investment</label>
+            <label><input type="radio" name="recurringType" value="withdrawal"> Withdrawal</label>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Amount (₹)</label>
+          <input type="number" id="recurring-amount" step="0.01" min="0.01" required>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Description</label>
+          <input type="text" id="recurring-desc" placeholder="e.g., Monthly Rent">
+        </div>
+        <div class="form-row">
+          <label class="form-label">Partner</label>
+          <select id="recurring-partner"><option value="">None (Shop/Both)</option></select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Service</label>
+          <select id="recurring-service"><option value="">None</option></select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Frequency</label>
+          <select id="recurring-frequency">
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly" selected>Monthly</option>
+            <option value="yearly">Yearly</option>
+          </select>
+        </div>
+        <div id="recurring-day-of-month-group" class="form-row">
+          <label class="form-label">Day of Month</label>
+          <input type="number" id="recurring-day-of-month" min="1" max="31" value="1">
+        </div>
+        <div id="recurring-day-of-week-group" class="form-row" style="display:none;">
+          <label class="form-label">Day of Week</label>
+          <select id="recurring-day-of-week">
+            <option value="0">Sunday</option>
+            <option value="1" selected>Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4">Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Start Date</label>
+          <input type="date" id="recurring-start" required>
+        </div>
+        <div class="form-row">
+          <label class="form-label">End Date (optional)</label>
+          <input type="date" id="recurring-end">
+        </div>
+        <div class="form-row">
+          <label class="form-label">Max Occurrences (optional)</label>
+          <input type="number" id="recurring-max-occurrences" min="1" placeholder="Leave empty for unlimited">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary close-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Recurring</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CSV Import Modal -->
+  <div class="modal-overlay" id="modal-csv-import">
+    <div class="modal-content" style="max-width:560px;">
+      <div class="modal-header">
+        <h3>Import Transactions from CSV</h3>
+        <button class="close-modal"><span class="material-icons-round">close</span></button>
+      </div>
+      <div id="csv-import-step-upload">
+        <p style="font-size:0.875rem;color:var(--mutedForeground);margin-bottom:1rem;">
+          Upload a CSV with columns: <code>date, type, amount, description, partner, service</code>.
+          Types: <code>income, expense, investment, withdrawal</code>.
+        </p>
+        <div style="border:2px dashed var(--border);border-radius:12px;padding:2rem;text-align:center;margin-bottom:1rem;" id="csv-drop-zone">
+          <span class="material-icons-round" style="font-size:2.5rem;color:var(--mutedForeground);margin-bottom:0.5rem;">cloud_upload</span>
+          <p style="font-size:0.875rem;color:var(--mutedForeground);">Drag & drop a CSV file here, or</p>
+          <input type="file" id="csv-file-input" accept=".csv" style="display:none;">
+          <button class="btn btn-secondary" id="csv-select-file-btn" style="margin-top:0.5rem;">Choose File</button>
+        </div>
+      </div>
+      <div id="csv-import-step-preview" style="display:none;">
+        <p style="font-size:0.875rem;font-weight:600;margin-bottom:0.5rem;">Preview (<span id="csv-row-count">0</span> rows)</p>
+        <div style="max-height:250px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;margin-bottom:1rem;">
+          <table style="width:100%;font-size:0.75rem;border-collapse:collapse;">
+            <thead>
+              <tr id="csv-preview-header" style="background:var(--surface);position:sticky;top:0;"></tr>
+            </thead>
+            <tbody id="csv-preview-body"></tbody>
+          </table>
+        </div>
+        <div id="csv-import-errors" style="color:var(--error);font-size:0.75rem;margin-bottom:0.5rem;"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button class="btn btn-secondary" id="csv-import-cancel">Cancel</button>
+          <button class="btn btn-primary" id="csv-import-submit">
+            <span class="material-icons-round" style="font-size:1rem;">upload</span> Import <span id="csv-import-count">0</span> Transactions
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

@@ -1,14 +1,19 @@
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
 import { api } from './api';
 import { auth } from './auth';
 import {
   aggregateData,
+  aggregateDashboardData,
   createRevenueChart,
   createPartnerDistributionChart,
   createTransactionTrendChart,
   createCategoryBreakdownChart,
+  createCashFlowProjectionChart,
   destroyCharts,
   registerChart,
-  type AggregatedData
+  type AggregatedData,
+  type DashboardAggregation
 } from './charts';
 
 // Types
@@ -37,8 +42,16 @@ interface Member {
   ownership_percentage: number;
 }
 
+interface PaginatedResponse {
+  transactions: Transaction[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 interface State {
   transactions: Transaction[];
+  paginatedData: PaginatedResponse;
   business: any;
   members: Member[];
   services: Service[];
@@ -70,6 +83,7 @@ interface Service {
 
 let state: State = {
   transactions: [],
+  paginatedData: { transactions: [], total: 0, page: 1, pageSize: 15 },
   business: null,
   members: [],
   services: [],
@@ -120,6 +134,7 @@ async function init() {
       showToast('Some data failed to load', 'error');
     }
 
+    await fetchTransactionsPage(1);
     render();
   } catch (error) {
     console.error('Failed to initialize app:', error);
@@ -176,27 +191,11 @@ function renderDashboard() {
   const totalWithdrawnEl = document.getElementById('total-withdrawn');
   const gstStatusCard = document.getElementById('gst-status-card');
 
-  if (totalBalanceEl) {
-    const balance = state.transactions.reduce((acc, t) => {
-      if (t.type === 'income' || t.type === 'investment') return acc + Number(t.amount);
-      return acc - Number(t.amount);
-    }, 0);
-    totalBalanceEl.textContent = formatMoney(balance);
-  }
+  const dashData: DashboardAggregation = aggregateDashboardData(state.transactions);
 
-  if (totalInvestedEl) {
-    const invested = state.transactions
-      .filter(t => t.type === 'investment')
-      .reduce((acc, t) => acc + Number(t.amount), 0);
-    totalInvestedEl.textContent = formatMoney(invested);
-  }
-
-  if (totalWithdrawnEl) {
-    const withdrawn = state.transactions
-      .filter(t => t.type === 'withdrawal')
-      .reduce((acc, t) => acc + Number(t.amount), 0);
-    totalWithdrawnEl.textContent = formatMoney(withdrawn);
-  }
+  if (totalBalanceEl) totalBalanceEl.textContent = formatMoney(dashData.balance);
+  if (totalInvestedEl) totalInvestedEl.textContent = formatMoney(dashData.invested);
+  if (totalWithdrawnEl) totalWithdrawnEl.textContent = formatMoney(dashData.withdrawn);
 
   if (gstStatusCard) {
     gstStatusCard.style.display = state.gstEnabled ? 'block' : 'none';
@@ -206,18 +205,75 @@ function renderDashboard() {
     }
   }
 
-  // Recent Activity
   const recentList = document.getElementById('recent-transactions');
-  if (recentList) {
-    const recent = [...state.transactions].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 5);
-    renderTransactionList(recent, recentList);
-  }
+  if (recentList) renderTransactionList(dashData.recentTransactions, recentList);
 
-  // Render Charts
-  renderCharts();
+  renderCharts(dashData);
 }
 
-function renderCharts() {
+function computeCashFlowProjection(days: number) {
+  const now = new Date();
+  const dailyMap = new Map<string, { income: number; expense: number }>();
+  const histLen = days;
+  const projLen = days;
+
+  const lookbackDays = Math.max(days * 2, 14);
+  const lookbackDate = new Date(now);
+  lookbackDate.setDate(lookbackDate.getDate() - lookbackDays - projLen);
+
+  state.transactions.forEach(t => {
+    const d = new Date(t.created_at);
+    if (d >= lookbackDate) {
+      const key = d.toISOString().split('T')[0];
+      let entry = dailyMap.get(key);
+      if (!entry) { entry = { income: 0, expense: 0 }; dailyMap.set(key, entry); }
+      const amt = Number(t.amount);
+      if (t.type === 'income') entry.income += amt;
+      else if (t.type === 'expense') entry.expense += amt;
+    }
+  });
+
+  const historicalLabels: string[] = [];
+  const historicalIncome: number[] = [];
+  const historicalExpense: number[] = [];
+  for (let i = histLen; i >= 1; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().split('T')[0];
+    const label = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+    const data = dailyMap.get(key) || { income: 0, expense: 0 };
+    historicalLabels.push(label);
+    historicalIncome.push(data.income);
+    historicalExpense.push(data.expense);
+  }
+
+  const dowIncome = [0, 0, 0, 0, 0, 0, 0];
+  const dowExpense = [0, 0, 0, 0, 0, 0, 0];
+  const dowCount = [0, 0, 0, 0, 0, 0, 0];
+  dailyMap.forEach((val, key) => {
+    const dow = new Date(key).getDay();
+    dowIncome[dow] += val.income;
+    dowExpense[dow] += val.expense;
+    dowCount[dow]++;
+  });
+
+  const projectedLabels: string[] = [];
+  const projectedIncome: number[] = [];
+  const projectedExpense: number[] = [];
+  for (let i = 1; i <= projLen; i++) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + i);
+    const dow = d.getDay();
+    const label = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+    projectedLabels.push(label);
+    projectedIncome.push(dowCount[dow] > 0 ? Math.round(dowIncome[dow] / dowCount[dow]) : 0);
+    projectedExpense.push(dowCount[dow] > 0 ? Math.round(dowExpense[dow] / dowCount[dow]) : 0);
+  }
+
+  return { historicalLabels, historicalIncome, historicalExpense, projectedLabels, projectedIncome, projectedExpense };
+}
+
+function renderCharts(dashData?: DashboardAggregation) {
   destroyCharts();
 
   const aggregatedData: AggregatedData = aggregateData(state.transactions, state.members, state.services);
@@ -245,21 +301,44 @@ function renderCharts() {
     const chart = createCategoryBreakdownChart(categoriesCanvas, aggregatedData);
     registerChart(chart);
   }
+
+  const cfCanvas = document.getElementById('chart-cashflow') as HTMLCanvasElement;
+  if (cfCanvas) {
+    const days = Number((document.getElementById('cf-projection-days') as HTMLSelectElement)?.value) || 30;
+    const cf = computeCashFlowProjection(days);
+    const chart = createCashFlowProjectionChart(cfCanvas, cf.historicalLabels, cf.historicalIncome, cf.historicalExpense, cf.projectedLabels, cf.projectedIncome, cf.projectedExpense);
+    registerChart(chart);
+  }
+}
+
+async function fetchTransactionsPage(page?: number) {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  const p = page || state.pagination.currentPage;
+  const params = new URLSearchParams();
+  params.set('page', String(p));
+  params.set('pageSize', String(state.pagination.pageSize));
+  if (state.filters.search) params.set('search', state.filters.search);
+  if (state.filters.type && state.filters.type !== 'all') params.set('type', state.filters.type);
+  if (state.filters.partner && state.filters.partner !== 'all') params.set('partner', state.filters.partner);
+  if (state.filters.dateFrom) params.set('dateFrom', state.filters.dateFrom);
+  if (state.filters.dateTo) params.set('dateTo', state.filters.dateTo);
+  try {
+    const res: PaginatedResponse = await api.get(`/businesses/${organizationId}/transactions?${params}`);
+    state.paginatedData = res;
+    state.pagination.currentPage = res.page || p;
+  } catch {
+    showToast('Failed to load transactions', 'error');
+  }
 }
 
 function renderTransactions() {
   const container = document.getElementById('all-transactions');
   const paginationContainer = document.getElementById('transactions-pagination');
   if (container) {
-    const filtered = getFilteredTransactions();
-    const start = (state.pagination.currentPage - 1) * state.pagination.pageSize;
-    const end = start + state.pagination.pageSize;
-    const paginated = filtered.slice(start, end);
-    
-    renderTransactionList(paginated, container);
-    
+    renderTransactionList(state.paginatedData.transactions, container);
     if (paginationContainer) {
-      renderPagination(filtered.length, paginationContainer);
+      renderPagination(state.paginatedData.total, paginationContainer);
     }
   }
 }
@@ -300,53 +379,22 @@ function renderPagination(totalItems: number, container: HTMLElement) {
 
   // Add event listeners
   container.querySelectorAll('.page-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (btn.classList.contains('prev')) {
-        state.pagination.currentPage--;
+        await fetchTransactionsPage(state.pagination.currentPage - 1);
       } else if (btn.classList.contains('next')) {
-        state.pagination.currentPage++;
+        await fetchTransactionsPage(state.pagination.currentPage + 1);
       } else {
         const page = (btn as HTMLElement).dataset.page;
-        if (page) state.pagination.currentPage = Number(page);
+        if (page) await fetchTransactionsPage(Number(page));
       }
-      renderTransactions();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
 }
 
 function getFilteredTransactions(): Transaction[] {
-  let result = [...state.transactions];
-  
-  const search = state.filters.search.toLowerCase();
-  const { type, partner, dateFrom, dateTo } = state.filters;
-  
-  if (search) {
-    result = result.filter(t => 
-      t.description.toLowerCase().includes(search) ||
-      t.partner?.member_name?.toLowerCase().includes(search) ||
-      t.service?.name?.toLowerCase().includes(search) ||
-      t.hsn_sac_code?.toLowerCase().includes(search)
-    );
-  }
-  
-  if (type !== 'all') {
-    result = result.filter(t => t.type === type);
-  }
-  
-  if (partner !== 'all') {
-    result = result.filter(t => t.partner_id === partner);
-  }
-  
-  if (dateFrom) {
-    result = result.filter(t => new Date(t.created_at) >= new Date(dateFrom));
-  }
-  
-  if (dateTo) {
-    result = result.filter(t => new Date(t.created_at) <= new Date(dateTo + 'T23:59:59'));
-  }
-  
-  return result.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  return state.paginatedData.transactions;
 }
 
 function renderTransactionList(txns: any[], container: HTMLElement) {
@@ -371,6 +419,7 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
         <div class="txn-amount ${t.type}">${formatMoney(t.amount)}</div>
         ${canManage ? `
           <div class="txn-actions">
+            ${t.type === 'income' ? `<button class="icon-btn invoice-txn-btn" title="Invoice"><span class="material-icons-round">receipt</span></button>` : ''}
             <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
             <button class="icon-btn delete-txn-btn" title="Delete"><span class="material-icons-round">delete</span></button>
           </div>
@@ -388,10 +437,17 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
       });
     });
 
+    container.querySelectorAll('.invoice-txn-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
+        if (id) downloadInvoice(id);
+      });
+    });
+
     container.querySelectorAll('.delete-txn-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
-        if (id && confirm('Are you sure you want to delete this transaction? This cannot be undone.')) {
+        if (id && confirm('Are you sure you want to delete this transaction?')) {
           deleteTransaction(id);
         }
       });
@@ -405,13 +461,243 @@ async function deleteTransaction(txnId: string) {
     const organizationId = localStorage.getItem('organizationId');
     await api.delete(`/businesses/${organizationId}/transactions/${txnId}`);
     
-    // Refresh all data since deletion might affect balances and ownership
     const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
     state.transactions = updatedTxns;
     render();
-    showToast('Transaction deleted successfully', 'success');
+    showToast('Transaction deleted', 'info', {
+      label: 'Undo',
+      timeout: 6000,
+      onClick: async () => {
+        try {
+          await api.patch(`/businesses/${organizationId}/transactions/${txnId}/restore`, {});
+          const refreshedTxns = await api.get(`/businesses/${organizationId}/transactions`);
+          state.transactions = refreshedTxns;
+          await fetchTransactionsPage(state.pagination.currentPage);
+          render();
+          showToast('Transaction restored', 'success');
+        } catch { showToast('Failed to restore', 'error'); }
+      }
+    });
   } catch (error: any) {
     showToast(error.message || 'Failed to delete transaction', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function downloadInvoice(txnId: string) {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    setLoading(true);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/invoices/${txnId}/json`);
+    const txn = res.transaction;
+    const orgName = res.organization?.name || 'Business';
+    const gstConfig = res.gst_config || {};
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+
+    doc.setFontSize(18);
+    doc.text('TAX INVOICE', pageWidth / 2, 20, { align: 'center' });
+
+    doc.setFontSize(10);
+    doc.text(orgName, 14, 32);
+    if (gstConfig.gstin) doc.text(`GSTIN: ${gstConfig.gstin}`, 14, 38);
+    if (gstConfig.address) doc.text(gstConfig.address, 14, 44);
+
+    const rightX = pageWidth - 14;
+    doc.text(`Invoice #: ${res.invoice_number || `INV-${txnId.substring(0, 8)}`}`, rightX, 32, { align: 'right' });
+    doc.text(`Date: ${new Date(txn.created_at).toLocaleDateString('en-IN')}`, rightX, 38, { align: 'right' });
+
+    doc.setDrawColor(200);
+    doc.line(14, 50, pageWidth - 14, 50);
+
+    const hsnCode = txn.hsn_sac_code || '-';
+    const gstRate = txn.gst_rate || 0;
+    const taxable = Number(txn.amount);
+    const cgst = Number(txn.cgst_amount || 0);
+    const sgst = Number(txn.sgst_amount || 0);
+    const igst = Number(txn.igst_amount || 0);
+    const totalTax = cgst + sgst + igst;
+
+    (doc as any).autoTable({
+      startY: 55,
+      head: [['#', 'Description', 'HSN/SAC', 'Taxable Amount', 'GST Rate', 'CGST', 'SGST', 'Total']],
+      body: [[
+        '1',
+        txn.description || txn.service?.name || 'Service',
+        hsnCode,
+        `₹${taxable.toFixed(2)}`,
+        `${gstRate}%`,
+        `₹${cgst.toFixed(2)}`,
+        `₹${sgst.toFixed(2)}`,
+        `₹${(taxable + totalTax).toFixed(2)}`
+      ]],
+      theme: 'grid',
+      headStyles: { fillColor: [41, 41, 41], textColor: [255, 255, 255], fontSize: 9 },
+      bodyStyles: { fontSize: 9 },
+      margin: { left: 14, right: 14 },
+      tableWidth: 'auto',
+    });
+
+    const finalY = (doc as any).lastAutoTable.finalY + 10;
+    doc.setFontSize(11);
+    doc.text(`Total Taxable Value: ₹${taxable.toFixed(2)}`, pageWidth - 14, finalY, { align: 'right' });
+    doc.text(`CGST: ₹${cgst.toFixed(2)}`, pageWidth - 14, finalY + 6, { align: 'right' });
+    doc.text(`SGST: ₹${sgst.toFixed(2)}`, pageWidth - 14, finalY + 12, { align: 'right' });
+
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Grand Total: ₹${(taxable + totalTax).toFixed(2)}`, pageWidth - 14, finalY + 22, { align: 'right' });
+
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.text(
+      gstRate === 0 ? 'Nil Rated' : `Amount in words: Rupees ${numberToWords(taxable + totalTax)} only`,
+      14, finalY + 30
+    );
+
+    doc.save(`invoice-${txnId.substring(0, 8)}.pdf`);
+    showToast('Invoice downloaded', 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Failed to generate invoice', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function numberToWords(n: number): string {
+  if (n === 0) return 'Zero';
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const convertBelow1000 = (num: number): string => {
+    if (num === 0) return '';
+    if (num < 20) return ones[num];
+    if (num < 100) return `${tens[Math.floor(num / 10)]} ${ones[num % 10]}`.trim();
+    const h = Math.floor(num / 100);
+    const r = num % 100;
+    return `${ones[h]} Hundred ${convertBelow1000(r)}`.trim();
+  };
+  const lakh = Math.floor(n / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const hundred = Math.floor((n % 1000));
+  let result = '';
+  if (lakh) result += `${convertBelow1000(lakh)} Lakh `;
+  if (thousand) result += `${convertBelow1000(thousand)} Thousand `;
+  if (hundred) result += convertBelow1000(hundred);
+  return result.trim();
+}
+
+async function exportGstr1(format: 'json' | 'csv') {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  const year = (document.getElementById('gstr1-year') as HTMLSelectElement)?.value || String(new Date().getFullYear());
+  const quarter = (document.getElementById('gstr1-quarter') as HTMLSelectElement)?.value || '1';
+  try {
+    setLoading(true);
+    const data: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/gstr1?year=${year}&quarter=${quarter}`);
+    if (format === 'json') {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `GSTR1-Q${quarter}-${year}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      const rows = ['HSN Code,Description,Total Value,CGST,SGST,IGST,Total Tax'];
+      (data.hsnSummary || []).forEach((h: any) => {
+        rows.push(`${h.hsnCode},${h.description},${h.totalValue},${h.cgst},${h.sgst},${h.igst},${h.totalTax}`);
+      });
+      rows.push('');
+      rows.push('B2C Invoices:');
+      rows.push('Invoice No,Amount,Tax,Date');
+      (data.b2cSupplies || []).forEach((b: any) => {
+        rows.push(`${b.invoiceNo},${b.amount},${b.tax},${b.date}`);
+      });
+      rows.push('');
+      rows.push(`Total Tax Liability,${data.totalTaxLiability}`);
+      rows.push(`Net Tax Payable,${data.netTaxPayable}`);
+      rows.push(`Filing Due Date,${data.filingDueDate}`);
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `GSTR1-Q${quarter}-${year}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    showToast(`GSTR-1 ${format.toUpperCase()} exported`, 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Failed to export GSTR-1', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function exportGstr3b() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  const year = (document.getElementById('gstr3b-year') as HTMLSelectElement)?.value || String(new Date().getFullYear());
+  try {
+    setLoading(true);
+    const data: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/summary?year=${year}`);
+
+    const revenueEl = document.getElementById('gstr3b-revenue');
+    const taxEl = document.getElementById('gstr3b-tax');
+    const netEl = document.getElementById('gstr3b-net');
+    const summaryEl = document.getElementById('gstr3b-summary');
+
+    if (revenueEl) revenueEl.textContent = `₹ ${(data.totalRevenue || 0).toLocaleString('en-IN')}`;
+    if (taxEl) taxEl.textContent = `₹ ${(data.totalTaxCollected || 0).toLocaleString('en-IN')}`;
+    if (netEl) netEl.textContent = `₹ ${((data.totalTaxCollected || 0) - (data.netTax || 0)).toLocaleString('en-IN')}`;
+    if (summaryEl) summaryEl.style.display = 'block';
+
+    const rows = ['Quarter,Revenue,Tax Collected'];
+    for (const [q, qData] of Object.entries(data.quarterlyBreakup || {})) {
+      const qd = qData as any;
+      rows.push(`${q},${qd.revenue},${qd.taxCollected}`);
+    }
+    rows.push(`Annual,${data.totalRevenue},${data.totalTaxCollected}`);
+
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `GSTR3B-${year}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    showToast('GSTR-3B summary exported', 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Failed to export GSTR-3B', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function exportArchive() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  const cutoff = (document.getElementById('archive-cutoff-date') as HTMLInputElement)?.value;
+  if (!cutoff) { showToast('Please select a cutoff date', 'error'); return; }
+  if (!confirm(`Download all transactions before ${cutoff}? This may include a large dataset.`)) return;
+  const format = (document.getElementById('archive-format') as HTMLSelectElement)?.value || 'json';
+  try {
+    setLoading(true);
+    const url = `/v1/organizations/${organizationId}/archive/export?before=${cutoff}&format=${format}`;
+    const response = await api.getRaw(url);
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `archive-${cutoff}.${format}`;
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+    showToast(`Archive downloaded (before ${cutoff})`, 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Archive export failed', 'error');
   } finally {
     setLoading(false);
   }
@@ -622,16 +908,32 @@ async function deleteService(serviceId: string) {
   }
 }
 
-function showToast(message: string, type: 'success' | 'error' | 'info' = 'success') {
+function showToast(message: string, type: 'success' | 'error' | 'info' = 'success', action?: { label: string; onClick: () => void; timeout?: number }) {
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
-  toast.textContent = message;
+  toast.style.display = 'flex';
+  toast.style.alignItems = 'center';
+  toast.style.gap = '8px';
+  toast.style.justifyContent = 'space-between';
+
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = message;
+  toast.appendChild(msgSpan);
+
+  if (action) {
+    const btn = document.createElement('button');
+    btn.textContent = action.label;
+    btn.style.cssText = 'background:none;border:1px solid currentColor;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:0.75rem;font-weight:600;color:inherit;white-space:nowrap;';
+    btn.addEventListener('click', () => { action.onClick(); toast.remove(); });
+    toast.appendChild(btn);
+  }
+
   document.body.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 10);
-  setTimeout(() => toast.remove(), 3000);
+  setTimeout(() => { if (toast.isConnected) toast.remove(); }, action ? action.timeout || 5000 : 3000);
 }
 
 function validateGstin(gstin: string): boolean {
@@ -651,7 +953,17 @@ function setLoading(loading: boolean) {
 }
 
 function exportTransactionsCSV() {
-  const filtered = getFilteredTransactions();
+  const filtered = state.transactions.filter(t => {
+    if (state.filters.type !== 'all' && t.type !== state.filters.type) return false;
+    if (state.filters.partner !== 'all' && t.partner_id !== state.filters.partner) return false;
+    if (state.filters.dateFrom && new Date(t.created_at) < new Date(state.filters.dateFrom)) return false;
+    if (state.filters.dateTo && new Date(t.created_at) > new Date(state.filters.dateTo + 'T23:59:59')) return false;
+    if (state.filters.search) {
+      const s = state.filters.search.toLowerCase();
+      if (!t.description.toLowerCase().includes(s) && !t.partner?.member_name?.toLowerCase().includes(s) && !t.service?.name?.toLowerCase().includes(s)) return false;
+    }
+    return true;
+  });
   if (filtered.length === 0) {
     showToast('No transactions to export', 'error');
     return;
@@ -786,6 +1098,82 @@ function renderTaxSummary() {
   if (netEl) netEl.textContent = formatMoney(netTaxPayable);
 }
 
+function parseCsvFile(file: File) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = reader.result as string;
+    const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    if (lines.length < 2) { document.getElementById('csv-import-errors')!.textContent = 'CSV must have a header row and at least one data row.'; return; }
+
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+    const required = ['type', 'amount'];
+    const missing = required.filter(r => !headers.includes(r));
+    if (missing.length) { document.getElementById('csv-import-errors')!.textContent = `Missing columns: ${missing.join(', ')}`; return; }
+
+    const parsed: any[] = [];
+    const errors: string[] = [];
+    const validTypes = ['income', 'expense', 'investment', 'withdrawal'];
+    const memberMap = new Map(state.members.map(m => [m.member_name.toLowerCase(), m.id]));
+    const serviceMap = new Map(state.services.map(s => [s.name.toLowerCase(), s.id]));
+
+    for (let i = 1; i < lines.length; i++) {
+      const vals = lines[i].split(',').map(v => v.trim());
+      const row: Record<string, string> = {};
+      headers.forEach((h, j) => { if (vals[j]) row[h] = vals[j]; });
+
+      const txn: any = {};
+      if (!row.type || !validTypes.includes(row.type)) { errors.push(`Row ${i}: invalid type "${row.type}"`); continue; }
+      txn.type = row.type;
+
+      const amt = parseFloat(row.amount);
+      if (isNaN(amt) || amt <= 0) { errors.push(`Row ${i}: invalid amount "${row.amount}"`); continue; }
+      txn.amount = amt;
+
+      if (row.description) txn.description = row.description;
+      if (row.partner) {
+        const pid = memberMap.get(row.partner.toLowerCase());
+        if (pid) txn.partner_id = pid;
+        else errors.push(`Row ${i}: unknown partner "${row.partner}"`);
+      }
+      if (row.service) {
+        const sid = serviceMap.get(row.service.toLowerCase());
+        if (sid) txn.service_id = sid;
+        else errors.push(`Row ${i}: unknown service "${row.service}"`);
+      }
+
+      if (row.hsn_sac_code) txn.hsn_sac_code = row.hsn_sac_code;
+      if (row.gst_rate) txn.gst_rate = parseFloat(row.gst_rate);
+      if (row.cgst_amount) txn.cgst_amount = parseFloat(row.cgst_amount);
+      if (row.sgst_amount) txn.sgst_amount = parseFloat(row.sgst_amount);
+      if (row.igst_amount) txn.igst_amount = parseFloat(row.igst_amount);
+
+      parsed.push(txn);
+    }
+
+    csvParsedRows = parsed;
+    const errorEl = document.getElementById('csv-import-errors')!;
+    errorEl.textContent = errors.length ? `Warnings: ${errors.slice(0, 5).join('; ')}${errors.length > 5 ? ` (+${errors.length - 5} more)` : ''}` : '';
+
+    document.getElementById('csv-import-step-upload')!.style.display = 'none';
+    document.getElementById('csv-import-step-preview')!.style.display = 'block';
+    document.getElementById('csv-row-count')!.textContent = String(parsed.length);
+    document.getElementById('csv-import-count')!.textContent = String(parsed.length);
+
+    const previewHeaders = ['type', 'amount', 'description', 'partner', 'service'];
+    const thRow = document.getElementById('csv-preview-header')!;
+    thRow.innerHTML = previewHeaders.map(h => `<th style="padding:6px 8px;text-align:left;border-bottom:1px solid var(--border);">${h}</th>`).join('');
+
+    const tbBody = document.getElementById('csv-preview-body')!;
+    tbBody.innerHTML = parsed.slice(0, 20).map(t => {
+      const pName = state.members.find(m => m.id === t.partner_id)?.member_name || t.partner_id?.substring(0, 8) || '-';
+      const sName = state.services.find(s => s.id === t.service_id)?.name || '-';
+      return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.type}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.amount}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.description || '-'}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${pName}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${sName}</td></tr>`;
+    }).join('');
+    if (parsed.length > 20) tbBody.innerHTML += `<tr><td colspan="5" style="padding:8px;text-align:center;color:var(--mutedForeground);font-size:0.75rem;">… and ${parsed.length - 20} more rows</td></tr>`;
+  };
+  reader.readAsText(file);
+}
+
 function setupEventListeners() {
   // Theme toggle
   document.getElementById('dashboard-theme-toggle')?.addEventListener('click', () => {
@@ -820,6 +1208,7 @@ function setupEventListeners() {
       // Load data on-demand for lazy-loaded views
       if (target === 'audit-logs') loadAuditLogs();
       if (target === 'budgets') { loadBudgets(); loadBudgetAlerts(); }
+      if (target === 'recurring') loadRecurringTransactions();
       if (target === 'settlements') { loadSettlementStatus(); loadSettlementSchedules(); }
       if (target === 'approvals') loadApprovalRequests();
       if (target === 'settings') check2FAStatus();
@@ -922,21 +1311,60 @@ function setupEventListeners() {
   });
   document.getElementById('filter-type')?.addEventListener('change', (e) => {
     state.filters.type = (e.target as HTMLSelectElement).value;
-    renderTransactions();
+    fetchTransactionsPage(1);
   });
   document.getElementById('filter-partner')?.addEventListener('change', (e) => {
     state.filters.partner = (e.target as HTMLSelectElement).value;
-    renderTransactions();
+    fetchTransactionsPage(1);
   });
   document.getElementById('filter-date-from')?.addEventListener('change', (e) => {
     state.filters.dateFrom = (e.target as HTMLInputElement).value;
-    renderTransactions();
+    fetchTransactionsPage(1);
   });
   document.getElementById('filter-date-to')?.addEventListener('change', (e) => {
     state.filters.dateTo = (e.target as HTMLInputElement).value;
-    renderTransactions();
+    fetchTransactionsPage(1);
   });
   document.getElementById('export-csv-btn')?.addEventListener('click', exportTransactionsCSV);
+
+  // CSV Import
+  let csvParsedRows: any[] = [];
+  document.getElementById('import-csv-btn')?.addEventListener('click', () => {
+    csvParsedRows = [];
+    document.getElementById('csv-import-step-upload')!.style.display = 'block';
+    document.getElementById('csv-import-step-preview')!.style.display = 'none';
+    document.getElementById('csv-import-errors')!.textContent = '';
+    openModal('modal-csv-import');
+  });
+  document.getElementById('csv-select-file-btn')?.addEventListener('click', () => document.getElementById('csv-file-input')!.click());
+  document.getElementById('csv-file-input')?.addEventListener('change', (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (file) parseCsvFile(file);
+  });
+  document.getElementById('csv-import-cancel')?.addEventListener('click', () => {
+    const modal = document.getElementById('modal-csv-import');
+    if (modal) modal.classList.remove('active');
+  });
+  document.getElementById('csv-import-submit')?.addEventListener('click', async () => {
+    if (csvParsedRows.length === 0) return;
+    try {
+      setLoading(true);
+      const organizationId = localStorage.getItem('organizationId');
+      await api.post(`/v1/organizations/${organizationId}/transactions/batch`, { transactions: csvParsedRows });
+      showToast(`Imported ${csvParsedRows.length} transactions`, 'success');
+      const modal = document.getElementById('modal-csv-import');
+      if (modal) modal.classList.remove('active');
+      const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
+      state.transactions = updatedTxns;
+      await fetchTransactionsPage(1);
+      render();
+    } catch (err: any) {
+      showToast(err.error || 'Import failed', 'error');
+    } finally {
+      setLoading(false);
+      csvParsedRows = [];
+    }
+  });
 
   // Form Submissions
   document.getElementById('form-transaction')?.addEventListener('submit', async (e) => {
@@ -2033,6 +2461,103 @@ async function runReconciliation() {
 }
 
 // ════════════════════════════════════════════════════════════════════════
+// RECURRING TRANSACTION FUNCTIONS
+// ════════════════════════════════════════════════════════════════════════
+
+interface RecurringTxn {
+  id: string;
+  type: string;
+  amount: number;
+  description: string;
+  partner_id: string | null;
+  service_id: string | null;
+  frequency: string;
+  day_of_month: number | null;
+  day_of_week: number | null;
+  next_occurrence: string;
+  end_date: string | null;
+  max_occurrences: number | null;
+  occurrences_count: number;
+  is_active: boolean;
+  partner?: { member_name: string };
+  service?: { name: string };
+}
+
+async function loadRecurringTransactions() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  const status = (document.getElementById('recurring-filter-status') as HTMLSelectElement)?.value || 'active';
+  try {
+    const res: any = await api.get(`/v1/organizations/${organizationId}/recurring-transactions`);
+    const transactions: RecurringTxn[] = res.recurringTransactions || [];
+    renderRecurringTransactions(transactions, status);
+  } catch { showToast('Failed to load recurring transactions', 'error'); }
+}
+
+function renderRecurringTransactions(transactions: RecurringTxn[], status: string) {
+  const container = document.getElementById('recurring-list');
+  if (!container) return;
+
+  const filtered = status === 'all' ? transactions : transactions.filter(t => status === 'active' ? t.is_active : !t.is_active);
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="empty-state">No recurring transactions found. Click "New Recurring" to set one up.</div>';
+    return;
+  }
+
+  container.innerHTML = filtered.map(t => {
+    const freqDetail = t.frequency === 'monthly' || t.frequency === 'yearly' ? ` (day ${t.day_of_month || 1})` :
+      t.frequency === 'weekly' ? ` (${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][t.day_of_week || 0]})` : '';
+    const partnerName = t.partner?.member_name || 'Shop';
+    return `
+      <div class="budget-card" data-id="${t.id}" style="margin-bottom:0.75rem;">
+        <div class="budget-card-header">
+          <div>
+            <div class="budget-card-name">${escHtml(t.description || `${t.type} (${t.frequency})`)}</div>
+            <div style="font-size:0.75rem;color:var(--mutedForeground);">
+              ${t.type} · ₹${Number(t.amount).toFixed(2)} · ${t.frequency}${freqDetail} · Next: ${t.next_occurrence ? new Date(t.next_occurrence).toLocaleDateString() : 'N/A'} · ${t.occurrences_count || 0} occurrences
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:0.625rem;letter-spacing:0.1em;text-transform:uppercase;padding:2px 8px;border:1px solid ${t.is_active ? 'var(--success)' : 'var(--border)'};color:${t.is_active ? 'var(--success)' : 'var(--mutedForeground)'}">
+              ${t.is_active ? 'Active' : 'Inactive'}
+            </span>
+            <button class="icon-btn delete-recurring-btn" title="Deactivate"><span class="material-icons-round">toggle_off</span></button>
+          </div>
+        </div>
+        <div class="budget-card-footer" style="margin-top:6px;">
+          <span>Partner: ${escHtml(partnerName)}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.delete-recurring-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = (e.currentTarget as HTMLElement).closest('[data-id]')?.getAttribute('data-id');
+      if (id && confirm('Deactivate this recurring transaction?')) {
+        try {
+          const organizationId = localStorage.getItem('organizationId');
+          await api.delete(`/v1/organizations/${organizationId}/recurring-transactions/${id}`, {});
+          loadRecurringTransactions();
+          showToast('Recurring transaction deactivated', 'success');
+        } catch { showToast('Failed to deactivate', 'error'); }
+      }
+    });
+  });
+}
+
+function openAddRecurringModal() {
+  const modal = document.getElementById('modal-recurring');
+  if (!modal) return;
+  (document.getElementById('recurring-modal-title') as HTMLElement).textContent = 'New Recurring Transaction';
+  (document.getElementById('form-recurring') as HTMLFormElement).dataset.editId = '';
+  (document.getElementById('recurring-start') as HTMLInputElement).value = new Date().toISOString().split('T')[0];
+  modal.classList.add('active');
+}
+
+// ════════════════════════════════════════════════════════════════════════
 // EVENT LISTENER EXTENSIONS
 // ════════════════════════════════════════════════════════════════════════
 
@@ -2242,6 +2767,41 @@ function setupAuditAndBudgetListeners() {
   // Reconciliation button
   document.getElementById('reconcile-btn')?.addEventListener('click', runReconciliation);
 
+  // Generate Invoice button (tax compliance view)
+  document.getElementById('generate-invoice-btn')?.addEventListener('click', async () => {
+    const incomeTxns = state.transactions.filter(t => t.type === 'income');
+    if (incomeTxns.length === 0) { showToast('No income transactions to invoice', 'error'); return; }
+    const sorted = [...incomeTxns].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    const latest = sorted[0];
+    await downloadInvoice(latest.id);
+  });
+
+  // Cash-flow projection period selector
+  document.getElementById('cf-projection-days')?.addEventListener('change', () => renderCharts());
+
+  // Archive download
+  document.getElementById('archive-download-btn')?.addEventListener('click', exportArchive);
+
+  // Populate GST return year selects
+  const gstrYearSelects = document.querySelectorAll('.gstr-year-select');
+  const currentYear = new Date().getFullYear();
+  gstrYearSelects.forEach(sel => {
+    for (let y = currentYear; y >= currentYear - 5; y--) {
+      const opt = document.createElement('option');
+      opt.value = String(y);
+      opt.textContent = String(y);
+      if (y === currentYear) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  });
+
+  // GSTR-1 JSON Export
+  document.getElementById('export-gstr1-json-btn')?.addEventListener('click', () => exportGstr1('json'));
+  // GSTR-1 CSV Export
+  document.getElementById('export-gstr1-csv-btn')?.addEventListener('click', () => exportGstr1('csv'));
+  // GSTR-3B Export
+  document.getElementById('export-gstr3b-btn')?.addEventListener('click', exportGstr3b);
+
   // Edit Ownership button in partners view
   document.getElementById('partners-list')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.edit-ownership-btn');
@@ -2332,6 +2892,84 @@ function setupAuditAndBudgetListeners() {
       }
     }
   });
+
+  // Recurring Transaction listeners
+  document.getElementById('add-recurring-btn')?.addEventListener('click', openAddRecurringModal);
+  document.getElementById('recurring-filter-status')?.addEventListener('change', () => loadRecurringTransactions());
+
+  document.getElementById('recurring-frequency')?.addEventListener('change', (e) => {
+    const freq = (e.target as HTMLSelectElement).value;
+    document.getElementById('recurring-day-of-week-group')!.style.display = freq === 'weekly' ? 'block' : 'none';
+    document.getElementById('recurring-day-of-month-group')!.style.display = freq === 'monthly' || freq === 'yearly' ? 'block' : 'none';
+  });
+
+  document.getElementById('form-recurring')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const editId = form.dataset.editId;
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    const type = document.querySelector('input[name="recurringType"]:checked') as HTMLInputElement;
+    const amount = document.getElementById('recurring-amount') as HTMLInputElement;
+    const desc = document.getElementById('recurring-desc') as HTMLInputElement;
+    const partner = document.getElementById('recurring-partner') as HTMLSelectElement;
+    const service = document.getElementById('recurring-service') as HTMLSelectElement;
+    const frequency = document.getElementById('recurring-frequency') as HTMLSelectElement;
+    const start = document.getElementById('recurring-start') as HTMLInputElement;
+    const end = document.getElementById('recurring-end') as HTMLInputElement;
+    const maxOcc = document.getElementById('recurring-max-occurrences') as HTMLInputElement;
+    const dom = document.getElementById('recurring-day-of-month') as HTMLInputElement;
+    const dow = document.getElementById('recurring-day-of-week') as HTMLSelectElement;
+
+    const payload: any = {
+      type: type.value,
+      amount: Number(amount.value),
+      description: desc.value,
+      partner_id: partner.value || null,
+      service_id: service.value || null,
+      frequency: frequency.value,
+      next_occurrence: start.value,
+      end_date: end.value || null,
+      max_occurrences: maxOcc.value ? Number(maxOcc.value) : null,
+    };
+    if (frequency.value === 'monthly' || frequency.value === 'yearly') payload.day_of_month = Number(dom.value) || 1;
+    if (frequency.value === 'weekly') payload.day_of_week = Number(dow.value);
+
+    try {
+      setLoading(true);
+      if (editId) {
+        await api.patch(`/v1/organizations/${organizationId}/recurring-transactions/${editId}`, payload);
+        showToast('Recurring transaction updated', 'success');
+      } else {
+        await api.post(`/v1/organizations/${organizationId}/recurring-transactions`, payload);
+        showToast('Recurring transaction created', 'success');
+      }
+      form.reset();
+      const modal = form.closest('.modal-overlay');
+      if (modal) modal.classList.remove('active');
+      delete form.dataset.editId;
+      loadRecurringTransactions();
+    } catch (err: any) {
+      showToast(err.error || 'Failed to save', 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // Populate partner/service selects in recurring modal
+  const recurringPartnerSelect = document.getElementById('recurring-partner') as HTMLSelectElement;
+  if (recurringPartnerSelect) {
+    let html = '<option value="">None (Shop/Both)</option>';
+    state.members.forEach(m => { html += `<option value="${m.id}">${m.member_name}</option>`; });
+    recurringPartnerSelect.innerHTML = html;
+  }
+  const recurringServiceSelect = document.getElementById('recurring-service') as HTMLSelectElement;
+  if (recurringServiceSelect) {
+    let html = '<option value="">None</option>';
+    state.services.forEach(s => { html += `<option value="${s.id}">${s.name}</option>`; });
+    recurringServiceSelect.innerHTML = html;
+  }
 }
 
 init();

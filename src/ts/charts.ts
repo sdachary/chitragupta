@@ -21,6 +21,17 @@ export interface AggregatedData {
   categoryBreakdown: { category: string; amount: number }[];
 }
 
+export interface DashboardAggregation {
+  balance: number;
+  invested: number;
+  withdrawn: number;
+  monthlyIncome: { month: string; amount: number }[];
+  monthlyExpenses: { month: string; amount: number }[];
+  categoryBreakdown: { category: string; amount: number }[];
+  recentTransactions: any[];
+  transactionTrends: { date: string; count: number }[];
+}
+
 export function createRevenueChart(canvas: HTMLCanvasElement, data: AggregatedData): Chart {
   const months = data.monthlyIncome.map(m => m.month);
   const income = data.monthlyIncome.map(m => m.amount);
@@ -221,76 +232,83 @@ export function createCategoryBreakdownChart(canvas: HTMLCanvasElement, data: Ag
   return new Chart(canvas, config);
 }
 
-export function aggregateData(transactions: any[], members: any[], _services: any[]): AggregatedData {
-  const monthlyIncome: { month: string; amount: number }[] = [];
-  const monthlyExpenses: { month: string; amount: number }[] = [];
-  const partnerDistribution: { name: string; percentage: number }[] = [];
-  const categoryBreakdown: { category: string; amount: number }[] = [];
+export function aggregateDashboardData(transactions: any[]): DashboardAggregation {
+  let balance = 0;
+  let invested = 0;
+  let withdrawn = 0;
 
   const monthMap = new Map<string, { income: number; expense: number }>();
   const categoryMap = new Map<string, number>();
+  const dateMap = new Map<string, number>();
+  const recentItems: any[] = [];
 
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  transactions.forEach(t => {
+  for (let i = 0; i < transactions.length; i++) {
+    const t = transactions[i];
+    const amount = Number(t.amount);
+
+    if (t.type === 'income' || t.type === 'investment') balance += amount;
+    else balance -= amount;
+
+    if (t.type === 'investment') invested += amount;
+    if (t.type === 'withdrawal') withdrawn += amount;
+
     const date = new Date(t.created_at);
     const monthKey = months[date.getMonth()];
-
-    if (!monthMap.has(monthKey)) {
-      monthMap.set(monthKey, { income: 0, expense: 0 });
+    let monthData = monthMap.get(monthKey);
+    if (!monthData) {
+      monthData = { income: 0, expense: 0 };
+      monthMap.set(monthKey, monthData);
     }
-
-    if (t.type === 'income') {
-      const current = monthMap.get(monthKey)!;
-      current.income += Number(t.amount);
-    } else if (t.type === 'expense') {
-      const current = monthMap.get(monthKey)!;
-      current.expense += Number(t.amount);
-    }
+    if (t.type === 'income') monthData.income += amount;
+    else if (t.type === 'expense') monthData.expense += amount;
 
     if (t.type === 'income' && t.service?.name) {
       const cat = t.service.name;
-      categoryMap.set(cat, (categoryMap.get(cat) || 0) + Number(t.amount));
+      categoryMap.set(cat, (categoryMap.get(cat) || 0) + amount);
     }
-  });
 
-  months.forEach(m => {
-    const data = monthMap.get(m) || { income: 0, expense: 0 };
-    monthlyIncome.push({ month: m, amount: data.income });
-    monthlyExpenses.push({ month: m, amount: data.expense });
-  });
+    const dateKey = date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+    dateMap.set(dateKey, (dateMap.get(dateKey) || 0) + 1);
 
-  members.forEach(m => {
-    partnerDistribution.push({
-      name: m.member_name,
-      percentage: m.ownership_percentage || 0
-    });
-  });
+    recentItems.push(t);
+  }
 
-  categoryMap.forEach((amount, category) => {
-    categoryBreakdown.push({ category, amount });
-  });
+  recentItems.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const recentTransactions = recentItems.slice(0, 5);
+
+  const monthlyIncome: { month: string; amount: number }[] = [];
+  const monthlyExpenses: { month: string; amount: number }[] = [];
+  for (let m = 0; m < months.length; m++) {
+    const data = monthMap.get(months[m]) || { income: 0, expense: 0 };
+    monthlyIncome.push({ month: months[m], amount: data.income });
+    monthlyExpenses.push({ month: months[m], amount: data.expense });
+  }
+
+  const categoryBreakdown: { category: string; amount: number }[] = [];
+  categoryMap.forEach((amt, cat) => categoryBreakdown.push({ category: cat, amount: amt }));
   categoryBreakdown.sort((a, b) => b.amount - a.amount);
 
   const transactionTrends: { date: string; count: number }[] = [];
-  const dateMap = new Map<string, number>();
-  
-  transactions.forEach(t => {
-    const dateKey = new Date(t.created_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
-    dateMap.set(dateKey, (dateMap.get(dateKey) || 0) + 1);
-  });
-  
-  dateMap.forEach((count, date) => {
-    transactionTrends.push({ date, count });
-  });
+  dateMap.forEach((count, date) => transactionTrends.push({ date, count }));
   transactionTrends.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  return { balance, invested, withdrawn, monthlyIncome, monthlyExpenses, categoryBreakdown, recentTransactions, transactionTrends };
+}
+
+export function aggregateData(transactions: any[], members: any[], _services: any[]): AggregatedData {
+  const dashData = aggregateDashboardData(transactions);
+  const partnerDistribution = members.map(m => ({
+    name: m.member_name,
+    percentage: m.ownership_percentage || 0
+  }));
   return {
-    monthlyIncome,
-    monthlyExpenses,
+    monthlyIncome: dashData.monthlyIncome,
+    monthlyExpenses: dashData.monthlyExpenses,
     partnerDistribution,
-    transactionTrends,
-    categoryBreakdown
+    transactionTrends: dashData.transactionTrends,
+    categoryBreakdown: dashData.categoryBreakdown
   };
 }
 
@@ -311,4 +329,94 @@ export function destroyCharts() {
 
 export function registerChart(chart: Chart) {
   chartInstances.push(chart);
+}
+
+export function createCashFlowProjectionChart(canvas: HTMLCanvasElement, historicalLabels: string[], historicalIncome: number[], historicalExpense: number[], projectedLabels: string[], projectedIncome: number[], projectedExpense: number[]): Chart {
+  const allLabels = [...historicalLabels, ...projectedLabels];
+  const incomeData = [...historicalIncome, ...projectedIncome.map(() => null as any)];
+  const expenseData = [...historicalExpense, ...projectedExpense.map(() => null as any)];
+  const projectedIncomeData = [...historicalIncome.map(() => null as any), ...projectedIncome];
+  const projectedExpenseData = [...historicalExpense.map(() => null as any), ...projectedExpense];
+
+  const config: ChartConfiguration = {
+    type: 'line',
+    data: {
+      labels: allLabels,
+      datasets: [
+        {
+          label: 'Historical Income',
+          data: incomeData,
+          borderColor: 'rgba(34, 197, 94, 0.8)',
+          backgroundColor: 'rgba(34, 197, 94, 0.1)',
+          fill: false,
+          tension: 0.3,
+          pointRadius: 3,
+          pointBackgroundColor: 'rgba(34, 197, 94, 1)',
+        },
+        {
+          label: 'Historical Expenses',
+          data: expenseData,
+          borderColor: 'rgba(239, 68, 68, 0.8)',
+          backgroundColor: 'rgba(239, 68, 68, 0.1)',
+          fill: false,
+          tension: 0.3,
+          pointRadius: 3,
+          pointBackgroundColor: 'rgba(239, 68, 68, 1)',
+        },
+        {
+          label: 'Projected Income',
+          data: projectedIncomeData,
+          borderColor: 'rgba(34, 197, 94, 0.4)',
+          backgroundColor: 'rgba(34, 197, 94, 0.05)',
+          borderDash: [5, 5],
+          fill: false,
+          tension: 0.3,
+          pointRadius: 2,
+          pointBackgroundColor: 'rgba(34, 197, 94, 0.4)',
+        },
+        {
+          label: 'Projected Expenses',
+          data: projectedExpenseData,
+          borderColor: 'rgba(239, 68, 68, 0.4)',
+          backgroundColor: 'rgba(239, 68, 68, 0.05)',
+          borderDash: [5, 5],
+          fill: false,
+          tension: 0.3,
+          pointRadius: 2,
+          pointBackgroundColor: 'rgba(239, 68, 68, 0.4)',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          position: 'top',
+          labels: { color: '#e2e8f0', boxWidth: 12, padding: 10, font: { size: 10 } }
+        },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => `${ctx.dataset.label}: ₹${ctx.parsed.y?.toLocaleString('en-IN') || 0}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#94a3b8', maxTicksLimit: 10 },
+          grid: { color: 'rgba(148, 163, 184, 0.1)' }
+        },
+        y: {
+          ticks: {
+            color: '#94a3b8',
+            callback: (val) => '₹' + Number(val).toLocaleString('en-IN')
+          },
+          grid: { color: 'rgba(148, 163, 184, 0.1)' }
+        }
+      }
+    }
+  };
+
+  return new Chart(canvas, config);
 }

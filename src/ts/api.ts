@@ -76,6 +76,15 @@ export const api = {
     const res = await fetch(`${API_URL}${endpoint}`, options);
     return handleResponse(res, endpoint, options);
   },
+  getRaw: async (endpoint: string) => {
+    const headers = buildHeaders(false);
+    const res = await fetch(`${API_URL}${endpoint}`, { method: 'GET', headers });
+    if (!res.ok) {
+      const text = await res.text();
+      try { throw JSON.parse(text); } catch { throw new Error(text || res.statusText); }
+    }
+    return res;
+  },
   post: async (endpoint: string, data: any) => {
     const options: RequestInit = { method: 'POST', headers: buildHeaders(true), body: JSON.stringify(data) };
     const res = await fetch(`${API_URL}${endpoint}`, options);

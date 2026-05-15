@@ -27,7 +27,7 @@ export function registerComplianceRoutes(app) {
       const body = CustomReportSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId);
+      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).isnull('deleted_at', true);
 
       if (body.filters.dateRange) {
         query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);
@@ -219,7 +219,7 @@ export function registerComplianceRoutes(app) {
 
       for (let q = 1; q <= 4; q++) {
         const { start: startDate, end: endDate } = getQuarterDates(q, year);
-        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').isnull('deleted_at', true).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
         const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
         const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
         let quarterTax = 0, quarterRevenue = 0;
@@ -255,7 +255,7 @@ export function registerComplianceRoutes(app) {
 
       for (let q = 1; q <= 4; q++) {
         const { start: startDate, end: endDate } = getQuarterDates(q, year);
-        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+        const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').isnull('deleted_at', true).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
         const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
         const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
         const invoices = [];
@@ -401,6 +401,29 @@ export function registerComplianceRoutes(app) {
     }
   });
 
+  app.get('/api/v1/organizations/:org_id/invoices/:id/json', authMiddleware, organizationContextMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('id');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: txn, error } = await db.from('transactions')
+        .select('*, partner:partner_id(member_name), service:service_id(name)')
+        .eq('id', txnId)
+        .eq('organization_id', orgId)
+        .isnull('deleted_at')
+        .single();
+      if (error || !txn) return errorResponse(c, 404, 'Transaction not found');
+
+      const { data: org } = await db.from('organizations').select('name').eq('id', orgId).single();
+      const { data: config } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
+
+      return c.json({ transaction: txn, organization: org, gst_config: config || {} });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
   app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
     try {
       const orgId = c.get('organizationId');
@@ -454,10 +477,27 @@ export function registerComplianceRoutes(app) {
   app.get('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).order('created_at', { ascending: false });
+    const page = Math.max(1, parseInt(c.req.query('page') || '1'));
+    const pageSize = Math.min(100, Math.max(1, parseInt(c.req.query('pageSize') || '15')));
+    const search = c.req.query('search') || '';
+    const type = c.req.query('type') || '';
+    const partner = c.req.query('partner') || '';
+    const dateFrom = c.req.query('dateFrom') || '';
+    const dateTo = c.req.query('dateTo') || '';
+
+    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).isnull('deleted_at', true);
+
+    if (type && type !== 'all' && ['income', 'expense', 'investment', 'withdrawal', 'settlement'].includes(type)) query = query.eq('type', type);
+    if (partner && partner !== 'all') query = query.eq('partner_id', partner);
+    if (dateFrom) query = query.gte('created_at', dateFrom);
+    if (dateTo) query = query.lte('created_at', dateTo + 'T23:59:59');
+    if (search) query = query.or(`description.ilike.%${search}%,partner.member_name.ilike.%${search}%`);
+
+    const { data, error, count } = await query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
     c.res.headers.set('Deprecation', 'true');
     c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
-    return error ? c.json({ error: error.message }, 500) : c.json(data);
+    if (error) return c.json({ error: error.message }, 500);
+    return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
   app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -521,12 +561,14 @@ export function registerComplianceRoutes(app) {
     try {
       const orgId = c.get('organizationId');
       const txnId = c.req.param('txnId');
+      const user = c.get('user');
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
       if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+      if (existing.deleted_at) return c.json({ error: 'Transaction already deleted' }, 400);
 
-      const { error } = await db.from('transactions').delete().eq('id', txnId).eq('business_id', orgId);
+      const { error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: user.userId }).eq('id', txnId).eq('business_id', orgId);
       if (error) throw error;
 
       if (existing.type === 'investment' || existing.type === 'withdrawal') {
@@ -534,6 +576,26 @@ export function registerComplianceRoutes(app) {
       }
 
       await logAudit(c, 'delete', 'transaction', txnId, existing, null);
+      return c.json({ success: true });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.patch('/api/businesses/:businessId/transactions/:txnId/restore', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('txnId');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+      if (!existing.deleted_at) return c.json({ error: 'Transaction is not deleted' }, 400);
+
+      const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('business_id', orgId);
+      if (error) throw error;
+
+      await logAudit(c, 'update', 'transaction', txnId, null, { restored: true });
       return c.json({ success: true });
     } catch (e) {
       return c.json({ error: e.message }, 500);
@@ -630,7 +692,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
-    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).neq('type', 'settlement');
+    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).neq('type', 'settlement').isnull('deleted_at', true);
     
     let income = 0, expense = 0;
     const balances = {};
@@ -676,5 +738,107 @@ export function registerComplianceRoutes(app) {
     const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
     c.res.headers.set('Deprecation', 'true');
     return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+  });
+
+  // --- Recurring Transactions ---
+
+  const RecurringTransactionSchema = z.object({
+    type: z.enum(['income', 'expense', 'investment', 'withdrawal']),
+    amount: z.number().positive(),
+    description: z.string().optional(),
+    partner_id: z.string().uuid().nullable().optional(),
+    service_id: z.string().uuid().nullable().optional(),
+    frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+    day_of_month: z.number().int().min(1).max(31).nullable().optional(),
+    day_of_week: z.number().int().min(0).max(6).nullable().optional(),
+    next_occurrence: z.string(),
+    end_date: z.string().nullable().optional(),
+    max_occurrences: z.number().int().positive().nullable().optional(),
+  });
+
+  app.get('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('recurring_transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('organization_id', orgId).order('next_occurrence', { ascending: true });
+    if (error) return c.json({ error: error.message }, 500);
+    return c.json({ recurringTransactions: data });
+  });
+
+  app.post('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const userId = c.get('user').userId;
+      const body = RecurringTransactionSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data, error } = await db.from('recurring_transactions').insert({
+        organization_id: orgId, business_id: orgId, created_by: userId,
+        type: body.type, amount: body.amount, description: body.description,
+        partner_id: body.partner_id || null, service_id: body.service_id || null,
+        frequency: body.frequency, day_of_month: body.day_of_month || null, day_of_week: body.day_of_week || null,
+        next_occurrence: body.next_occurrence, end_date: body.end_date || null, max_occurrences: body.max_occurrences || null,
+      }).select().single();
+      if (error) throw error;
+      return c.json({ recurringTransaction: data }, 201);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.patch('/api/v1/organizations/:org_id/recurring-transactions/:id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const id = c.req.param('id');
+      const orgId = c.get('organizationId');
+      const body = RecurringTransactionSchema.partial().parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data, error } = await db.from('recurring_transactions').update(body).eq('id', id).eq('organization_id', orgId).select().single();
+      if (error) throw error;
+      return c.json({ recurringTransaction: data });
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.delete('/api/v1/organizations/:org_id/recurring-transactions/:id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    const id = c.req.param('id');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { error } = await db.from('recurring_transactions').update({ is_active: false }).eq('id', id);
+    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+  });
+
+  app.get('/api/v1/organizations/:org_id/archive/export', authMiddleware, organizationContextMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const before = c.req.query('before');
+      const format = c.req.query('format') || 'json';
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)')
+        .eq('business_id', orgId)
+        .isnull('deleted_at', true)
+        .order('created_at', { ascending: true });
+      if (before) query = query.lt('created_at', before + 'T23:59:59');
+
+      const { data: transactions, error } = await query;
+      if (error) throw error;
+
+      if (format === 'csv') {
+        const headers = ['id', 'type', 'amount', 'description', 'partner', 'service', 'created_at', 'hsn_sac_code', 'gst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount'];
+        const rows = [headers.join(',')];
+        for (const t of transactions || []) {
+          rows.push([
+            t.id, t.type, t.amount, `"${(t.description || '').replace(/"/g, '""')}"`,
+            t.partner?.member_name || '', t.service?.name || '', t.created_at,
+            t.hsn_sac_code || '', t.gst_rate || '', t.cgst_amount || '', t.sgst_amount || '', t.igst_amount || ''
+          ].join(','));
+        }
+        return c.text(rows.join('\n'), 200, { 'Content-Type': 'text/csv; charset=utf-8' });
+      }
+
+      return c.json({ transactions, count: transactions?.length || 0, exportedAt: new Date().toISOString() });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
   });
 }

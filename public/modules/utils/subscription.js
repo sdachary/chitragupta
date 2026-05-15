@@ -19,7 +19,8 @@ export const subscriptionCheckMiddleware = (resource, limit) => {
       const { count } = await db
         .from('transactions')
         .select('count', { count: 'exact', head: true })
-        .eq('business_id', c.get('organizationId'));
+        .eq('business_id', c.get('organizationId'))
+        .isnull('deleted_at', true);
       currentCount = count || 0;
     } else if (resource === 'members') {
       const { count } = await db
