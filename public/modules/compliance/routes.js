@@ -512,6 +512,7 @@ export function registerComplianceRoutes(app) {
   app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     let insertedId = null;
+    let insertedData = null;
     try {
       const orgId = c.get('organizationId');
       const body = TransactionSchema.parse(await c.req.json());
@@ -556,11 +557,13 @@ export function registerComplianceRoutes(app) {
         }).select().single();
         if (error) throw error;
         insertedId = data.id;
+        insertedData = data;
       } else {
         // Standard transaction (non-income or simple income)
         const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
         if (error) throw error;
         insertedId = data.id;
+        insertedData = data;
 
         if (body.type === 'investment' || body.type === 'withdrawal') {
           const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
@@ -574,7 +577,7 @@ export function registerComplianceRoutes(app) {
       const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount || body.revenue_amount || 0, body.partner_id, db);
       c.header('Deprecation', 'true');
       c.header('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
-      return c.json({ ...data, new_budget_alerts: newAlerts }, 201);
+      return c.json({ ...insertedData, new_budget_alerts: newAlerts }, 201);
     } catch (e) {
       if (insertedId) {
         try { await db.from('transactions').delete().eq('id', insertedId); } catch (_) {}
