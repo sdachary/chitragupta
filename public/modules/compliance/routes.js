@@ -469,8 +469,8 @@ export function registerComplianceRoutes(app) {
 
   app.get('/api/businesses/:businessId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const organization = c.get('organization');
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id>; rel="alternate"');
     return c.json({ id: organization.id, name: organization.name, status: organization.status, subscription_tier: organization.subscription_tier });
   });
 
@@ -494,8 +494,8 @@ export function registerComplianceRoutes(app) {
     if (search) query = query.or(`description.ilike.%${search}%,partner.member_name.ilike.%${search}%`);
 
     const { data, error, count } = await query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
     if (error) return c.json({ error: error.message }, 500);
     return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
@@ -563,8 +563,8 @@ export function registerComplianceRoutes(app) {
       }
 
       const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount || body.revenue_amount || 0, body.partner_id, db);
-      c.res.headers.set('Deprecation', 'true');
-      c.res.headers.set('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
+      c.header('Deprecation', 'true');
+      c.header('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
       return c.json({ ...data, new_budget_alerts: newAlerts }, 201);
     } catch (e) {
       if (insertedId) {
@@ -654,8 +654,8 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('business_members').select('*').eq('business_id', orgId);
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
     return error ? c.json({ error: error.message }, 500) : c.json(data);
   });
 
@@ -700,8 +700,8 @@ export function registerComplianceRoutes(app) {
         is_silent: body.is_silent || false
       }).select().single();
       
-      c.res.headers.set('Deprecation', 'true');
-      c.res.headers.set('Link', '</api/v1/auth/invite>; rel="alternate"');
+      c.header('Deprecation', 'true');
+      c.header('Link', '</api/v1/auth/invite>; rel="alternate"');
       return error ? c.json({ error: error.message }, 500) : c.json(data);
     } catch (e) {
       if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
@@ -770,7 +770,7 @@ export function registerComplianceRoutes(app) {
       } else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
       else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
     });
-    c.res.headers.set('Deprecation', 'true');
+    c.header('Deprecation', 'true');
     return c.json({ income, expense, netProfit: income - expense, balances });
   });
 
@@ -779,8 +779,8 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
     return error ? c.json({ error: error.message }, 500) : c.json(data);
   });
 
@@ -789,8 +789,8 @@ export function registerComplianceRoutes(app) {
     const body = await c.req.json();
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
     return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
   });
 
@@ -798,7 +798,7 @@ export function registerComplianceRoutes(app) {
     const serviceId = c.req.param('serviceId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
-    c.res.headers.set('Deprecation', 'true');
+    c.header('Deprecation', 'true');
     return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
   });
 

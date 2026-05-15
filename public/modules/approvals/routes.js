@@ -284,8 +284,8 @@ export function registerApprovalRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
     return error ? c.json({ error: error.message }, 500) : c.json(data);
   });
 
@@ -294,8 +294,8 @@ export function registerApprovalRoutes(app) {
     const body = await c.req.json();
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
-    c.res.headers.set('Deprecation', 'true');
-    c.res.headers.set('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
+    c.header('Deprecation', 'true');
+    c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
     return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
   });
 
@@ -303,7 +303,7 @@ export function registerApprovalRoutes(app) {
     const serviceId = c.req.param('serviceId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
-    c.res.headers.set('Deprecation', 'true');
+    c.header('Deprecation', 'true');
     return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
   });
 }
