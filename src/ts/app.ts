@@ -1,4 +1,5 @@
 import { showToast, setLoading } from './ui-utils';
+import { state } from './state';
 import { 
   initDashboardListeners, 
   renderDashboard, 
@@ -13,7 +14,9 @@ import {
 import { 
   initPartnerListeners, 
   loadPartners, 
-  renderPartners 
+  renderPartners,
+  loadSettlementStatus,
+  loadSettlementSchedules
 } from './features/partners';
 import { 
   initServiceListeners, 
@@ -48,6 +51,14 @@ import {
 
 // Global Render Orchestrator
 export function render() {
+  const profileName = document.getElementById('profile-name');
+  const profileRole = document.getElementById('profile-role');
+  const userId = localStorage.getItem('userId');
+  const currentUser = state.members?.find((m: any) => m.user_id === userId);
+  
+  if (profileName) profileName.textContent = currentUser?.member_name || 'User';
+  if (profileRole) profileRole.textContent = currentUser?.role || 'Partner';
+
   renderDashboard();
   renderTransactions();
   renderPartners();
@@ -128,6 +139,8 @@ async function init() {
     loadBudgets();
     loadRecurringTransactions();
     loadApprovalRequests();
+    loadSettlementStatus();
+    loadSettlementSchedules();
 
     // Initial render
     render();
