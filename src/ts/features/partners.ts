@@ -1,7 +1,19 @@
 import { api } from '../api';
-import { state, type Member } from '../state';
+import { state } from '../state';
 import { formatMoney, escHtml } from '../utils';
 import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
+
+export async function loadPartners() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    const members = await api.get(`/businesses/${organizationId}/members`);
+    state.members = members;
+    document.dispatchEvent(new CustomEvent('partners-updated'));
+  } catch (err) {
+    console.error('Failed to load partners', err);
+  }
+}
 
 export interface Schedule {
   id: string;

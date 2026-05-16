@@ -123,7 +123,7 @@ export async function downloadReport() {
   if (!organizationId) return;
   const year = (document.getElementById('report-year') as HTMLSelectElement)?.value || String(new Date().getFullYear());
   try {
-    const res: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/summary?year=${year}`);
+    await api.get(`/v1/organizations/${organizationId}/reports/tax/summary?year=${year}`);
     // Handle CSV download if needed
     showToast('Detailed report download started', 'success');
   } catch {

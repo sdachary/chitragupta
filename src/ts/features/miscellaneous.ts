@@ -1,5 +1,4 @@
 import { api } from '../api';
-import { state } from '../state';
 import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
 import { escHtml, formatMoney } from '../utils';
 
@@ -425,7 +424,7 @@ export function initMiscListeners() {
         await api.post(`/v1/organizations/${organizationId}/budgets`, data);
         showToast('Budget created', 'success');
       }
-      closeModal('modal-budget');
+      closeModal(document.getElementById('modal-budget') as HTMLElement);
       loadBudgets();
     } catch (err: any) {
       showToast(err.message || 'Failed to save budget', 'error');

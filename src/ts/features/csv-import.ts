@@ -1,6 +1,7 @@
 import { api } from '../api';
 import { state } from '../state';
-import { showToast, setLoading, openModal, render } from '../utils';
+import { showToast, setLoading, openModal } from '../ui-utils';
+import { render } from '../app';
 
 let csvParsedRows: any[] = [];
 

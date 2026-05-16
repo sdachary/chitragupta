@@ -1,7 +1,18 @@
 import { api } from '../api';
 import { state } from '../state';
 import { formatMoney, escHtml } from '../utils';
-import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
+import { showToast, setLoading, closeModal } from '../ui-utils';
+
+export async function loadServices() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    const res = await api.get(`/businesses/${organizationId}/services`);
+    state.services = res.services || [];
+  } catch (err) {
+    console.error('Failed to load services', err);
+  }
+}
 
 export function renderServices() {
   const tbody = document.getElementById('services-list-body');
@@ -93,7 +104,7 @@ export function populateServiceSelect() {
   });
 }
 
-export function initServiceForms() {
+export function initServiceListeners() {
   document.getElementById('form-service')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target as HTMLFormElement;

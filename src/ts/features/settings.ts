@@ -1,7 +1,6 @@
 import { api } from '../api';
-import { state } from '../state';
-import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
-import { escHtml, formatMoney, generateQRSVG } from '../utils';
+import { showToast, setLoading } from '../ui-utils';
+import { generateQRSVG } from '../utils';
 
 export async function check2FAStatus() {
   try {

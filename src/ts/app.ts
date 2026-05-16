@@ -1,6 +1,4 @@
-import { state } from './state';
-import { api } from './api';
-import { showToast, setLoading } from './utils';
+import { showToast, setLoading } from './ui-utils';
 import { 
   initDashboardListeners, 
   renderDashboard, 
@@ -71,10 +69,11 @@ function initNavigation() {
       item.classList.add('active');
 
       views.forEach(view => {
-        if (view.id === `view-\${target}`) {
-          view.style.display = 'block';
+        const v = view as HTMLElement;
+        if (v.id === `view-${target}`) {
+          v.style.display = 'block';
         } else {
-          view.style.display = 'none';
+          v.style.display = 'none';
         }
       });
 

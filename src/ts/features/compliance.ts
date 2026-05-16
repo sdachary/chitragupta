@@ -1,13 +1,15 @@
 import { state } from '../state';
 import { api } from '../api';
-import { showToast, setLoading, escHtml, formatMoney } from '../utils';
+import { escHtml, formatMoney } from '../utils';
+import { showToast, setLoading } from '../ui-utils';
 import { renderDashboard } from './dashboard';
 
 export async function downloadInvoice(txnId: string) {
   try {
     setLoading(true);
     const organizationId = localStorage.getItem('organizationId');
-    const blob: any = await api.get(`/v1/organizations/${organizationId}/transactions/${txnId}/invoice`, { responseType: 'blob' });
+    const res = await api.getRaw(`/v1/organizations/${organizationId}/transactions/${txnId}/invoice`);
+    const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
