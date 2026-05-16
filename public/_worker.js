@@ -12,8 +12,16 @@ import { registerUserRoutes } from './modules/users/routes.js';
 const app = new Hono();
 
 app.onError((err, c) => {
-  console.error(`[${c.get('requestId') || 'unknown'}]`, err);
-  return c.json({ error: err.message || 'Internal Server Error', requestId: c.get('requestId') }, 500);
+  const requestId = c.get('requestId') || 'unknown';
+  console.error(`[${requestId}]`, err);
+  
+  const isProd = c.env.ENVIRONMENT === 'production';
+  const message = isProd ? 'Internal Server Error' : (err.message || 'Internal Server Error');
+  
+  return c.json({ 
+    error: message, 
+    requestId: requestId 
+  }, 500);
 });
 
 // ════════════════════════════════════════════════════════════════════════

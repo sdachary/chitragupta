@@ -441,9 +441,9 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
   
   txns.forEach(t => {
     const partnerName = t.partner?.member_name || 'Shop';
-    const serviceName = t.service?.name ? `<span class="txn-service-tag">${t.service.name}</span>` : '';
+    const serviceName = t.service?.name ? `<span class="txn-service-tag">${escHtml(t.service.name)}</span>` : '';
     const gstInfo = state.gstEnabled && t.hsn_sac_code ? `<span class="txn-service-tag gst-badge-small">GST</span>` : '';
-    const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${t.customer_name}</span>` : '';
+    const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${escHtml(t.customer_name)}</span>` : '';
     const refinementClass = t.needs_refinement ? 'needs-refinement' : '';
     const refinementBadge = t.needs_refinement ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);">NEEDS REFINEMENT</span>' : '';
     html += `
@@ -452,10 +452,10 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
           <span class="material-icons-round">${getTxnIcon(t.type)}</span>
         </div>
         <div class="txn-details">
-          <h4>${t.description} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge} ${t.status === 'pending' ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);">PENDING</span>' : ''}</h4>
+          <h4>${escHtml(t.description)} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge} ${t.status === 'pending' ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);">PENDING</span>' : ''}</h4>
           <p>${new Date(t.created_at).toLocaleString()}</p>
         </div>
-        <div class="txn-partner">${partnerName}</div>
+        <div class="txn-partner">${escHtml(partnerName)}</div>
         <div class="txn-amount ${t.type}">
           ${t.type === 'income' && t.revenue_amount !== undefined ? formatMoney((t.revenue_amount || 0) - (t.cost_amount || 0)) : formatMoney(t.amount)}
         </div>
@@ -919,7 +919,7 @@ function renderPartners() {
   if (filterPartner) {
     let options = '<option value="all">All Partners</option>';
     state.members.forEach(m => {
-      options += `<option value="${m.id}">${m.member_name}</option>`;
+      options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
     });
     filterPartner.innerHTML = options;
   }
@@ -930,7 +930,7 @@ function renderServices() {
   if (!tbody) return;
 
   if (state.services.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No services added yet.</td></tr>';
+    tbody.textContent = 'No services added yet.';
     return;
   }
 
@@ -938,9 +938,9 @@ function renderServices() {
   state.services.forEach(s => {
     html += `
       <tr>
-        <td>${s.name}</td>
+        <td>${escHtml(s.name)}</td>
         <td>₹${Number(s.price_per_unit).toFixed(2)}</td>
-        <td>per ${s.unit}</td>
+        <td>per ${escHtml(s.unit)}</td>
         <td>
           <button class="icon-btn edit-service-btn" data-id="${s.id}" title="Edit"><span class="material-icons-round">edit</span></button>
           <button class="icon-btn delete-service-btn" data-id="${s.id}" title="Delete"><span class="material-icons-round">delete</span></button>
@@ -948,7 +948,7 @@ function renderServices() {
       </tr>
     `;
   });
-  tbody.innerHTML = html;
+  tbody.innerHTML = html; // html contains escaped data
 
   document.querySelectorAll('.edit-service-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -1098,7 +1098,7 @@ function populateServiceSelect() {
     if (select) {
       let html = '<option value="">Select Service (Optional)</option>';
       state.services.forEach(s => {
-        html += `<option value="${s.id}">${s.name} (₹${s.price_per_unit})</option>`;
+        html += `<option value="${s.id}">${escHtml(s.name)} (₹${s.price_per_unit})</option>`;
       });
       (select as HTMLSelectElement).innerHTML = html;
     }
@@ -1113,7 +1113,7 @@ function populateEditPartnerSelect() {
       options = '<option value="shop">Shop / Both</option>';
     }
     state.members.forEach(m => {
-      options += `<option value="${m.id}">${m.member_name}</option>`;
+      options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
     });
     partnerSelect.innerHTML = options;
   }
@@ -1178,7 +1178,7 @@ function populateEnhancedIncomeSelects() {
       : '<option value="">Select Partner</option>';
 
     state.members.forEach(m => {
-      html += `<option value="${m.id}">${m.member_name}${m.is_silent ? ' (Silent)' : ''}</option>`;
+      html += `<option value="${m.id}">${escHtml(m.member_name)}${m.is_silent ? ' (Silent)' : ''}</option>`;
     });
 
     if (isAmountReceived) {
@@ -1307,7 +1307,7 @@ function parseCsvFile(file: File) {
     tbBody.innerHTML = parsed.slice(0, 20).map(t => {
       const pName = state.members.find(m => m.id === t.partner_id)?.member_name || t.partner_id?.substring(0, 8) || '-';
       const sName = state.services.find(m => m.id === t.service_id)?.name || '-';
-      return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.type}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.amount}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.description || '-'}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${pName}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${sName}</td></tr>`;
+      return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${escHtml(t.type)}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.amount}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${escHtml(t.description || '-')}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${escHtml(pName)}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${escHtml(sName)}</td></tr>`;
     }).join('');
     if (parsed.length > 20) tbBody.innerHTML += `<tr><td colspan="5" style="padding:8px;text-align:center;color:var(--mutedForeground);font-size:0.75rem;">… and ${parsed.length - 20} more rows</td></tr>`;
   };
@@ -2085,9 +2085,9 @@ function setupEventListeners() {
       if (topExpensesEl) {
         if (report.topExpenses && report.topExpenses.length > 0) {
           topExpensesEl.innerHTML = report.topExpenses.map((e: any) => `
-            <div class="expense-item">
-              <span class="expense-category">${e.category}</span>
-              <span class="expense-amount">${formatMoney(e.amount)}</span>
+            <div class="top-expense-item">
+              <span>${escHtml(e.category)}</span>
+              <b>${formatMoney(e.amount)}</b>
             </div>
           `).join('');
         } else {
@@ -2099,9 +2099,9 @@ function setupEventListeners() {
       if (partnerDistEl) {
         if (report.partnerBreakdown && report.partnerBreakdown.length > 0) {
           partnerDistEl.innerHTML = report.partnerBreakdown.map((p: any) => `
-            <div class="partner-item">
-              <span class="partner-name">${p.name} (${p.ownership_pct}%)</span>
-              <span class="partner-share">${formatMoney(p.net_share)}</span>
+            <div class="partner-dist-item">
+              <span>${escHtml(p.member_name)}</span>
+              <b>${p.ownership_percentage}%</b>
             </div>
           `).join('');
         } else {
@@ -2130,7 +2130,7 @@ function setupEventListeners() {
       if (tbody && summary.partnerBreakdown) {
         tbody.innerHTML = summary.partnerBreakdown.map((p: any) => `
           <tr>
-            <td>${p.name}</td>
+            <td>${escHtml(p.name)}</td>
             <td>${p.ownership_pct}%</td>
             <td>${formatMoney(p.total_invested)}</td>
             <td>${formatMoney(p.total_withdrawn)}</td>
@@ -2324,12 +2324,12 @@ async function loadTdsEntries() {
 
     tbody.innerHTML = entries.map((t: any) => `
       <tr>
-        <td>${t.recipient_name || '-'}</td>
+        <td>${escHtml(t.recipient_name || '-')}</td>
         <td><span class="badge badge-section">${t.section_code || '-'}</span></td>
         <td>${formatMoney(Number(t.amount))}</td>
         <td>${t.tds_rate}%</td>
         <td>${formatMoney(Number(t.tds_amount))}</td>
-        <td>${t.filing_period || '-'}</td>
+        <td>${escHtml(t.filing_period || '-')}</td>
         <td>${new Date(t.created_at).toLocaleDateString()}</td>
       </tr>
     `).join('');
@@ -2426,10 +2426,10 @@ function renderAuditLogs() {
       <div class="audit-entry">
         <span class="audit-time">${time}</span>
         <span class="audit-user">${escHtml(userName)}</span>
-        <span class="audit-action ${actionClass}">${entry.action}</span>
-        <span class="audit-entity">${entry.entity_type.replace(/_/g, ' ')}</span>
+        <span class="audit-action ${actionClass}">${escHtml(entry.action)}</span>
+        <span class="audit-entity">${escHtml(entry.entity_type.replace(/_/g, ' '))}</span>
         <span class="audit-details">${escHtml(details)}</span>
-        <span class="audit-ip">${entry.ip_address || '-'}</span>
+        <span class="audit-ip">${escHtml(entry.ip_address || '-')}</span>
       </div>
     `;
   });
@@ -2488,6 +2488,7 @@ function renderAuditPagination() {
 }
 
 function escHtml(str: string): string {
+  if (!str) return '';
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;
@@ -2527,7 +2528,7 @@ function renderBudgets(budgets: Budget[]) {
   if (!container) return;
 
   if (budgets.length === 0) {
-    container.innerHTML = '<div class="empty-state">No budgets created yet. Click "New Budget" to set spending limits.</div>';
+    container.textContent = 'No budgets created yet. Click "New Budget" to set spending limits.';
     return;
   }
 
@@ -2540,13 +2541,13 @@ function renderBudgets(budgets: Budget[]) {
     const progressClass = percentage >= 100 ? 'danger' : percentage >= 75 ? 'warning' : '';
 
     html += `
-      <div class="budget-card" data-id="${budget.id}">
+      <div class="budget-card" data-id="${escHtml(budget.id)}">
         <div class="budget-card-header">
           <div>
             <div class="budget-card-name">${escHtml(budget.name)}</div>
-            <div style="font-size:0.75rem;color:var(--mutedForeground);text-transform:capitalize;">${budget.budget_type} · ${budget.category}</div>
+            <div style="font-size:0.75rem;color:var(--mutedForeground);text-transform:capitalize;">${escHtml(budget.budget_type)} · ${escHtml(budget.category)}</div>
           </div>
-          <span class="budget-card-category">${budget.category}</span>
+          <span class="budget-card-category">${escHtml(budget.category)}</span>
         </div>
         <div class="budget-card-stats">
           <div>
@@ -2623,13 +2624,13 @@ async function loadBudgetAlerts() {
 
     section.style.display = 'block';
     list.innerHTML = alerts.map(alert => `
-      <div class="budget-alert-item" data-id="${alert.id}">
+      <div class="budget-alert-item" data-id="${escHtml(alert.id)}">
         <div class="alert-info">
           <span class="material-icons-round">warning_amber</span>
           <span>${escHtml(alert.budget?.name || 'Budget')} exceeded ${alert.threshold}% threshold 
             (${formatMoney(alert.current_spent || 0)} spent of ${formatMoney(alert.budget?.limit_amount || 0)})</span>
         </div>
-        <button class="budget-alert-dismiss" data-id="${alert.id}" title="Dismiss">
+        <button class="budget-alert-dismiss" data-id="${escHtml(alert.id)}" title="Dismiss">
           <span class="material-icons-round">close</span>
         </button>
       </div>
@@ -2706,15 +2707,15 @@ function renderApprovalRequests(requests: ApprovalRequest[]) {
     const isPending = req.status === 'pending';
 
     return `
-      <div class="approval-card" data-id="${req.id}">
+      <div class="approval-card" data-id="${escHtml(req.id)}">
         <div class="approval-header">
           <div>
             <div class="approval-title">
               ${escHtml(req.action_type.toUpperCase())} ${escHtml(req.entity_type.replace(/_/g, ' '))}
-              ${req.entity_id ? `<span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--mutedForeground);">(${req.entity_id.substring(0, 8)}…)</span>` : ''}
+              ${req.entity_id ? `<span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--mutedForeground);">(${escHtml(req.entity_id.substring(0, 8))}…)</span>` : ''}
             </div>
           </div>
-          <span class="approval-status ${statusClass}">${req.status}</span>
+          <span class="approval-status ${statusClass}">${escHtml(req.status)}</span>
         </div>
         <div class="approval-meta">
           <span>Requested by: ${escHtml(requesterName)}</span>
@@ -2725,10 +2726,10 @@ function renderApprovalRequests(requests: ApprovalRequest[]) {
         <div class="approval-payload">${escHtml(payloadStr)}</div>
         ${isPending && canReview ? `
           <div class="approval-actions">
-            <button class="btn btn-primary approve-request-btn" data-id="${req.id}">
+            <button class="btn btn-primary approve-request-btn" data-id="${escHtml(req.id)}">
               <span class="material-icons-round" style="font-size:1rem;">check</span> Approve
             </button>
-            <button class="btn btn-secondary reject-request-btn" data-id="${req.id}">
+            <button class="btn btn-secondary reject-request-btn" data-id="${escHtml(req.id)}">
               <span class="material-icons-round" style="font-size:1rem;">close</span> Reject
             </button>
           </div>
@@ -2806,7 +2807,7 @@ function openTransactionDetailsModal(txnId: string) {
     </div>
     <div class="txn-detail-row">
       <span class="txn-detail-label">Type</span>
-      <span class="txn-detail-value" style="text-transform:capitalize;color:var(--${t.type})">${t.type}</span>
+      <span class="txn-detail-value" style="text-transform:capitalize;color:var(--${escHtml(t.type)})">${escHtml(t.type)}</span>
     </div>
     <div class="txn-detail-row">
       <span class="txn-detail-label">Date</span>
@@ -2919,7 +2920,7 @@ async function loadSettlementStatus() {
               </div>
             </div>
             <div style="font-size:0.7rem; color:${bal > 0 ? 'var(--success)' : bal < 0 ? 'var(--error)' : 'var(--mutedForeground)'}; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; background:var(--background); padding:4px 8px; border-radius:4px; display:inline-block; width:fit-content;">
-              ${action}
+              ${escHtml(action)}
             </div>
           </div>`;
       }
@@ -2987,13 +2988,13 @@ async function loadSettlementSchedules() {
       const freqDetail = s.frequency === 'weekly' ? ` (${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][s.day_of_week || 0]})` :
                          s.frequency === 'monthly' || s.frequency === 'quarterly' ? ` (day ${s.day_of_month || 1})` : '';
       return `
-        <div class="budget-card" data-id="${s.id}" style="margin-bottom:0.75rem;">
+        <div class="budget-card" data-id="${escHtml(s.id)}" style="margin-bottom:0.75rem;">
           <div class="budget-card-header">
             <div>
-              <div class="budget-card-name" style="text-transform:capitalize;">${s.frequency}${freqDetail}</div>
+              <div class="budget-card-name" style="text-transform:capitalize;">${escHtml(s.frequency)}${escHtml(freqDetail)}</div>
               <div style="font-size:0.75rem;color:var(--mutedForeground);">
-                Runs at ${s.run_time?.substring(0, 5)} · Next: ${s.next_run_at ? new Date(s.next_run_at).toLocaleString() : 'N/A'}
-                ${s.last_run_at ? `· Last: ${new Date(s.last_run_at).toLocaleString()}` : ''}
+                Runs at ${escHtml(s.run_time?.substring(0, 5))} · Next: ${s.next_run_at ? new Date(s.next_run_at).toLocaleString() : 'N/A'}
+                ${s.last_run_at ? ` · Last: ${new Date(s.last_run_at).toLocaleString()}` : ''}
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
@@ -3105,9 +3106,9 @@ async function runReconciliation() {
       <div style="margin-bottom:1rem;font-size:0.875rem;font-weight:600;">Found ${res.total} issue(s)</div>
       ${res.issues.map((issue: any) => `
         <div class="recon-issue recon-${issue.severity}">
-          <span class="recon-severity ${issue.severity}">${issue.severity}</span>
+          <span class="recon-severity ${issue.severity}">${escHtml(issue.severity)}</span>
           <div>
-            <div style="font-weight:600;text-transform:capitalize;margin-bottom:2px;">${issue.type.replace(/_/g, ' ')}</div>
+            <div style="font-weight:600;text-transform:capitalize;margin-bottom:2px;">${escHtml(issue.type.replace(/_/g, ' '))}</div>
             <div style="color:var(--mutedForeground);">${escHtml(issue.message)}</div>
           </div>
         </div>
