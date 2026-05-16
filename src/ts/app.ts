@@ -1493,13 +1493,55 @@ function setupEventListeners() {
       if (service) {
         const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
         const descInput = document.getElementById(isEdit ? 'editTxnDesc' : 'txnDesc') as HTMLInputElement;
+        const unitPriceInput = document.getElementById(isEdit ? 'editTxnUnitPrice' : 'txnUnitPrice') as HTMLInputElement;
+        const unitDisplay = document.getElementById(isEdit ? 'editTxnUnitDisplay' : 'txnUnitDisplay') as HTMLInputElement;
+        
         amountInput.value = String(service.price_per_unit);
         descInput.value = service.name;
+        if (unitPriceInput) unitPriceInput.value = String(service.price_per_unit);
+        if (unitDisplay) unitDisplay.value = service.unit || '';
+
         if (state.gstEnabled) {
           calculateAndDisplayGst(isEdit ? 'editTxnAmount' : 'txnAmount', isEdit ? 'editTxnGstRate' : 'txnGstRate', isEdit ? 'editTxnCgst' : 'txnCgst', isEdit ? 'editTxnSgst' : 'txnSgst', isEdit ? 'editTxnIgst' : 'txnIgst');
         }
       }
     });
+  });
+
+  // Handle Qty toggle and calculation
+  ['txn', 'editTxn'].forEach(prefix => {
+    const useQtyCheckbox = document.getElementById(`${prefix}UseQty`) as HTMLInputElement;
+    const qtyRow = document.getElementById(`${prefix}QtyRow`);
+    const qtyInput = document.getElementById(`${prefix}Qty`) as HTMLInputElement;
+    const unitPriceInput = document.getElementById(`${prefix}UnitPrice`) as HTMLInputElement;
+    const amountInput = document.getElementById(`${prefix}Amount`) as HTMLInputElement;
+
+    useQtyCheckbox?.addEventListener('change', (e) => {
+      const checked = (e.target as HTMLInputElement).checked;
+      if (qtyRow) qtyRow.style.display = checked ? 'grid' : 'none';
+      if (checked) {
+        amountInput.readOnly = true;
+        amountInput.style.background = 'var(--muted)';
+        updateTotalFromQty();
+      } else {
+        amountInput.readOnly = false;
+        amountInput.style.background = 'transparent';
+      }
+    });
+
+    const updateTotalFromQty = () => {
+      if (useQtyCheckbox?.checked) {
+        const qty = Number(qtyInput.value) || 0;
+        const price = Number(unitPriceInput.value) || 0;
+        amountInput.value = (qty * price).toFixed(2);
+        if (state.gstEnabled) {
+          calculateAndDisplayGst(`${prefix}Amount`, `${prefix}GstRate`, `${prefix}Cgst`, `${prefix}Sgst`, `${prefix}Igst`);
+        }
+      }
+    };
+
+    qtyInput?.addEventListener('input', updateTotalFromQty);
+    unitPriceInput?.addEventListener('input', updateTotalFromQty);
   });
 
   // GST input change listeners
@@ -1651,6 +1693,16 @@ function setupEventListeners() {
           (revenue === 0 && cost > 0) || // Scenario 2
           (revenue > 0 && amountReceivedBy === 'pending'); // Scenario 4
 
+        const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
+        const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
+        const unitPrice = (document.getElementById('txnUnitPrice') as HTMLInputElement)?.value;
+        const unitDisplay = (document.getElementById('txnUnitDisplay') as HTMLInputElement)?.value;
+        
+        let finalDesc = enhancedDesc || desc.value || '';
+        if (useQty && qty && unitPrice) {
+          finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
+        }
+
         const payload: any = {
           type: 'income',
           revenue_amount: revenue,
@@ -1659,7 +1711,7 @@ function setupEventListeners() {
           expense_borne_by: expenseBorneBy || null,
           amount_received_by: amountReceivedBy || null,
           amount: effectiveAmount,
-          description: enhancedDesc || desc.value || '',
+          description: finalDesc,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           needs_refinement: needsRefinement,
@@ -1679,11 +1731,21 @@ function setupEventListeners() {
         }
         showToast(msg, needsRefinement ? 'info' : 'success');
       } else {
+        const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
+        const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
+        const unitPrice = (document.getElementById('txnUnitPrice') as HTMLInputElement)?.value;
+        const unitDisplay = (document.getElementById('txnUnitDisplay') as HTMLInputElement)?.value;
+        
+        let finalDesc = desc.value || '';
+        if (useQty && qty && unitPrice) {
+          finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
+        }
+
         // Standard transaction
         await api.post(`/businesses/${organizationId}/transactions`, {
           type: type.value,
           amount: Number(amount.value),
-          description: desc.value,
+          description: finalDesc,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
@@ -1770,10 +1832,20 @@ function setupEventListeners() {
         const wasPending = amountReceivedBy === 'pending';
         const needsRefinement = (revenue === 0 && cost > 0) || (revenue > 0 && wasPending);
 
+        const useQty = (document.getElementById('editTxnUseQty') as HTMLInputElement)?.checked;
+        const qty = (document.getElementById('editTxnQty') as HTMLInputElement)?.value;
+        const unitPrice = (document.getElementById('editTxnUnitPrice') as HTMLInputElement)?.value;
+        const unitDisplay = (document.getElementById('editTxnUnitDisplay') as HTMLInputElement)?.value;
+        
+        let finalDesc = enhancedDesc || desc.value || '';
+        if (useQty && qty && unitPrice) {
+          finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
+        }
+
         await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
           type: 'income',
           amount: effectiveAmount,
-          description: enhancedDesc || desc.value,
+          description: finalDesc,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           customer_name: customerName || null,
@@ -1786,10 +1858,20 @@ function setupEventListeners() {
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
       } else {
+        const useQty = (document.getElementById('editTxnUseQty') as HTMLInputElement)?.checked;
+        const qty = (document.getElementById('editTxnQty') as HTMLInputElement)?.value;
+        const unitPrice = (document.getElementById('editTxnUnitPrice') as HTMLInputElement)?.value;
+        const unitDisplay = (document.getElementById('editTxnUnitDisplay') as HTMLInputElement)?.value;
+        
+        let finalDesc = desc.value || '';
+        if (useQty && qty && unitPrice) {
+          finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
+        }
+
         await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
           type: type.value,
           amount: Number(amount.value),
-          description: desc.value,
+          description: finalDesc,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
