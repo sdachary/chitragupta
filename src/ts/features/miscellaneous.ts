@@ -318,7 +318,7 @@ export async function loadApprovalRequests() {
   if (!organizationId) return;
 
   try {
-    const requests: any[] = await api.get(`/v1/organizations/${organizationId}/approvals/pending`);
+    const requests: any[] = await api.get(`/v1/organizations/${organizationId}/approval-requests?status=pending`);
     const container = document.getElementById('approvals-list');
     const badge = document.getElementById('approvals-badge');
     if (!container) return;
@@ -371,7 +371,7 @@ async function handleApproval(btn: Element, action: 'approve' | 'reject') {
 
   try {
     setLoading(true);
-    await api.post(`/v1/organizations/${organizationId}/approvals/${id}/${action}`, {});
+    await api.put(`/v1/organizations/${organizationId}/approval-requests/${id}/${action}`, {});
     showToast(`Request ${action}ed`, 'success');
     loadApprovalRequests();
   } catch (err: any) {
