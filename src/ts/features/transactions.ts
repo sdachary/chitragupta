@@ -1,0 +1,718 @@
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+import { api } from '../api';
+import { auth } from '../auth';
+import { state, type Transaction, type PaginatedResponse } from '../state';
+import { escHtml, formatMoney } from '../utils';
+import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
+import { openQuickSettleModal } from './partners';
+
+export function isAuthorizedToManageTransactions(): boolean {
+  return auth.hasPermission('canManageTransactions');
+}
+
+export async function fetchTransactionsPage(page?: number) {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  const p = page || state.pagination.currentPage;
+  const params = new URLSearchParams();
+  params.set('page', String(p));
+  params.set('pageSize', String(state.pagination.pageSize));
+  if (state.filters.search) params.set('search', state.filters.search);
+  if (state.filters.type && state.filters.type !== 'all') params.set('type', state.filters.type);
+  if (state.filters.partner && state.filters.partner !== 'all') params.set('partner', state.filters.partner);
+  if (state.filters.dateFrom) params.set('dateFrom', state.filters.dateFrom);
+  if (state.filters.dateTo) params.set('dateTo', state.filters.dateTo);
+  try {
+    setLoading(true);
+    const res: PaginatedResponse = await api.get(`/businesses/${organizationId}/transactions?${params}`);
+    state.paginatedData = res;
+    state.pagination.currentPage = res.page || p;
+    
+    // Also keep state.transactions updated with the current page for easier access
+    // if a full fetch hasn't been done yet.
+    if (state.transactions.length === 0) {
+      state.transactions = res.transactions;
+    }
+  } catch {
+    showToast('Failed to load transactions', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+export async function loadAllTransactions() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    const res = await api.get(`/businesses/${organizationId}/transactions`);
+    state.transactions = res.transactions || [];
+  } catch (err) {
+    console.error('Failed to load all transactions', err);
+  }
+}
+
+export function renderTransactions(containerId: string = 'all-transactions', paginationId: string = 'transactions-pagination') {
+  const container = document.getElementById(containerId);
+  const paginationContainer = document.getElementById(paginationId);
+  if (container) {
+    renderTransactionList(state.paginatedData.transactions, container);
+    if (paginationContainer) {
+      renderPagination(state.paginatedData.total, paginationContainer);
+    }
+  }
+}
+
+export function renderTransactionList(txns: Transaction[], container: HTMLElement) {
+  let html = '';
+  const canManage = isAuthorizedToManageTransactions();
+  
+  txns.forEach(t => {
+    const partnerName = t.partner?.member_name || 'Shop';
+    const serviceName = t.service?.name ? `<span class="txn-service-tag">${escHtml(t.service.name)}</span>` : '';
+    const gstInfo = state.gstEnabled && t.hsn_sac_code ? `<span class="txn-service-tag gst-badge-small">GST</span>` : '';
+    const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${escHtml(t.customer_name)}</span>` : '';
+    const refinementClass = t.needs_refinement ? 'needs-refinement' : '';
+    const refinementBadge = t.needs_refinement ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);">NEEDS REFINEMENT</span>' : '';
+    const netAmount = t.type === 'income' && t.revenue_amount !== undefined 
+      ? (t.revenue_amount || 0) - (t.cost_amount || 0) 
+      : (t.type === 'expense' ? -t.amount : t.amount);
+    
+    const isLoss = t.type === 'income' && t.revenue_amount !== undefined && netAmount < 0;
+    const displayClass = (isLoss || t.type === 'expense') ? 'expense' : t.type;
+    const displayAmount = Math.abs(netAmount);
+
+    html += `
+      <div class="txn-item ${refinementClass}" data-id="${t.id}">
+        <div class="txn-icon ${displayClass}">
+          <span class="material-icons-round">${getTxnIcon(t.type)}</span>
+        </div>
+        <div class="txn-details">
+          <h4>${escHtml(t.description)} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge} ${t.status === 'pending' ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);">PENDING</span>' : ''}</h4>
+          <p>${new Date(t.created_at).toLocaleString()}</p>
+        </div>
+        <div class="txn-partner">${escHtml(partnerName)}</div>
+        <div class="txn-amount ${displayClass}">
+          ${formatMoney(displayAmount)}
+        </div>
+        ${canManage ? `
+          <div class="txn-actions">
+            <button class="icon-btn quick-settle-btn" title="Quick Settle Share"><span class="material-icons-round">handshake</span></button>
+            <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
+            <button class="icon-btn delete-txn-btn" title="Delete"><span class="material-icons-round">delete</span></button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  });
+  container.innerHTML = html || '<div class="empty-state">No transactions yet.</div>';
+
+  // Click handler for details
+  container.querySelectorAll('.txn-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.txn-actions')) return;
+      const id = (item as HTMLElement).dataset.id;
+      if (id) {
+        document.dispatchEvent(new CustomEvent('open-transaction-details', { detail: { id } }));
+      }
+    });
+  });
+
+  if (canManage) {
+    container.querySelectorAll('.quick-settle-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
+        if (id) openQuickSettleModal(id);
+      });
+    });
+
+    container.querySelectorAll('.edit-txn-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
+        if (id) openEditTransactionModal(id);
+      });
+    });
+
+    container.querySelectorAll('.delete-txn-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).closest('.txn-item')?.getAttribute('data-id');
+        if (id && confirm('Are you sure you want to delete this transaction?')) {
+          deleteTransaction(id);
+        }
+      });
+    });
+  }
+}
+
+export function renderPagination(totalItems: number, container: HTMLElement) {
+  const totalPages = Math.ceil(totalItems / state.pagination.pageSize);
+  if (totalPages <= 1) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = `
+    <button class="page-btn prev" ${state.pagination.currentPage === 1 ? 'disabled' : ''}>
+      <span class="material-icons-round">chevron_left</span>
+    </button>
+  `;
+
+  for (let i = 1; i <= totalPages; i++) {
+    if (i === 1 || i === totalPages || (i >= state.pagination.currentPage - 1 && i <= state.pagination.currentPage + 1)) {
+      html += `
+        <button class="page-btn ${state.pagination.currentPage === i ? 'active' : ''}" data-page="${i}">
+          ${i}
+        </button>
+      `;
+    } else if (i === state.pagination.currentPage - 2 || i === state.pagination.currentPage + 2) {
+      html += '<span class="page-ellipsis">...</span>';
+    }
+  }
+
+  html += `
+    <button class="page-btn next" ${state.pagination.currentPage === totalPages ? 'disabled' : ''}>
+      <span class="material-icons-round">chevron_right</span>
+    </button>
+    <div class="page-info">Page ${state.pagination.currentPage} of ${totalPages}</div>
+  `;
+
+  container.innerHTML = html;
+
+  // Add event listeners
+  container.querySelectorAll('.page-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (btn.classList.contains('prev')) {
+        await fetchTransactionsPage(state.pagination.currentPage - 1);
+      } else if (btn.classList.contains('next')) {
+        await fetchTransactionsPage(state.pagination.currentPage + 1);
+      } else {
+        const page = (btn as HTMLElement).dataset.page;
+        if (page) await fetchTransactionsPage(Number(page));
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.dispatchEvent(new CustomEvent('transactions-page-changed'));
+    });
+  });
+}
+
+export async function deleteTransaction(txnId: string) {
+  try {
+    setLoading(true);
+    const organizationId = localStorage.getItem('organizationId');
+    await api.delete(`/businesses/${organizationId}/transactions/${txnId}`);
+    
+    await fetchTransactionsPage(state.pagination.currentPage);
+    document.dispatchEvent(new CustomEvent('transaction-updated'));
+    
+    showToast('Transaction deleted', 'info', {
+      label: 'Undo',
+      timeout: 6000,
+      onClick: async () => {
+        try {
+          await api.patch(`/businesses/${organizationId}/transactions/${txnId}/restore`, {});
+          await fetchTransactionsPage(state.pagination.currentPage);
+          document.dispatchEvent(new CustomEvent('transaction-updated'));
+          showToast('Transaction restored', 'success');
+        } catch { showToast('Failed to restore', 'error'); }
+      }
+    });
+  } catch (error: any) {
+    showToast(error.message || 'Failed to delete transaction', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+export function openEditTransactionModal(txnId: string) {
+  const txn = state.paginatedData.transactions.find(t => t.id === txnId) || state.transactions.find(t => t.id === txnId);
+  if (!txn) {
+    showToast('Transaction not found in current view', 'error');
+    return;
+  }
+
+  const form = document.getElementById('form-edit-transaction') as HTMLFormElement;
+  if (!form) return;
+
+  form.dataset.editId = txnId;
+  
+  // Fill basic fields
+  (form.querySelector('[name="editTxnType"][value="' + txn.type + '"]') as HTMLInputElement).checked = true;
+  (form.querySelector('#editTxnAmount') as HTMLInputElement).value = txn.amount.toString();
+  (form.querySelector('#editTxnDescription') as HTMLInputElement).value = txn.description;
+  (form.querySelector('#editTxnPartner') as HTMLSelectElement).value = txn.partner_id || '';
+  (form.querySelector('#editTxnService') as HTMLSelectElement).value = txn.service_id || '';
+  (form.querySelector('#editTxnDate') as HTMLInputElement).value = new Date(txn.created_at).toISOString().split('T')[0];
+
+  // Enhanced fields
+  if (txn.type === 'income') {
+    (form.querySelector('#editCustomerName') as HTMLInputElement).value = txn.customer_name || '';
+    (form.querySelector('#editRevenueAmount') as HTMLInputElement).value = txn.revenue_amount?.toString() || '';
+    (form.querySelector('#editCostAmount') as HTMLInputElement).value = txn.cost_amount?.toString() || '';
+    (form.querySelector('#editAmountReceivedBy') as HTMLSelectElement).value = txn.amount_received_by || '';
+  } else if (txn.type === 'expense') {
+    (form.querySelector('#editExpenseBorneBy') as HTMLSelectElement).value = txn.expense_borne_by || '';
+    (form.querySelector('#editExpenseStatus') as HTMLSelectElement).value = txn.status || 'settled';
+  }
+
+  // GST fields
+  if (txn.hsn_sac_code) {
+    (form.querySelector('#editHsnSac') as HTMLInputElement).value = txn.hsn_sac_code;
+    (form.querySelector('#editGstRate') as HTMLInputElement).value = txn.gst_rate?.toString() || '';
+  }
+
+  // Trigger change events to update UI visibility
+  form.querySelectorAll('input[name="editTxnType"]').forEach(radio => {
+    if ((radio as HTMLInputElement).checked) {
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+
+  openModal('modal-edit-transaction');
+}
+
+export function getTxnIcon(type: string) {
+  switch (type) {
+    case 'income': return 'trending_up';
+    case 'expense': return 'trending_down';
+    case 'investment': return 'account_balance';
+    case 'withdrawal': return 'payments';
+    case 'settlement': return 'handshake';
+    default: return 'receipt_long';
+  }
+}
+
+export function exportTransactionsCSV() {
+  const filtered = state.transactions.filter(t => {
+    if (state.filters.type !== 'all' && t.type !== state.filters.type) return false;
+    if (state.filters.partner !== 'all' && t.partner_id !== state.filters.partner) return false;
+    if (state.filters.dateFrom && new Date(t.created_at) < new Date(state.filters.dateFrom)) return false;
+    if (state.filters.dateTo && new Date(t.created_at) > new Date(state.filters.dateTo + 'T23:59:59')) return false;
+    if (state.filters.search) {
+      const s = state.filters.search.toLowerCase();
+      if (!t.description.toLowerCase().includes(s) && !t.partner?.member_name?.toLowerCase().includes(s) && !t.service?.name?.toLowerCase().includes(s)) return false;
+    }
+    return true;
+  });
+  if (filtered.length === 0) {
+    showToast('No transactions to export', 'error');
+    return;
+  }
+
+  const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service', 'Customer Name', 'Revenue', 'Cost', 'Expense Borne By', 'Amount Received By', 'HSN/SAC', 'GST Rate', 'CGST', 'SGST', 'IGST'];
+  const rows = filtered.map(t => [
+    new Date(t.created_at).toLocaleString(),
+    t.type,
+    t.description,
+    t.amount,
+    t.partner?.member_name || 'Shop',
+    t.service?.name || '-',
+    t.customer_name || '-',
+    t.revenue_amount || '-',
+    t.cost_amount || '-',
+    t.expense_borne_by || '-',
+    t.amount_received_by || '-',
+    t.hsn_sac_code || '-',
+    t.gst_rate ? `${t.gst_rate}%` : '-',
+    t.cgst_amount || '-',
+    t.sgst_amount || '-',
+    t.igst_amount || '-',
+  ]);
+
+  const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Transactions exported successfully', 'success');
+}
+
+export function initTransactionForms() {
+  let isSubmitting = false;
+
+  document.getElementById('form-transaction')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    isSubmitting = true;
+    const form = e.target as HTMLFormElement;
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      setLoading(true);
+      const type = form.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
+      const amount = document.getElementById('txnAmount') as HTMLInputElement;
+      const desc = document.getElementById('txnDesc') as HTMLInputElement;
+      const partnerId = document.getElementById('txnPartner') as HTMLSelectElement;
+      const serviceId = document.getElementById('txnService') as HTMLSelectElement;
+      const txnDate = (document.getElementById('txnDate') as HTMLInputElement)?.value;
+      
+      const hsnSac = (document.getElementById('txnHsnSac') as HTMLInputElement)?.value;
+      const gstRate = Number((document.getElementById('txnGstRate') as HTMLInputElement)?.value);
+      const cgst = Number((document.getElementById('txnCgst') as HTMLInputElement)?.value);
+      const sgst = Number((document.getElementById('txnSgst') as HTMLInputElement)?.value);
+      const igst = Number((document.getElementById('txnIgst') as HTMLInputElement)?.value);
+
+      const organizationId = localStorage.getItem('organizationId');
+      
+      if (state.silentPartnerEnabled && type.value === 'income') {
+        const revenue = Number((document.getElementById('txnRevenue') as HTMLInputElement)?.value || 0);
+        const cost = Number((document.getElementById('txnCost') as HTMLInputElement)?.value || 0);
+        if (revenue === 0 && cost === 0) {
+          throw new Error('Please enter Revenue or Cost');
+        }
+
+        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement)?.value || '';
+        const expenseBorneBy = (document.getElementById('txnExpenseBorneBy') as HTMLSelectElement)?.value || '';
+        const amountReceivedBy = (document.getElementById('txnAmountReceivedBy') as HTMLSelectElement)?.value || '';
+        const enhancedDesc = (document.getElementById('txnDescEnhanced') as HTMLInputElement)?.value || '';
+
+        const effectiveAmount = revenue || cost;
+        const needsRefinement = (revenue === 0 && cost > 0) || (revenue > 0 && amountReceivedBy === 'pending');
+
+        const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
+        const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
+        const unitPrice = (document.getElementById('txnUnitPrice') as HTMLInputElement)?.value;
+        const unitDisplay = (document.getElementById('txnUnitDisplay') as HTMLInputElement)?.value;
+        
+        let finalDesc = enhancedDesc || desc.value || '';
+        if (useQty && qty && unitPrice) {
+          finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
+        }
+
+        const payload: any = {
+          type: 'income',
+          revenue_amount: revenue,
+          cost_amount: cost,
+          customer_name: customerName || null,
+          expense_borne_by: expenseBorneBy || null,
+          amount_received_by: amountReceivedBy || null,
+          amount: effectiveAmount,
+          description: finalDesc,
+          partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+          service_id: serviceId.value || null,
+          needs_refinement: needsRefinement,
+          created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+          status: (document.getElementById('txnStatus') as HTMLSelectElement).value as 'settled' | 'pending',
+          ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+        };
+
+        const res = await api.post(`/businesses/${organizationId}/transactions`, payload);
+        if (res.skipped) {
+          showToast('No transaction created (zero values).', 'info');
+        } else {
+          showToast(needsRefinement ? 'Transaction saved — highlighted for refinement' : 'Transaction saved', needsRefinement ? 'info' : 'success');
+        }
+      } else {
+        if (!amount.value || Number(amount.value) <= 0) {
+          throw new Error('Please enter a valid amount');
+        }
+        if (!desc.value.trim()) {
+          throw new Error('Please enter a description');
+        }
+
+        const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
+        const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
+        const unitPrice = (document.getElementById('txnUnitPrice') as HTMLInputElement)?.value;
+        const unitDisplay = (document.getElementById('txnUnitDisplay') as HTMLInputElement)?.value;
+        
+        let finalDesc = desc.value || '';
+        if (useQty && qty && unitPrice) {
+          finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
+        }
+
+        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement).value;
+        const status = (document.getElementById('txnStatus') as HTMLSelectElement).value as 'settled' | 'pending';
+
+        await api.post(`/businesses/${organizationId}/transactions`, {
+          type: type.value,
+          amount: Number(amount.value),
+          description: finalDesc,
+          partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+          service_id: serviceId.value || null,
+          created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+          customer_name: customerName || null,
+          status: status,
+          ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+        });
+        showToast('Transaction saved', 'success');
+      }
+
+      await fetchTransactionsPage(state.pagination.currentPage);
+      document.dispatchEvent(new CustomEvent('transaction-updated'));
+      
+      closeModal(form.closest('.modal-overlay') as HTMLElement);
+      form.reset();
+    } catch (error: any) {
+      showToast('Save failed: ' + (error.message || error), 'error');
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('form-edit-transaction')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    isSubmitting = true;
+    const form = e.target as HTMLFormElement;
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      setLoading(true);
+      const txnId = form.dataset.editId;
+      if (!txnId) throw new Error('Transaction ID not found');
+
+      const type = form.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
+      const amount = document.getElementById('editTxnAmount') as HTMLInputElement;
+      const desc = document.getElementById('editTxnDescription') as HTMLInputElement;
+      const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
+      const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
+      const txnDate = (document.getElementById('editTxnDate') as HTMLInputElement)?.value;
+      
+      const hsnSac = (document.getElementById('editHsnSac') as HTMLInputElement)?.value;
+      const gstRate = Number((document.getElementById('editGstRate') as HTMLInputElement)?.value);
+      const cgst = Number((document.getElementById('editCgst') as HTMLInputElement)?.value);
+      const sgst = Number((document.getElementById('editSgst') as HTMLInputElement)?.value);
+      const igst = Number((document.getElementById('editIgst') as HTMLInputElement)?.value);
+
+      const organizationId = localStorage.getItem('organizationId');
+
+      let payload: any = {
+        type: type.value,
+        amount: Number(amount.value),
+        description: desc.value,
+        partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
+        service_id: serviceId.value || null,
+        created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+        ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
+      };
+
+      if (type.value === 'income') {
+        payload.customer_name = (document.getElementById('editCustomerName') as HTMLInputElement).value || null;
+        payload.revenue_amount = Number((document.getElementById('editRevenueAmount') as HTMLInputElement).value || 0);
+        payload.cost_amount = Number((document.getElementById('editCostAmount') as HTMLInputElement).value || 0);
+        payload.amount_received_by = (document.getElementById('editAmountReceivedBy') as HTMLSelectElement).value || null;
+        payload.amount = payload.revenue_amount || payload.cost_amount;
+      } else if (type.value === 'expense') {
+        payload.expense_borne_by = (document.getElementById('editExpenseBorneBy') as HTMLSelectElement).value || null;
+        payload.status = (document.getElementById('editExpenseStatus') as HTMLSelectElement).value || 'settled';
+      }
+
+      await api.put(`/businesses/${organizationId}/transactions/${txnId}`, payload);
+      showToast('Transaction updated', 'success');
+      
+      await fetchTransactionsPage(state.pagination.currentPage);
+      document.dispatchEvent(new CustomEvent('transaction-updated'));
+
+      closeModal(form.closest('.modal-overlay') as HTMLElement);
+      form.reset();
+    } catch (error: any) {
+      showToast('Update failed: ' + (error.message || error), 'error');
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+      setLoading(false);
+    }
+  });
+
+  // Toggle Service selection based on transaction type
+  document.querySelectorAll('input[name="txnType"], input[name="editTxnType"]').forEach(radio => {
+    radio.addEventListener('change', (e) => {
+      const type = (e.target as HTMLInputElement).value;
+      const name = (e.target as HTMLInputElement).name;
+      const isEdit = name === 'editTxnType';
+      
+      const incomeDetails = document.getElementById(isEdit ? 'edit-income-details' : 'income-details');
+      if (incomeDetails) {
+        incomeDetails.style.display = type === 'income' ? 'grid' : 'none';
+      }
+
+      const enhancedFields = document.getElementById(isEdit ? 'edit-enhanced-income-fields' : 'enhanced-income-fields');
+      const showEnhanced = state.silentPartnerEnabled && type === 'income';
+      if (enhancedFields) {
+        enhancedFields.style.display = showEnhanced ? 'grid' : 'none';
+      }
+
+      // Show/hide standard amount field
+      const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
+      const standardAmount = amountInput?.closest('.form-group') as HTMLElement;
+      if (standardAmount) {
+        standardAmount.style.display = showEnhanced ? 'none' : 'block';
+      }
+      if (amountInput) {
+        amountInput.required = !showEnhanced;
+      }
+    });
+  });
+
+  // Quantity calculation logic
+  const qtyInputs = [
+    { qty: 'txnQty', price: 'txnUnitPrice', amount: 'txnAmount', use: 'txnUseQty' },
+    { qty: 'editTxnQty', price: 'editTxnUnitPrice', amount: 'editTxnAmount', use: 'editTxnUseQty' }
+  ];
+
+  qtyInputs.forEach(group => {
+    const qty = document.getElementById(group.qty) as HTMLInputElement;
+    const price = document.getElementById(group.price) as HTMLInputElement;
+    const amount = document.getElementById(group.amount) as HTMLInputElement;
+    const use = document.getElementById(group.use) as HTMLInputElement;
+
+    const calc = () => {
+      if (use?.checked && qty?.value && price?.value) {
+        const total = parseFloat(qty.value) * parseFloat(price.value);
+        if (amount) amount.value = total.toFixed(2);
+      }
+    };
+
+    qty?.addEventListener('input', calc);
+    price?.addEventListener('input', calc);
+    use?.addEventListener('change', () => {
+      const parent = use.closest('.form-group')?.nextElementSibling as HTMLElement;
+      if (parent) parent.style.display = use.checked ? 'grid' : 'none';
+      if (amount) amount.readOnly = use.checked;
+      calc();
+    });
+  });
+}
+
+export async function downloadInvoice(txnId: string) {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  try {
+    setLoading(true);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/invoices/${txnId}/json`);
+    const txn = res.transaction;
+    const orgName = res.organization?.name || 'Business';
+    const gstConfig = res.gst_config || {};
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+
+    doc.setFontSize(18);
+    doc.text('TAX INVOICE', pageWidth / 2, 20, { align: 'center' });
+
+    doc.setFontSize(10);
+    doc.text(orgName, 14, 32);
+    if (gstConfig.gstin) doc.text(`GSTIN: ${gstConfig.gstin}`, 14, 38);
+    if (gstConfig.address) doc.text(gstConfig.address, 14, 44);
+
+    const rightX = pageWidth - 14;
+    doc.text(`Invoice #: ${res.invoice_number || `INV-${txnId.substring(0, 8)}`}`, rightX, 32, { align: 'right' });
+    doc.text(`Date: ${new Date(txn.created_at).toLocaleDateString('en-IN')}`, rightX, 38, { align: 'right' });
+
+    doc.setDrawColor(200);
+    doc.line(14, 50, pageWidth - 14, 50);
+
+    const hsnCode = txn.hsn_sac_code || '-';
+    const gstRate = txn.gst_rate || 0;
+    const taxable = Number(txn.amount);
+    const cgst = Number(txn.cgst_amount || 0);
+    const sgst = Number(txn.sgst_amount || 0);
+    const igst = Number(txn.igst_amount || 0);
+    const totalTax = cgst + sgst + igst;
+
+    (doc as any).autoTable({
+      startY: 55,
+      head: [['#', 'Description', 'HSN/SAC', 'Taxable Amount', 'GST Rate', 'CGST', 'SGST', 'Total']],
+      body: [[
+        '1',
+        txn.description || txn.service?.name || 'Service',
+        hsnCode,
+        `₹${taxable.toFixed(2)}`,
+        `${gstRate}%`,
+        `₹${cgst.toFixed(2)}`,
+        `₹${sgst.toFixed(2)}`,
+        `₹${(taxable + totalTax).toFixed(2)}`
+      ]],
+      theme: 'grid',
+      headStyles: { fillColor: [41, 41, 41], textColor: [255, 255, 255], fontSize: 9 },
+      bodyStyles: { fontSize: 9 },
+      margin: { left: 14, right: 14 },
+      tableWidth: 'auto',
+    });
+
+    const finalY = (doc as any).lastAutoTable.finalY + 10;
+    doc.setFontSize(11);
+    doc.text(`Total Taxable Value: ₹${taxable.toFixed(2)}`, pageWidth - 14, finalY, { align: 'right' });
+    doc.text(`CGST: ₹${cgst.toFixed(2)}`, pageWidth - 14, finalY + 6, { align: 'right' });
+    doc.text(`SGST: ₹${sgst.toFixed(2)}`, pageWidth - 14, finalY + 12, { align: 'right' });
+
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Grand Total: ₹${(taxable + totalTax).toFixed(2)}`, pageWidth - 14, finalY + 22, { align: 'right' });
+
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.text(
+      gstRate === 0 ? 'Nil Rated' : `Amount in words: Rupees ${numberToWords(taxable + totalTax)} only`,
+      14, finalY + 30
+    );
+
+    doc.save(`invoice-${txnId.substring(0, 8)}.pdf`);
+    showToast('Invoice downloaded', 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Failed to generate invoice', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function numberToWords(n: number): string {
+  if (n === 0) return 'Zero';
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const convertBelow1000 = (num: number): string => {
+    if (num === 0) return '';
+    if (num < 20) return ones[num];
+    if (num < 100) return `${tens[Math.floor(num / 10)]} ${ones[num % 10]}`.trim();
+    const h = Math.floor(num / 100);
+    const r = num % 100;
+    return `${ones[h]} Hundred ${convertBelow1000(r)}`.trim();
+  };
+  const lakh = Math.floor(n / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const hundred = Math.floor((n % 1000));
+  let result = '';
+  if (lakh) result += `${convertBelow1000(lakh)} Lakh `;
+  if (thousand) result += `${convertBelow1000(thousand)} Thousand `;
+  if (hundred) result += convertBelow1000(hundred);
+  return result.trim();
+}
+
+export function initTransactionListeners() {
+  initTransactionForms();
+  
+  document.getElementById('export-transactions-btn')?.addEventListener('click', () => {
+    exportTransactionsCSV();
+  });
+
+  document.getElementById('txn-filter-search')?.addEventListener('input', (e) => {
+    state.filters.search = (e.target as HTMLInputElement).value;
+    fetchTransactionsPage(1);
+  });
+
+  document.getElementById('txn-filter-type')?.addEventListener('change', (e) => {
+    state.filters.type = (e.target as HTMLSelectElement).value;
+    fetchTransactionsPage(1);
+  });
+
+  document.getElementById('txn-filter-partner')?.addEventListener('change', (e) => {
+    state.filters.partner = (e.target as HTMLSelectElement).value;
+    fetchTransactionsPage(1);
+  });
+
+  document.getElementById('txn-filter-from')?.addEventListener('change', (e) => {
+    state.filters.dateFrom = (e.target as HTMLInputElement).value;
+    fetchTransactionsPage(1);
+  });
+
+  document.getElementById('txn-filter-to')?.addEventListener('change', (e) => {
+    state.filters.dateTo = (e.target as HTMLInputElement).value;
+    fetchTransactionsPage(1);
+  });
+}

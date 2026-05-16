@@ -25,6 +25,7 @@ export interface DashboardAggregation {
   balance: number;
   invested: number;
   withdrawn: number;
+  profit: number;
   monthlyIncome: { month: string; amount: number }[];
   monthlyExpenses: { month: string; amount: number }[];
   categoryBreakdown: { category: string; amount: number }[];
@@ -236,6 +237,9 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   let balance = 0;
   let invested = 0;
   let withdrawn = 0;
+  let totalRevenue = 0;
+  let totalCost = 0;
+  let totalExpenses = 0;
 
   const monthMap = new Map<string, { income: number; expense: number }>();
   const categoryMap = new Map<string, number>();
@@ -247,11 +251,13 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   for (let i = 0; i < transactions.length; i++) {
     const t = transactions[i];
     const amount = Number(t.amount);
-    const revenue = Number(t.revenue_amount || (t.type === 'income' ? amount : 0));
-    const cost = Number(t.cost_amount || (t.type === 'expense' ? amount : 0));
+    const revenue = t.revenue_amount !== undefined ? Number(t.revenue_amount) : (t.type === 'income' ? amount : 0);
+    const cost = t.cost_amount !== undefined ? Number(t.cost_amount) : (t.type === 'expense' ? amount : 0);
 
     if (t.type === 'income') {
       balance += (revenue - cost);
+      totalRevenue += revenue;
+      totalCost += cost;
     } else if (t.type === 'investment') {
       balance += amount;
       invested += amount;
@@ -260,6 +266,7 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
       withdrawn += amount;
     } else if (t.type === 'expense') {
       balance -= amount;
+      totalExpenses += amount;
     }
 
     const date = new Date(t.created_at);
@@ -307,7 +314,9 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   dateMap.forEach((count, date) => transactionTrends.push({ date, count }));
   transactionTrends.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-  return { balance, invested, withdrawn, monthlyIncome, monthlyExpenses, categoryBreakdown, recentTransactions, transactionTrends };
+  const profit = totalRevenue - totalCost - totalExpenses;
+
+  return { balance, invested, withdrawn, profit, monthlyIncome, monthlyExpenses, categoryBreakdown, recentTransactions, transactionTrends };
 }
 
 export function aggregateData(transactions: any[], members: any[], _services: any[]): AggregatedData {

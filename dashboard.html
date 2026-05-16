@@ -133,6 +133,15 @@
             <div class="stat-subtitle">Profits taken out</div>
           </div>
           
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-title">Total Net Profit</span>
+              <span class="material-icons-round stat-icon green">payments</span>
+            </div>
+            <div class="stat-value mono" id="total-profit">₹ 0.00</div>
+            <div class="stat-subtitle">Net after all costs</div>
+          </div>
+          
           <div class="stat-card" id="gst-status-card" style="display:none;">
             <div class="stat-header">
               <span class="stat-title">GST Status</span>
@@ -154,7 +163,7 @@
 
         <!-- Dashboard Charts -->
         <div class="charts-grid">
-          <div class="chart-card">
+          <div class="chart-card" data-chart="revenue">
             <div class="chart-header">
               <h3>Revenue Overview</h3>
               <button class="icon-btn export-chart-btn" data-chart="revenue" title="Export">
@@ -166,7 +175,7 @@
             </div>
           </div>
           
-          <div class="chart-card">
+          <div class="chart-card" data-chart="partners">
             <div class="chart-header">
               <h3>Partner Distribution</h3>
               <button class="icon-btn export-chart-btn" data-chart="partners" title="Export">
@@ -178,7 +187,7 @@
             </div>
           </div>
           
-          <div class="chart-card">
+          <div class="chart-card" data-chart="trends">
             <div class="chart-header">
               <h3>Transaction Trends</h3>
               <button class="icon-btn export-chart-btn" data-chart="trends" title="Export">
@@ -190,7 +199,7 @@
             </div>
           </div>
           
-          <div class="chart-card">
+          <div class="chart-card" data-chart="categories">
             <div class="chart-header">
               <h3>Category Breakdown</h3>
               <button class="icon-btn export-chart-btn" data-chart="categories" title="Export">
@@ -729,17 +738,35 @@
 
         <div class="section-container" style="margin-top:2rem;">
           <div class="section-header">
-            <h3>Display Preferences</h3>
+            <h3>Dashboard Analytics Visibility</h3>
           </div>
-          <div class="gst-settings-card">
-            <div class="toggle-switch" id="dashboard-charts-toggle">
-              <div class="toggle-track" id="dashboard-charts-toggle-track">
-                <div class="toggle-thumb" id="dashboard-charts-toggle-thumb"></div>
+          <div class="gst-settings-grid">
+            <div class="gst-settings-card">
+              <div class="toggle-switch" id="toggle-chart-revenue">
+                <div class="toggle-track" id="track-chart-revenue"><div class="toggle-thumb"></div></div>
+                <span class="gst-settings-label">Revenue & Expenses</span>
               </div>
-              <span class="gst-settings-label">Show Dashboard Charts</span>
             </div>
-            <p class="hint-text" style="margin-top:10px;">Toggle visibility of analytics charts on the main dashboard for a cleaner interface.</p>
+            <div class="gst-settings-card">
+              <div class="toggle-switch" id="toggle-chart-partners">
+                <div class="toggle-track" id="track-chart-partners"><div class="toggle-thumb"></div></div>
+                <span class="gst-settings-label">Partner Distribution</span>
+              </div>
+            </div>
+            <div class="gst-settings-card">
+              <div class="toggle-switch" id="toggle-chart-trends">
+                <div class="toggle-track" id="track-chart-trends"><div class="toggle-thumb"></div></div>
+                <span class="gst-settings-label">Transaction Trends</span>
+              </div>
+            </div>
+            <div class="gst-settings-card">
+              <div class="toggle-switch" id="toggle-chart-categories">
+                <div class="toggle-track" id="track-chart-categories"><div class="toggle-thumb"></div></div>
+                <span class="gst-settings-label">Category Breakdown</span>
+              </div>
+            </div>
           </div>
+          <p class="hint-text" style="margin-top:15px;">Customize your dashboard by toggling individual analytics charts.</p>
         </div>
 
         <div class="section-container" style="margin-top:2rem;">
@@ -1213,20 +1240,74 @@
   <div class="modal-overlay" id="modal-settle">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>Settle Up</h3>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="avatar" style="background:var(--glow-info); color:var(--info);"><span class="material-icons-round">handshake</span></div>
+          <div>
+            <h3 style="margin:0;">Record Settlement</h3>
+            <p style="font-size:0.7rem; color:var(--mutedForeground); margin:0;">Record P2P or P2B cash flow</p>
+          </div>
+        </div>
         <button class="icon-btn close-modal"><span class="material-icons-round">close</span></button>
       </div>
-      <div class="modal-body text-center">
-        <div class="settle-animation">
-          <span class="material-icons-round huge-icon">sync_alt</span>
-        </div>
-        <h4 id="settle-instruction">--</h4>
-        <p class="settle-desc">This will record a transfer between the partners to balance the investments and withdrawals perfectly.</p>
-        
-        <div class="form-actions center-actions">
-          <button type="button" class="btn btn-secondary close-modal">Cancel</button>
-          <button type="button" class="btn btn-primary" id="confirm-settle-btn">Confirm Settlement</button>
-        </div>
+      <div class="modal-body">
+        <form id="form-settle-p2p">
+          <div class="form-group">
+            <label>Settlement Type</label>
+            <div class="type-radio-group">
+              <label class="type-radio">
+                <input type="radio" name="settleFlowType" value="p2p" checked />
+                <span>P2P (Partner to Partner)</span>
+              </label>
+              <label class="type-radio">
+                <input type="radio" name="settleFlowType" value="p2b" />
+                <span>P2B (Partner to Business)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label id="settle-from-label">From (Payer)</label>
+              <select id="settleFromPartner" required>
+                <!-- Filled via JS -->
+              </select>
+            </div>
+            <div class="form-group">
+              <label id="settle-to-label">To (Receiver)</label>
+              <select id="settleToPartner" required>
+                <!-- Filled via JS -->
+                <option value="business">Business Account</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Amount (₹)</label>
+              <input type="number" id="settleAmount" placeholder="0.00" required min="1" step="0.01" />
+            </div>
+            <div class="form-group">
+              <label>Purpose</label>
+              <select id="settlePurpose">
+                <option value="reimbursement">Cost Reimbursement (P2P)</option>
+                <option value="profit_share">Profit Distribution</option>
+                <option value="revenue_sharing">Revenue Sharing</option>
+                <option value="investment">Capital Investment</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Notes / Remarks</label>
+            <input type="text" id="settleNotes" placeholder="e.g. Settle stock cost share" />
+          </div>
+
+          <div class="form-actions" style="margin-top:2rem;">
+            <button type="button" class="btn btn-secondary close-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Record Settlement</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

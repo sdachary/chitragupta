@@ -1,0 +1,233 @@
+import { state } from '../state';
+import { api } from '../api';
+import { showToast, setLoading, escHtml, formatMoney } from '../utils';
+import { renderDashboard } from './dashboard';
+
+export async function downloadInvoice(txnId: string) {
+  try {
+    setLoading(true);
+    const organizationId = localStorage.getItem('organizationId');
+    const blob: any = await api.get(`/v1/organizations/${organizationId}/transactions/${txnId}/invoice`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Invoice-${txnId}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    showToast('Invoice downloaded', 'success');
+  } catch (err) {
+    showToast('Failed to download invoice', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+export function applyGstSettings() {
+  const taxComplianceNav = document.querySelector('[data-target="tax-compliance"]') as HTMLElement;
+  const gstEnableToggleTrack = document.getElementById('gst-toggle-track');
+  const gstEnableToggleThumb = document.getElementById('gst-toggle-thumb');
+  const gstDetailsSection = document.getElementById('gst-details-section');
+  const gstTxnFields = document.getElementById('gst-txn-fields');
+  const gstEditTxnFields = document.getElementById('gst-edit-txn-fields');
+
+  if (state.gstEnabled) {
+    taxComplianceNav?.classList.add('active');
+    gstEnableToggleTrack?.classList.add('active');
+    gstEnableToggleThumb?.classList.add('active');
+    if (gstDetailsSection) gstDetailsSection.style.display = 'block';
+    if (gstTxnFields) gstTxnFields.style.display = 'grid';
+    if (gstEditTxnFields) gstEditTxnFields.style.display = 'grid';
+
+    const gstinInput = document.getElementById('gstin') as HTMLInputElement;
+    const hsnInput = document.getElementById('default-hsn-sac') as HTMLInputElement;
+    const rateInput = document.getElementById('default-gst-rate') as HTMLInputElement;
+
+    if (gstinInput) gstinInput.value = state.gstin;
+    if (hsnInput) hsnInput.value = state.defaultHsnSac;
+    if (rateInput) rateInput.value = String(state.defaultGstRate);
+  } else {
+    gstEnableToggleTrack?.classList.remove('active');
+    gstEnableToggleThumb?.classList.remove('active');
+    if (gstDetailsSection) gstDetailsSection.style.display = 'none';
+    if (gstTxnFields) gstTxnFields.style.display = 'none';
+    if (gstEditTxnFields) gstEditTxnFields.style.display = 'none';
+  }
+  renderDashboard();
+}
+
+export function applySilentPartnerSettings() {
+  const silentToggleTrack = document.getElementById('silent-partner-toggle-track');
+  const silentToggleThumb = document.getElementById('silent-partner-toggle-thumb');
+
+  if (state.silentPartnerEnabled) {
+    silentToggleTrack?.classList.add('active');
+    silentToggleThumb?.classList.add('active');
+  } else {
+    silentToggleTrack?.classList.remove('active');
+    silentToggleThumb?.classList.remove('active');
+  }
+}
+
+export function renderTaxSummary() {
+  const taxableValue = state.transactions.filter(t => t.type === 'income' && t.gst_rate).reduce((acc, t) => acc + Number(t.amount), 0);
+  const totalCgst = state.transactions.reduce((acc, t) => acc + Number(t.cgst_amount || 0), 0);
+  const totalSgst = state.transactions.reduce((acc, t) => acc + Number(t.sgst_amount || 0), 0);
+  const totalIgst = state.transactions.reduce((acc, t) => acc + Number(t.igst_amount || 0), 0);
+  const totalTds = state.tdsTotal;
+
+  const netTaxPayable = (totalCgst + totalSgst + totalIgst) - totalTds;
+
+  const taxableEl = document.getElementById('tax-summary-taxable');
+  const cgstEl = document.getElementById('tax-summary-cgst');
+  const sgstEl = document.getElementById('tax-summary-sgst');
+  const igstEl = document.getElementById('tax-summary-igst');
+  const tdsEl = document.getElementById('tax-summary-tds');
+  const netEl = document.getElementById('tax-summary-net-payable');
+
+  if (taxableEl) taxableEl.textContent = formatMoney(taxableValue);
+  if (cgstEl) cgstEl.textContent = formatMoney(totalCgst);
+  if (sgstEl) sgstEl.textContent = formatMoney(totalSgst);
+  if (igstEl) igstEl.textContent = formatMoney(totalIgst);
+  if (tdsEl) tdsEl.textContent = formatMoney(totalTds);
+  if (netEl) netEl.textContent = formatMoney(netTaxPayable);
+}
+
+export async function loadTdsEntries() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  try {
+    const res: any = await api.get(`/v1/organizations/${organizationId}/tds`);
+    const entries = res.tdsEntries || [];
+    state.tdsTotal = res.totalTds || 0;
+
+    const tbody = document.getElementById('tds-entries-body');
+    if (!tbody) return;
+
+    if (entries.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No TDS entries yet.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = entries.map((t: any) => `
+      <tr>
+        <td>${escHtml(t.recipient_name || '-')}</td>
+        <td><span class="badge badge-section">${t.section_code || '-'}</span></td>
+        <td>${formatMoney(Number(t.amount))}</td>
+        <td>${t.tds_rate}%</td>
+        <td>${formatMoney(Number(t.tds_amount))}</td>
+        <td>${escHtml(t.filing_period || '-')}</td>
+        <td>${new Date(t.created_at).toLocaleDateString()}</td>
+      </tr>
+    `).join('');
+    renderTaxSummary();
+  } catch (err) {
+    // Silent fail
+  }
+}
+
+export async function runReconciliation() {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+
+  try {
+    setLoading(true);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/reconciliation`);
+    const container = document.getElementById('reconciliation-results');
+    if (!container) return;
+
+    container.style.display = 'block';
+
+    if (res.healthy) {
+      container.innerHTML = '<div class="recon-healthy"><span class="material-icons-round" style="font-size:2rem;display:block;margin-bottom:0.5rem;">check_circle</span>All checks passed — your books are healthy.</div>';
+      return;
+    }
+
+    container.innerHTML = `
+      <div style="margin-bottom:1rem;font-size:0.875rem;font-weight:600;">Found ${res.total} issue(s)</div>
+      ${res.issues.map((issue: any) => `
+        <div class="recon-issue recon-${issue.severity}">
+          <span class="recon-severity ${issue.severity}">${escHtml(issue.severity)}</span>
+          <div>
+            <div style="font-weight:600;text-transform:capitalize;margin-bottom:2px;">${escHtml(issue.type.replace(/_/g, ' '))}</div>
+            <div style="color:var(--mutedForeground);">${escHtml(issue.message)}</div>
+          </div>
+        </div>
+      `).join('')}
+    `;
+    showToast('Reconciliation complete', 'success');
+  } catch (err) {
+    showToast('Reconciliation check failed', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+export function calculateAndDisplayGst(amountId: string, rateId: string, cgstId: string, sgstId: string, igstId: string) {
+  const amount = Number((document.getElementById(amountId) as HTMLInputElement)?.value || 0);
+  const rate = Number((document.getElementById(rateId) as HTMLInputElement)?.value || 0);
+  
+  const totalGst = (amount * rate) / 100;
+  const halfGst = totalGst / 2;
+
+  const cgstInput = document.getElementById(cgstId) as HTMLInputElement;
+  const sgstInput = document.getElementById(sgstId) as HTMLInputElement;
+  const igstInput = document.getElementById(igstId) as HTMLInputElement;
+
+  if (cgstInput) cgstInput.value = halfGst.toFixed(2);
+  if (sgstInput) sgstInput.value = halfGst.toFixed(2);
+  if (igstInput) igstInput.value = '0.00';
+}
+
+export function initComplianceListeners() {
+  document.getElementById('gst-toggle-track')?.addEventListener('click', async () => {
+    state.gstEnabled = !state.gstEnabled;
+    localStorage.setItem('gstEnabled', String(state.gstEnabled));
+    applyGstSettings();
+    showToast(`GST Compliance ${state.gstEnabled ? 'Enabled' : 'Disabled'}`, 'success');
+  });
+
+  document.getElementById('save-gst-settings-btn')?.addEventListener('click', async () => {
+    const gstin = (document.getElementById('gstin') as HTMLInputElement).value;
+    const hsn = (document.getElementById('default-hsn-sac') as HTMLInputElement).value;
+    const rate = (document.getElementById('default-gst-rate') as HTMLInputElement).value;
+
+    state.gstin = gstin;
+    state.defaultHsnSac = hsn;
+    state.defaultGstRate = Number(rate);
+
+    localStorage.setItem('gstin', gstin);
+    localStorage.setItem('defaultHsnSac', hsn);
+    localStorage.setItem('defaultGstRate', rate);
+
+    showToast('GST Settings saved', 'success');
+    renderTaxSummary();
+  });
+
+  document.getElementById('silent-partner-enable-toggle')?.addEventListener('click', () => {
+    state.silentPartnerEnabled = !state.silentPartnerEnabled;
+    localStorage.setItem('silentPartnerEnabled', String(state.silentPartnerEnabled));
+    applySilentPartnerSettings();
+    showToast(`Silent Partner mode ${state.silentPartnerEnabled ? 'Enabled' : 'Disabled'}`, 'success');
+  });
+
+  document.getElementById('run-reconciliation-btn')?.addEventListener('click', runReconciliation);
+
+  document.getElementById('add-tds-btn')?.addEventListener('click', () => {
+    // Logic for adding TDS entry would go here
+    showToast('TDS entry added (simulated)', 'info');
+  });
+
+  const gstrYearSelects = document.querySelectorAll('.gstr-year-select');
+  const currentYear = new Date().getFullYear();
+  gstrYearSelects.forEach(sel => {
+    for (let y = currentYear; y >= currentYear - 5; y--) {
+      const opt = document.createElement('option');
+      opt.value = String(y);
+      opt.textContent = String(y);
+      if (y === currentYear) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  });
+}
