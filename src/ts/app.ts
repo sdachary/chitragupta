@@ -1,4 +1,6 @@
 import { showToast, setLoading } from './ui-utils';
+import { auth } from './auth';
+
 import { state } from './state';
 import { 
   initDashboardListeners, 
@@ -166,6 +168,9 @@ window.addEventListener('click', (e) => {
     (e.target as HTMLElement).classList.remove('active');
   }
 });
+
+// Logout button
+document.getElementById('logout-btn')?.addEventListener('click', () => auth.logout());
 
 // App Startup
 document.addEventListener('DOMContentLoaded', init);
