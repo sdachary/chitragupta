@@ -230,34 +230,54 @@ export function openEditTransactionModal(txnId: string) {
     return;
   }
 
+  // Settlement transactions are system-generated and cannot be edited
+  if (txn.type === 'settlement') {
+    showToast('Settlement transactions cannot be edited', 'info');
+    return;
+  }
+
   const form = document.getElementById('form-edit-transaction') as HTMLFormElement;
   if (!form) return;
 
   form.dataset.editId = txnId;
   
-  // Fill basic fields
-  (form.querySelector('[name="editTxnType"][value="' + txn.type + '"]') as HTMLInputElement).checked = true;
-  (form.querySelector('#editTxnAmount') as HTMLInputElement).value = txn.amount.toString();
-  (form.querySelector('#editTxnDescription') as HTMLInputElement).value = txn.description;
-  (form.querySelector('#editTxnPartner') as HTMLSelectElement).value = txn.partner_id || '';
-  (form.querySelector('#editTxnService') as HTMLSelectElement).value = txn.service_id || '';
-  (form.querySelector('#editTxnDate') as HTMLInputElement).value = new Date(txn.created_at).toISOString().split('T')[0];
+  // Fill basic fields — null-safe so missing elements never crash
+  const typeRadio = form.querySelector(`[name="editTxnType"][value="${txn.type}"]`) as HTMLInputElement | null;
+  if (typeRadio) typeRadio.checked = true;
+  const amountEl = form.querySelector('#editTxnAmount') as HTMLInputElement | null;
+  if (amountEl) amountEl.value = txn.amount.toString();
+  const descEl = form.querySelector('#editTxnDescription') as HTMLInputElement | null;
+  if (descEl) descEl.value = txn.description || '';
+  const partnerEl = form.querySelector('#editTxnPartner') as HTMLSelectElement | null;
+  if (partnerEl) partnerEl.value = txn.partner_id || '';
+  const serviceEl = form.querySelector('#editTxnService') as HTMLSelectElement | null;
+  if (serviceEl) serviceEl.value = txn.service_id || '';
+  const dateEl = form.querySelector('#editTxnDate') as HTMLInputElement | null;
+  if (dateEl) dateEl.value = new Date(txn.created_at).toISOString().split('T')[0];
 
   // Enhanced fields
   if (txn.type === 'income') {
-    (form.querySelector('#editCustomerName') as HTMLInputElement).value = txn.customer_name || '';
-    (form.querySelector('#editRevenueAmount') as HTMLInputElement).value = txn.revenue_amount?.toString() || '';
-    (form.querySelector('#editCostAmount') as HTMLInputElement).value = txn.cost_amount?.toString() || '';
-    (form.querySelector('#editAmountReceivedBy') as HTMLSelectElement).value = txn.amount_received_by || '';
+    const custEl = form.querySelector('#editCustomerName') as HTMLInputElement | null;
+    if (custEl) custEl.value = txn.customer_name || '';
+    const revEl = form.querySelector('#editRevenueAmount') as HTMLInputElement | null;
+    if (revEl) revEl.value = txn.revenue_amount?.toString() || '';
+    const costEl = form.querySelector('#editCostAmount') as HTMLInputElement | null;
+    if (costEl) costEl.value = txn.cost_amount?.toString() || '';
+    const recvEl = form.querySelector('#editAmountReceivedBy') as HTMLSelectElement | null;
+    if (recvEl) recvEl.value = txn.amount_received_by || '';
   } else if (txn.type === 'expense') {
-    (form.querySelector('#editExpenseBorneBy') as HTMLSelectElement).value = txn.expense_borne_by || '';
-    (form.querySelector('#editExpenseStatus') as HTMLSelectElement).value = txn.status || 'settled';
+    const borneEl = form.querySelector('#editExpenseBorneBy') as HTMLSelectElement | null;
+    if (borneEl) borneEl.value = txn.expense_borne_by || '';
+    const statusEl = form.querySelector('#editExpenseStatus') as HTMLSelectElement | null;
+    if (statusEl) statusEl.value = txn.status || 'settled';
   }
 
   // GST fields
   if (txn.hsn_sac_code) {
-    (form.querySelector('#editHsnSac') as HTMLInputElement).value = txn.hsn_sac_code;
-    (form.querySelector('#editGstRate') as HTMLInputElement).value = txn.gst_rate?.toString() || '';
+    const hsnEl = form.querySelector('#editHsnSac') as HTMLInputElement | null;
+    if (hsnEl) hsnEl.value = txn.hsn_sac_code;
+    const gstEl = form.querySelector('#editGstRate') as HTMLInputElement | null;
+    if (gstEl) gstEl.value = txn.gst_rate?.toString() || '';
   }
 
   // Trigger change events to update UI visibility
