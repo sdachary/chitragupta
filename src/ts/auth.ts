@@ -71,7 +71,7 @@ export const auth = {
 
   logout: async () => {
     try {
-      await api.post('/api/logout', {});
+      await api.post('/logout', {});
     } catch (e) {
       console.error('Logout audit failed', e);
     }
