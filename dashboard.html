@@ -799,10 +799,18 @@
           </div>
 
           <div class="form-group" id="income-details" style="display:none;">
-            <label>Service Type</label>
-            <select id="txnService" style="margin-bottom:12px;">
-              <!-- Populated via JS -->
-            </select>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div class="form-group">
+                <label>Customer Name</label>
+                <input type="text" id="txnCustomerName" placeholder="e.g. Walk-in Customer">
+              </div>
+              <div class="form-group">
+                <label>Service Type</label>
+                <select id="txnService">
+                  <!-- Populated via JS -->
+                </select>
+              </div>
+            </div>
             
             <div id="qty-group" style="display:none;">
               <label>Quantity / Pages</label>
@@ -811,10 +819,6 @@
           </div>
 
           <div class="form-group" id="enhanced-income-fields" style="display:none;">
-            <div class="form-group">
-              <label>Customer Name</label>
-              <input type="text" id="txnCustomerName" placeholder="e.g. Walk-in Customer">
-            </div>
             <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
               <div class="form-group">
                 <label>Revenue (₹)</label>
@@ -925,17 +929,21 @@
           </div>
 
           <div class="form-group" id="edit-income-details" style="display:none;">
-            <label>Service Type</label>
-            <select id="editTxnService" style="margin-bottom:12px;">
-              <!-- Populated via JS -->
-            </select>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div class="form-group">
+                <label>Customer Name</label>
+                <input type="text" id="editTxnCustomerName" placeholder="e.g. Walk-in Customer">
+              </div>
+              <div class="form-group">
+                <label>Service Type</label>
+                <select id="editTxnService">
+                  <!-- Populated via JS -->
+                </select>
+              </div>
+            </div>
           </div>
 
           <div class="form-group" id="edit-enhanced-income-fields" style="display:none;">
-            <div class="form-group">
-              <label>Customer Name</label>
-              <input type="text" id="editTxnCustomerName" placeholder="e.g. Walk-in Customer">
-            </div>
             <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
               <div class="form-group">
                 <label>Revenue (₹)</label>

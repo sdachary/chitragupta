@@ -34,7 +34,12 @@
       <label for="email" class="sr-only">Email address</label>
       <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
       <label for="password" class="sr-only">Password</label>
-      <input type="password" id="password" placeholder="Password (min 8 characters)" required autocomplete="new-password" aria-describedby="error-msg">
+      <div class="password-wrapper">
+        <input type="password" id="password" placeholder="Password (min 8 characters)" required autocomplete="new-password" aria-describedby="error-msg">
+        <button type="button" class="password-toggle" id="signup-pw-toggle" aria-label="Toggle password visibility">
+          <span class="material-icons-round">visibility_off</span>
+        </button>
+      </div>
       <button type="submit" id="submit-btn" aria-busy="false">Signup</button>
     </form>
     <p>Already have an account? <a href="login.html">Login</a></p>
@@ -71,6 +76,18 @@
     const form = document.getElementById('signup-form');
     const btn = document.getElementById('submit-btn');
     const errorEl = document.getElementById('error-msg');
+
+    document.getElementById('signup-pw-toggle')?.addEventListener('click', () => {
+      const pw = document.getElementById('password');
+      const icon = document.querySelector('#signup-pw-toggle .material-icons-round');
+      if (pw.type === 'password') {
+        pw.type = 'text';
+        if (icon) icon.textContent = 'visibility';
+      } else {
+        pw.type = 'password';
+        if (icon) icon.textContent = 'visibility_off';
+      }
+    });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

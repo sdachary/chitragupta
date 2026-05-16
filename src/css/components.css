@@ -1107,6 +1107,43 @@ select {
   border-color: var(--accent);
 }
 
+.password-wrapper {
+  position: relative;
+  width: 100%;
+  margin-bottom: 1.25rem;
+}
+
+.password-wrapper input {
+  padding-right: 3rem;
+  margin-bottom: 0;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--mutedForeground);
+  cursor: pointer;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  border-radius: 6px;
+  transition: color 0.15s ease;
+}
+
+.password-toggle:hover {
+  color: var(--foreground);
+}
+
+.password-toggle .material-icons-round {
+  font-size: 1.25rem;
+}
+
 .auth-container button {
   width: 100%;
   padding: 1rem;

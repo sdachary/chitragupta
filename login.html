@@ -31,7 +31,12 @@
       <label for="email" class="sr-only">Email address</label>
       <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
       <label for="password" class="sr-only">Password</label>
-      <input type="password" id="password" placeholder="Password" required autocomplete="current-password" aria-describedby="error-msg">
+      <div class="password-wrapper">
+        <input type="password" id="password" placeholder="Password" required autocomplete="current-password" aria-describedby="error-msg">
+        <button type="button" class="password-toggle" id="login-pw-toggle" aria-label="Toggle password visibility">
+          <span class="material-icons-round">visibility_off</span>
+        </button>
+      </div>
       <button type="submit" id="submit-btn" aria-busy="false">Login</button>
       <p class="forgot-link"><a href="#" id="forgot-link">Forgot Password?</a></p>
     </form>
@@ -116,6 +121,18 @@
       } finally {
         btn.classList.remove('btn-loading');
         btn.setAttribute('aria-busy', 'false');
+      }
+    });
+
+    document.getElementById('login-pw-toggle')?.addEventListener('click', () => {
+      const pw = document.getElementById('password');
+      const icon = document.querySelector('#login-pw-toggle .material-icons-round');
+      if (pw.type === 'password') {
+        pw.type = 'text';
+        if (icon) icon.textContent = 'visibility';
+      } else {
+        pw.type = 'password';
+        if (icon) icon.textContent = 'visibility_off';
       }
     });
 

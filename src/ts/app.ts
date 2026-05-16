@@ -1366,6 +1366,37 @@ function setupEventListeners() {
     });
   });
 
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-overlay.active').forEach(modal => {
+        closeModal(modal as HTMLElement);
+      });
+    }
+  });
+
+  document.querySelectorAll('.modal-overlay').forEach(modal => {
+    modal.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        const focusable = modal.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last?.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            e.preventDefault();
+            first?.focus();
+          }
+        }
+      }
+    });
+  });
+
   // Logout
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     auth.logout();
@@ -1636,8 +1667,13 @@ function setupEventListeners() {
     }
   });
 
+  let isEditSubmitting = false;
   document.getElementById('form-edit-transaction')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isEditSubmitting) return;
+    isEditSubmitting = true;
+    const editSubmitBtn = (e.target as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (editSubmitBtn) editSubmitBtn.disabled = true;
     const form = e.target as HTMLFormElement;
     const txnId = form.dataset.id;
     const type = document.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
@@ -1706,6 +1742,8 @@ function setupEventListeners() {
     } catch (error) {
       showToast('Failed to update transaction: ' + (error as Error).message, 'error');
     } finally {
+      isEditSubmitting = false;
+      if (editSubmitBtn) editSubmitBtn.disabled = false;
       setLoading(false);
     }
   });

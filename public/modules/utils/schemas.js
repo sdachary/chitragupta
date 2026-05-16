@@ -69,7 +69,7 @@ export const TransactionSchema = z.object({
   igst_amount: z.number().min(0).optional(),
   invoice_type: z.enum(['regular', 'bill_of_supply', 'export', 'sez', 'nil_rated', 'reverse_charge']).optional(),
   place_of_supply: z.string().optional(),
-  customer_name: z.string().optional(),
+  customer_name: z.string().nullable().optional(),
   revenue_amount: z.number().min(0).optional(),
   cost_amount: z.number().min(0).optional(),
   expense_borne_by: z.string().uuid().nullable().optional(),
