@@ -503,7 +503,7 @@ export function initTransactionForms() {
         payload.status = (document.getElementById('editExpenseStatus') as HTMLSelectElement).value || 'settled';
       }
 
-      await api.put(`/businesses/${organizationId}/transactions/${txnId}`, payload);
+      await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, payload);
       showToast('Transaction updated', 'success');
       
       await fetchTransactionsPage(state.pagination.currentPage);
