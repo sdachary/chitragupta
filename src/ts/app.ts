@@ -1496,7 +1496,10 @@ function setupEventListeners() {
         const unitPriceInput = document.getElementById(isEdit ? 'editTxnUnitPrice' : 'txnUnitPrice') as HTMLInputElement;
         const unitDisplay = document.getElementById(isEdit ? 'editTxnUnitDisplay' : 'txnUnitDisplay') as HTMLInputElement;
         
+        const revenueInput = document.getElementById(isEdit ? 'editTxnRevenue' : 'txnRevenue') as HTMLInputElement;
+        
         amountInput.value = String(service.price_per_unit);
+        if (revenueInput) revenueInput.value = String(service.price_per_unit);
         descInput.value = service.name;
         if (unitPriceInput) unitPriceInput.value = String(service.price_per_unit);
         if (unitDisplay) unitDisplay.value = service.unit || '';
@@ -1533,7 +1536,12 @@ function setupEventListeners() {
       if (useQtyCheckbox?.checked) {
         const qty = Number(qtyInput.value) || 0;
         const price = Number(unitPriceInput.value) || 0;
-        amountInput.value = (qty * price).toFixed(2);
+        const total = (qty * price).toFixed(2);
+        amountInput.value = total;
+        
+        const revenueInput = document.getElementById(`${prefix}Revenue`) as HTMLInputElement;
+        if (revenueInput) revenueInput.value = total;
+
         if (state.gstEnabled) {
           calculateAndDisplayGst(`${prefix}Amount`, `${prefix}GstRate`, `${prefix}Cgst`, `${prefix}Sgst`, `${prefix}Igst`);
         }
@@ -1629,69 +1637,41 @@ function setupEventListeners() {
     e.preventDefault();
     if (isSubmitting) return;
     isSubmitting = true;
-    const submitBtn = (e.target as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    const form = e.target as HTMLFormElement;
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
-    const type = document.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
-    const amount = document.getElementById('txnAmount') as HTMLInputElement;
-    const desc = document.getElementById('txnDesc') as HTMLInputElement;
-    const partnerId = document.getElementById('txnPartner') as HTMLSelectElement;
-    const serviceId = document.getElementById('txnService') as HTMLSelectElement;
-    const txnDate = (document.getElementById('txnDate') as HTMLInputElement)?.value;
-    
-    const hsnSac = (document.getElementById('txnHsnSac') as HTMLInputElement)?.value;
-    const gstRate = Number((document.getElementById('txnGstRate') as HTMLInputElement)?.value);
-    const cgst = Number((document.getElementById('txnCgst') as HTMLInputElement)?.value);
-    const sgst = Number((document.getElementById('txnSgst') as HTMLInputElement)?.value);
-    const igst = Number((document.getElementById('txnIgst') as HTMLInputElement)?.value);
-
-    // Manual Validation for hidden fields
-    if (state.silentPartnerEnabled && type.value === 'income') {
-      const revenue = Number((document.getElementById('txnRevenue') as HTMLInputElement)?.value || 0);
-      const cost = Number((document.getElementById('txnCost') as HTMLInputElement)?.value || 0);
-      if (revenue === 0 && cost === 0) {
-        showToast('Please enter Revenue or Cost', 'error');
-        isSubmitting = false;
-        if (submitBtn) submitBtn.disabled = false;
-        return;
-      }
-    } else {
-      if (!amount.value || Number(amount.value) <= 0) {
-        showToast('Please enter a valid amount', 'error');
-        isSubmitting = false;
-        if (submitBtn) submitBtn.disabled = false;
-        return;
-      }
-      if (!desc.value.trim()) {
-        showToast('Please enter a description', 'error');
-        isSubmitting = false;
-        if (submitBtn) submitBtn.disabled = false;
-        return;
-      }
-    }
 
     try {
       setLoading(true);
+      const type = form.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
+      const amount = document.getElementById('txnAmount') as HTMLInputElement;
+      const desc = document.getElementById('txnDesc') as HTMLInputElement;
+      const partnerId = document.getElementById('txnPartner') as HTMLSelectElement;
+      const serviceId = document.getElementById('txnService') as HTMLSelectElement;
+      const txnDate = (document.getElementById('txnDate') as HTMLInputElement)?.value;
+      
+      const hsnSac = (document.getElementById('txnHsnSac') as HTMLInputElement)?.value;
+      const gstRate = Number((document.getElementById('txnGstRate') as HTMLInputElement)?.value);
+      const cgst = Number((document.getElementById('txnCgst') as HTMLInputElement)?.value);
+      const sgst = Number((document.getElementById('txnSgst') as HTMLInputElement)?.value);
+      const igst = Number((document.getElementById('txnIgst') as HTMLInputElement)?.value);
+
       const organizationId = localStorage.getItem('organizationId');
       
       if (state.silentPartnerEnabled && type.value === 'income') {
-        // Enhanced income with silent partner fields
-        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement)?.value || '';
         const revenue = Number((document.getElementById('txnRevenue') as HTMLInputElement)?.value || 0);
         const cost = Number((document.getElementById('txnCost') as HTMLInputElement)?.value || 0);
+        if (revenue === 0 && cost === 0) {
+          throw new Error('Please enter Revenue or Cost');
+        }
+
+        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement)?.value || '';
         const expenseBorneBy = (document.getElementById('txnExpenseBorneBy') as HTMLSelectElement)?.value || '';
         const amountReceivedBy = (document.getElementById('txnAmountReceivedBy') as HTMLSelectElement)?.value || '';
         const enhancedDesc = (document.getElementById('txnDescEnhanced') as HTMLInputElement)?.value || '';
 
-        // Scenario 1: Revenue=0 AND Cost=0 → no effect
-        if (revenue === 0 && cost === 0) {
-          showToast('Both revenue and cost are zero. No transaction created.', 'error');
-          return;
-        }
-
         const effectiveAmount = revenue || cost;
-        const needsRefinement = 
-          (revenue === 0 && cost > 0) || // Scenario 2
-          (revenue > 0 && amountReceivedBy === 'pending'); // Scenario 4
+        const needsRefinement = (revenue === 0 && cost > 0) || (revenue > 0 && amountReceivedBy === 'pending');
 
         const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
         const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
@@ -1722,15 +1702,17 @@ function setupEventListeners() {
         const res = await api.post(`/businesses/${organizationId}/transactions`, payload);
         if (res.skipped) {
           showToast('No transaction created (zero values).', 'info');
-          return;
+        } else {
+          showToast(needsRefinement ? 'Transaction saved — highlighted for refinement' : 'Transaction saved', needsRefinement ? 'info' : 'success');
+        }
+      } else {
+        if (!amount.value || Number(amount.value) <= 0) {
+          throw new Error('Please enter a valid amount');
+        }
+        if (!desc.value.trim()) {
+          throw new Error('Please enter a description');
         }
 
-        let msg = 'Transaction saved';
-        if (needsRefinement) {
-          msg += ' — highlighted for refinement';
-        }
-        showToast(msg, needsRefinement ? 'info' : 'success');
-      } else {
         const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
         const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
         const unitPrice = (document.getElementById('txnUnitPrice') as HTMLInputElement)?.value;
@@ -1741,7 +1723,6 @@ function setupEventListeners() {
           finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
         }
 
-        // Standard transaction
         await api.post(`/businesses/${organizationId}/transactions`, {
           type: type.value,
           amount: Number(amount.value),
@@ -1758,10 +1739,10 @@ function setupEventListeners() {
       state.transactions = updatedTxns.transactions ?? [];
       await fetchTransactionsPage(state.pagination.currentPage);
       render();
-      closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
-      (e.target as HTMLFormElement).reset();
-    } catch (error) {
-      showToast('Failed to save transaction: ' + (error as Error).message, 'error');
+      closeModal(form.closest('.modal-overlay') as HTMLElement);
+      form.reset();
+    } catch (error: any) {
+      showToast('Save failed: ' + (error.message || error), 'error');
     } finally {
       isSubmitting = false;
       if (submitBtn) submitBtn.disabled = false;
@@ -1774,56 +1755,38 @@ function setupEventListeners() {
     e.preventDefault();
     if (isEditSubmitting) return;
     isEditSubmitting = true;
-    const editSubmitBtn = (e.target as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (editSubmitBtn) editSubmitBtn.disabled = true;
     const form = e.target as HTMLFormElement;
-    const txnId = form.dataset.id;
-    const type = document.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
-    const amount = document.getElementById('editTxnAmount') as HTMLInputElement;
-    const desc = document.getElementById('editTxnDesc') as HTMLInputElement;
-    const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
-    const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
-    const txnDate = (document.getElementById('editTxnDate') as HTMLInputElement)?.value;
-
-    const hsnSac = (document.getElementById('editTxnHsnSac') as HTMLInputElement)?.value;
-    const gstRate = Number((document.getElementById('editTxnGstRate') as HTMLInputElement)?.value);
-    const cgst = Number((document.getElementById('editTxnCgst') as HTMLInputElement)?.value);
-    const sgst = Number((document.getElementById('editTxnSgst') as HTMLInputElement)?.value);
-    const igst = Number((document.getElementById('editTxnIgst') as HTMLInputElement)?.value);
-
-    // Manual Validation for hidden fields
-    if (state.silentPartnerEnabled && type.value === 'income') {
-      const revenue = Number((document.getElementById('editTxnRevenue') as HTMLInputElement)?.value || 0);
-      const cost = Number((document.getElementById('editTxnCost') as HTMLInputElement)?.value || 0);
-      if (revenue === 0 && cost === 0) {
-        showToast('Please enter Revenue or Cost', 'error');
-        isEditSubmitting = false;
-        if (editSubmitBtn) editSubmitBtn.disabled = false;
-        return;
-      }
-    } else {
-      if (!amount.value || Number(amount.value) <= 0) {
-        showToast('Please enter a valid amount', 'error');
-        isEditSubmitting = false;
-        if (editSubmitBtn) editSubmitBtn.disabled = false;
-        return;
-      }
-      if (!desc.value.trim()) {
-        showToast('Please enter a description', 'error');
-        isEditSubmitting = false;
-        if (editSubmitBtn) editSubmitBtn.disabled = false;
-        return;
-      }
-    }
+    const editSubmitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (editSubmitBtn) editSubmitBtn.disabled = true;
 
     try {
       setLoading(true);
+      const txnId = form.dataset.id;
+      if (!txnId) throw new Error('Transaction ID missing from form');
+
       const organizationId = localStorage.getItem('organizationId');
-      
+      const type = form.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
+      const amount = document.getElementById('editTxnAmount') as HTMLInputElement;
+      const desc = document.getElementById('editTxnDesc') as HTMLInputElement;
+      const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
+      const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
+      const txnDate = (document.getElementById('editTxnDate') as HTMLInputElement)?.value;
+
+      const hsnSac = (document.getElementById('editTxnHsnSac') as HTMLInputElement)?.value;
+      const gstRate = Number((document.getElementById('editTxnGstRate') as HTMLInputElement)?.value);
+      const cgst = Number((document.getElementById('editTxnCgst') as HTMLInputElement)?.value);
+      const sgst = Number((document.getElementById('editTxnSgst') as HTMLInputElement)?.value);
+      const igst = Number((document.getElementById('editTxnIgst') as HTMLInputElement)?.value);
+
+      // Manual Validation
       if (state.silentPartnerEnabled && type.value === 'income') {
-        const customerName = (document.getElementById('editTxnCustomerName') as HTMLInputElement)?.value || '';
         const revenue = Number((document.getElementById('editTxnRevenue') as HTMLInputElement)?.value || 0);
         const cost = Number((document.getElementById('editTxnCost') as HTMLInputElement)?.value || 0);
+        if (revenue === 0 && cost === 0) {
+          throw new Error('Please enter Revenue or Cost');
+        }
+
+        const customerName = (document.getElementById('editTxnCustomerName') as HTMLInputElement)?.value || '';
         const expenseBorneBy = (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement)?.value || '';
         const amountReceivedBy = (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement)?.value || '';
         const enhancedDesc = (document.getElementById('editTxnDescEnhanced') as HTMLInputElement)?.value || '';
@@ -1858,6 +1821,13 @@ function setupEventListeners() {
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
       } else {
+        if (!amount.value || Number(amount.value) <= 0) {
+          throw new Error('Please enter a valid amount');
+        }
+        if (!desc.value.trim()) {
+          throw new Error('Please enter a description');
+        }
+
         const useQty = (document.getElementById('editTxnUseQty') as HTMLInputElement)?.checked;
         const qty = (document.getElementById('editTxnQty') as HTMLInputElement)?.value;
         const unitPrice = (document.getElementById('editTxnUnitPrice') as HTMLInputElement)?.value;
@@ -1879,7 +1849,6 @@ function setupEventListeners() {
         });
       }
 
-      // Refetch transactions to get populated data
       const updatedTxns = await api.get(`/businesses/${organizationId}/transactions`);
       state.transactions = updatedTxns.transactions ?? [];
       await fetchTransactionsPage(state.pagination.currentPage);
@@ -1887,8 +1856,8 @@ function setupEventListeners() {
       closeModal(form.closest('.modal-overlay') as HTMLElement);
       form.reset();
       showToast('Transaction updated', 'success');
-    } catch (error) {
-      showToast('Failed to update transaction: ' + (error as Error).message, 'error');
+    } catch (error: any) {
+      showToast('Update failed: ' + (error.message || error), 'error');
     } finally {
       isEditSubmitting = false;
       if (editSubmitBtn) editSubmitBtn.disabled = false;
