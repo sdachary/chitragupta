@@ -78,13 +78,23 @@ export const TransactionSchema = z.object({
   status: z.enum(['settled', 'pending']).default('settled').optional(),
   created_at: z.string().optional()
 }).refine(data => {
+  // For partial updates (like PATCH), if type is missing, skip strict amount validation
+  if (!data.type) return true;
+  
   if (data.type === 'income' && (data.revenue_amount !== undefined || data.cost_amount !== undefined)) {
+    return true;
+  }
+  // If amount is provided, it must be positive (checked by amount field above)
+  // If it's not income and amount is missing in a partial update, we assume it's unchanged
+  if (data.type !== 'income' && data.amount === undefined) {
     return true;
   }
   if (data.type !== 'income' && !data.amount) {
     return false;
   }
   return true;
+}, {
+  message: "Amount is required for non-income transactions"
 });
 
 export const InvoiceSchema = z.object({

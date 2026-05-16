@@ -88,6 +88,7 @@ interface State {
   defaultGstRate: number;
   tdsTotal: number;
   silentPartnerEnabled: boolean;
+  chartsEnabled: boolean;
 }
 
 let state: State = {
@@ -113,7 +114,8 @@ let state: State = {
   defaultHsnSac: localStorage.getItem('defaultHsnSac') || '',
   defaultGstRate: Number(localStorage.getItem('defaultGstRate')) || 18,
   tdsTotal: 0,
-  silentPartnerEnabled: localStorage.getItem('silentPartnerEnabled') === 'true'
+  silentPartnerEnabled: localStorage.getItem('silentPartnerEnabled') === 'true',
+  chartsEnabled: localStorage.getItem('chartsEnabled') !== 'false'
 };
 
 let csvParsedRows: any[] = [];
@@ -157,8 +159,25 @@ async function init() {
     setupAuditAndBudgetListeners();
     applyGstSettings();
     applySilentPartnerSettings();
+    applyChartSettings();
     renderTaxSummary();
   }
+}
+
+// Modals
+function openModal(id: string) {
+  const modal = document.getElementById(id);
+  if (modal) {
+    modal.classList.add('active');
+    setTimeout(() => {
+      const firstInput = modal.querySelector('input:not([type="hidden"]), select, button.type-radio input') as HTMLElement;
+      firstInput?.focus();
+    }, 100);
+  }
+}
+
+function closeModal(modal: HTMLElement) {
+  modal.classList.remove('active');
 }
 
 function applyTheme(theme: string) {
@@ -295,6 +314,7 @@ function computeCashFlowProjection(days: number) {
 }
 
 function renderCharts() {
+  if (!state.chartsEnabled) return;
   destroyCharts();
 
   const aggregatedData: AggregatedData = aggregateData(state.transactions, state.members, state.services);
@@ -436,7 +456,9 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
           <p>${new Date(t.created_at).toLocaleString()}</p>
         </div>
         <div class="txn-partner">${partnerName}</div>
-        <div class="txn-amount ${t.type}">${formatMoney(t.amount)}</div>
+        <div class="txn-amount ${t.type}">
+          ${t.type === 'income' && t.revenue_amount !== undefined ? formatMoney((t.revenue_amount || 0) - (t.cost_amount || 0)) : formatMoney(t.amount)}
+        </div>
         ${canManage ? `
           <div class="txn-actions">
             <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
@@ -447,6 +469,15 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
     `;
   });
   container.innerHTML = html || '<div class="empty-state">No transactions yet.</div>';
+
+  // Click handler for details
+  container.querySelectorAll('.txn-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.txn-actions')) return;
+      const id = (item as HTMLElement).dataset.id;
+      if (id) openTransactionDetailsModal(id);
+    });
+  });
 
   if (canManage) {
     container.querySelectorAll('.edit-txn-btn').forEach(btn => {
@@ -1325,20 +1356,6 @@ function setupEventListeners() {
   });
 
   // Modals
-  const openModal = (id: string) => {
-    const modal = document.getElementById(id);
-    if (modal) {
-      modal.classList.add('active');
-      setTimeout(() => {
-        const firstInput = modal.querySelector('input:not([type="hidden"]), select, button.type-radio input') as HTMLElement;
-        firstInput?.focus();
-      }, 100);
-    }
-  };
-
-  const closeModal = (modal: HTMLElement) => {
-    modal.classList.remove('active');
-  };
 
   document.getElementById('new-txn-btn')?.addEventListener('click', () => {
     openModal('modal-transaction');
@@ -1418,6 +1435,13 @@ function setupEventListeners() {
   // Logout
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     auth.logout();
+  });
+
+  // Dashboard charts toggle
+  document.getElementById('dashboard-charts-toggle')?.addEventListener('click', () => {
+    state.chartsEnabled = !state.chartsEnabled;
+    localStorage.setItem('chartsEnabled', state.chartsEnabled.toString());
+    applyChartSettings();
   });
 
   // Toggle Service selection based on transaction type
@@ -2749,6 +2773,101 @@ function renderApprovalRequests(requests: ApprovalRequest[]) {
 // SETTLEMENT FUNCTIONS
 // ════════════════════════════════════════════════════════════════════════
 
+function applyChartSettings() {
+  const charts = document.querySelectorAll('.chart-card');
+  charts.forEach(c => {
+    (c as HTMLElement).style.display = state.chartsEnabled ? 'block' : 'none';
+  });
+  
+  const toggleTrack = document.getElementById('dashboard-charts-toggle-track');
+  const toggleThumb = document.getElementById('dashboard-charts-toggle-thumb');
+  if (toggleTrack && toggleThumb) {
+    toggleTrack.style.background = state.chartsEnabled ? 'var(--primary)' : 'var(--border)';
+    toggleThumb.style.transform = state.chartsEnabled ? 'translateX(24px)' : 'translateX(4px)';
+  }
+}
+
+function openTransactionDetailsModal(txnId: string) {
+  const t = state.transactions.find(t => t.id === txnId);
+  if (!t) return;
+  
+  const content = document.getElementById('txn-details-content');
+  if (!content) return;
+  
+  const partnerName = t.partner?.member_name || 'Shop';
+  const amountStr = t.type === 'income' && t.revenue_amount !== undefined 
+    ? `<span style="color:var(--success)">Profit: ${formatMoney((t.revenue_amount || 0) - (t.cost_amount || 0))}</span>`
+    : `<span>Amount: ${formatMoney(t.amount)}</span>`;
+
+  content.innerHTML = `
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Description</span>
+      <span class="txn-detail-value">${escHtml(t.description)}</span>
+    </div>
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Type</span>
+      <span class="txn-detail-value" style="text-transform:capitalize;color:var(--${t.type})">${t.type}</span>
+    </div>
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Date</span>
+      <span class="txn-detail-value">${new Date(t.created_at).toLocaleString()}</span>
+    </div>
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Partner / Shop</span>
+      <span class="txn-detail-value">${escHtml(partnerName)}</span>
+    </div>
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Financials</span>
+      <span class="txn-detail-value">${amountStr}</span>
+    </div>
+    ${t.customer_name ? `
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Customer/Vendor</span>
+      <span class="txn-detail-value">${escHtml(t.customer_name)}</span>
+    </div>
+    ` : ''}
+    ${t.type === 'income' && t.revenue_amount !== undefined ? `
+    <div class="txn-details-income-grid">
+      <div>
+        <span class="txn-detail-label">Revenue</span><br>
+        <b style="color:var(--success)">${formatMoney(t.revenue_amount)}</b>
+      </div>
+      <div>
+        <span class="txn-detail-label">Cost</span><br>
+        <b style="color:var(--error)">${formatMoney(t.cost_amount)}</b>
+      </div>
+      <div style="grid-column: span 2; border-top: 1px solid var(--border); padding-top: 8px;">
+        <span class="txn-detail-label">Net Profit</span><br>
+        <b style="font-size:1.1rem;">${formatMoney(t.revenue_amount - t.cost_amount)}</b>
+      </div>
+    </div>
+    ` : ''}
+    ${t.expense_borne_by ? `
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Expense Borne By</span>
+      <span class="txn-detail-value">${escHtml(state.members.find(m => m.id === t.expense_borne_by)?.member_name || 'Partner')}</span>
+    </div>
+    ` : ''}
+    ${t.amount_received_by ? `
+    <div class="txn-detail-row">
+      <span class="txn-detail-label">Amount Received By</span>
+      <span class="txn-detail-value">${t.amount_received_by === 'pending' ? 'Pending' : escHtml(state.members.find(m => m.id === t.amount_received_by)?.member_name || 'Partner')}</span>
+    </div>
+    ` : ''}
+  `;
+  
+  const editBtn = document.getElementById('txn-details-edit-btn');
+  if (editBtn) {
+    editBtn.onclick = () => {
+      const modal = document.getElementById('modal-transaction-details');
+      if (modal) modal.classList.remove('active');
+      openEditTransactionModal(txnId);
+    };
+  }
+  
+  openModal('modal-transaction-details');
+}
+
 async function loadSettlementStatus() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
@@ -2776,17 +2895,30 @@ async function loadSettlementStatus() {
         const member = members.find(m => m.id === memberId);
         const name = member?.member_name || memberId.substring(0, 8);
         const bal = balance as number;
+        const profitShare = (res.profitShares?.[memberId] || 0) as number;
+        const reimbursement = (res.reimbursements?.[memberId] || 0) as number;
+        
         const action = bal > 0 ? 'Receive from Business' : bal < 0 ? 'Pay to Business' : 'All Settled (Zero Balance)';
         
         balancesEl.innerHTML += `
-          <div style="display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid var(--border);">
-            <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:2px;">
-              <span style="font-weight:600;">${escHtml(name)}</span>
-              <span style="font-family:var(--font-mono);font-weight:700;color:${Math.abs(bal) < 0.01 ? 'var(--mutedForeground)' : bal > 0 ? 'var(--success)' : 'var(--error)'}">
+          <div style="display:flex;flex-direction:column;padding:12px 0;border-bottom:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:4px;">
+              <span style="font-weight:700;">${escHtml(name)}</span>
+              <span style="font-family:var(--font-mono);font-weight:800;color:${Math.abs(bal) < 0.01 ? 'var(--mutedForeground)' : bal > 0 ? 'var(--success)' : 'var(--error)'}">
                 ${formatMoney(bal)}
               </span>
             </div>
-            <div style="font-size:0.7rem; color:${bal > 0 ? 'var(--success)' : bal < 0 ? 'var(--error)' : 'var(--mutedForeground)'}; opacity:0.8; text-transform:uppercase; letter-spacing:0.05em;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;opacity:0.8;">
+              <div style="font-size:0.65rem;">
+                <span style="color:var(--mutedForeground);">Reimbursement:</span><br>
+                <b style="color:var(--info);">${formatMoney(reimbursement)}</b>
+              </div>
+              <div style="font-size:0.65rem;">
+                <span style="color:var(--mutedForeground);">Profit Share:</span><br>
+                <b style="color:${profitShare >= 0 ? 'var(--success)' : 'var(--error)'};">${formatMoney(profitShare)}</b>
+              </div>
+            </div>
+            <div style="font-size:0.7rem; color:${bal > 0 ? 'var(--success)' : bal < 0 ? 'var(--error)' : 'var(--mutedForeground)'}; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; background:var(--background); padding:4px 8px; border-radius:4px; display:inline-block; width:fit-content;">
               ${action}
             </div>
           </div>`;

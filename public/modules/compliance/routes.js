@@ -772,6 +772,14 @@ export function registerComplianceRoutes(app) {
     let income = 0, expense = 0;
     const balances = {};
     members.forEach(m => balances[m.id] = 0);
+    const profitShares = {};
+    const reimbursements = {};
+    members.forEach(m => {
+      profitShares[m.id] = 0;
+      reimbursements[m.id] = 0;
+      balances[m.id] = 0;
+    });
+
     txns.forEach(t => {
       if (t.type === 'income') {
         const revenue = Number(t.revenue_amount || t.amount || 0);
@@ -782,32 +790,37 @@ export function registerComplianceRoutes(app) {
         expense += cost;
         
         members.forEach(m => {
-          balances[m.id] += profit * (m.ownership_percentage / 100);
+          profitShares[m.id] += profit * (m.ownership_percentage / 100);
         });
 
         // Reimburse the bearer if specified
-        if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
-          balances[t.expense_borne_by] += cost;
+        if (t.expense_borne_by && reimbursements[t.expense_borne_by] !== undefined) {
+          reimbursements[t.expense_borne_by] += cost;
         }
 
         // Deduct if a partner received the revenue directly
-        if (t.amount_received_by && balances[t.amount_received_by] !== undefined) {
-          balances[t.amount_received_by] -= revenue;
+        if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
+          profitShares[t.amount_received_by] -= revenue;
         }
       } else if (t.type === 'expense') {
         const val = Number(t.amount);
         expense += val;
-        members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
+        members.forEach(m => profitShares[m.id] -= val * (m.ownership_percentage / 100));
         
         // Reimburse the bearer if specified
-        if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
-          balances[t.expense_borne_by] += val;
+        if (t.expense_borne_by && reimbursements[t.expense_borne_by] !== undefined) {
+          reimbursements[t.expense_borne_by] += val;
         }
       } else if (t.type === 'investment' && t.partner_id) {
-        balances[t.partner_id] += Number(t.amount);
+        profitShares[t.partner_id] += Number(t.amount);
       } else if (t.type === 'withdrawal' && t.partner_id) {
-        balances[t.partner_id] -= Number(t.amount);
+        profitShares[t.partner_id] -= Number(t.amount);
       }
+    });
+
+    // Final balance is the sum of profit share and reimbursement
+    members.forEach(m => {
+      balances[m.id] = profitShares[m.id] + reimbursements[m.id];
     });
 
     const p2pSettlements = [];
@@ -841,7 +854,7 @@ export function registerComplianceRoutes(app) {
     }
 
     c.header('Deprecation', 'true');
-    return c.json({ income, expense, netProfit: income - expense, balances, p2pSettlements });
+    return c.json({ income, expense, netProfit: income - expense, balances, p2pSettlements, profitShares, reimbursements });
   });
 
   // --- Legacy Service CRUD ---
