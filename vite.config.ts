@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
 import { VitePWA } from 'vite-plugin-pwa';
-import { copyFileSync, existsSync } from 'fs';
 
 export default defineConfig({
   plugins: [

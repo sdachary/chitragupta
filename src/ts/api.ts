@@ -30,7 +30,7 @@ async function refreshTokenIfNeeded(): Promise<boolean> {
   const success = await refreshPromise;
   isRefreshing = false;
   refreshPromise = null;
-  return success;
+  return success ?? false;
 }
 
 function buildHeaders(hasBody: boolean): Record<string, string> {

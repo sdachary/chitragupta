@@ -56,7 +56,12 @@ interface PaginatedResponse {
   pageSize: number;
 }
 
-
+interface Service {
+  id: string;
+  name: string;
+  price_per_unit: number;
+  unit: string;
+}
 
 interface State {
   transactions: Transaction[];
@@ -84,13 +89,6 @@ interface State {
   silentPartnerEnabled: boolean;
 }
 
-interface Service {
-  id: string;
-  name: string;
-  price_per_unit: number;
-  unit: string;
-}
-
 let state: State = {
   transactions: [],
   paginatedData: { transactions: [], total: 0, page: 1, pageSize: 15 },
@@ -116,6 +114,8 @@ let state: State = {
   tdsTotal: 0,
   silentPartnerEnabled: localStorage.getItem('silentPartnerEnabled') === 'true'
 };
+
+let csvParsedRows: any[] = [];
 
 // Initialization
 async function init() {
@@ -222,7 +222,7 @@ function renderDashboard() {
   const recentList = document.getElementById('recent-transactions');
   if (recentList) renderTransactionList(dashData.recentTransactions, recentList);
 
-  renderCharts(dashData);
+  renderCharts();
 }
 
 function computeCashFlowProjection(days: number) {
@@ -293,7 +293,7 @@ function computeCashFlowProjection(days: number) {
   return { historicalLabels, historicalIncome, historicalExpense, projectedLabels, projectedIncome, projectedExpense };
 }
 
-function renderCharts(dashData?: DashboardAggregation) {
+function renderCharts() {
   destroyCharts();
 
   const aggregatedData: AggregatedData = aggregateData(state.transactions, state.members, state.services);
@@ -413,9 +413,6 @@ function renderPagination(totalItems: number, container: HTMLElement) {
   });
 }
 
-function getFilteredTransactions(): Transaction[] {
-  return state.paginatedData.transactions;
-}
 
 function renderTransactionList(txns: any[], container: HTMLElement) {
   let html = '';
@@ -1390,14 +1387,15 @@ function setupEventListeners() {
   });
 
   document.querySelectorAll('.modal-overlay').forEach(modal => {
-    modal.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab') {
+    modal.addEventListener('keydown', (e: Event) => {
+      const ke = e as KeyboardEvent;
+      if (ke.key === 'Tab') {
         const focusable = modal.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
         );
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (e.shiftKey) {
+        if (ke.shiftKey) {
           if (document.activeElement === first) {
             e.preventDefault();
             last?.focus();
@@ -1593,7 +1591,6 @@ function setupEventListeners() {
   document.getElementById('export-csv-btn')?.addEventListener('click', exportTransactionsCSV);
 
   // CSV Import
-  let csvParsedRows: any[] = [];
   document.getElementById('import-csv-btn')?.addEventListener('click', () => {
     csvParsedRows = [];
     document.getElementById('csv-import-step-upload')!.style.display = 'block';
@@ -2686,7 +2683,7 @@ function renderApprovalRequests(requests: ApprovalRequest[]) {
     `;
   }).join('');
 
-  const approveOrgId = organizationId;
+  const approveOrgId = localStorage.getItem('organizationId');
   container.querySelectorAll('.approve-request-btn').forEach(btn => {
     btn.addEventListener('click', async (e) => {
       const id = (e.currentTarget as HTMLElement).dataset.id;
@@ -2804,7 +2801,8 @@ async function loadSettlementSchedules() {
         const id = (e.currentTarget as HTMLElement).closest('[data-id]')?.getAttribute('data-id');
         if (id && confirm('Delete this settlement schedule?')) {
           try {
-            await api.delete(`/v1/organizations/${organizationId}/settlement-schedules/${id}`, {});
+            const organizationId = localStorage.getItem('organizationId');
+            await api.delete(`/v1/organizations/${organizationId}/settlement-schedules/${id}`);
             loadSettlementSchedules();
             showToast('Schedule deleted', 'success');
           } catch { showToast('Failed to delete schedule', 'error'); }
@@ -2991,7 +2989,7 @@ function renderRecurringTransactions(transactions: RecurringTxn[], status: strin
       if (id && confirm('Deactivate this recurring transaction?')) {
         try {
           const organizationId = localStorage.getItem('organizationId');
-          await api.delete(`/v1/organizations/${organizationId}/recurring-transactions/${id}`, {});
+          await api.delete(`/v1/organizations/${organizationId}/recurring-transactions/${id}`);
           loadRecurringTransactions();
           showToast('Recurring transaction deactivated', 'success');
         } catch { showToast('Failed to deactivate', 'error'); }
@@ -3256,11 +3254,11 @@ function setupAuditAndBudgetListeners() {
 
   // Edit Ownership button in partners view
   document.getElementById('partners-list')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.edit-ownership-btn');
+    const btn = (e.target as HTMLElement).closest('.edit-ownership-btn');
     if (!btn) return;
     const partnerCard = btn.closest('.partner-card');
     if (!partnerCard) return;
-    const memberId = partnerCard.dataset.id;
+    const memberId = (partnerCard as HTMLElement).dataset.id;
     if (!memberId) return;
 
     // Find member in state
