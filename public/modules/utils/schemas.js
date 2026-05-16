@@ -75,6 +75,7 @@ export const TransactionSchema = z.object({
   expense_borne_by: z.string().uuid().nullable().optional(),
   amount_received_by: z.string().nullable().optional(),
   needs_refinement: z.boolean().optional(),
+  status: z.enum(['settled', 'pending']).default('settled').optional(),
   created_at: z.string().optional()
 }).refine(data => {
   if (data.type === 'income' && (data.revenue_amount !== undefined || data.cost_amount !== undefined)) {

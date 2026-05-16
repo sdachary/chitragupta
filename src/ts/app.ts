@@ -38,6 +38,7 @@ interface Transaction {
   expense_borne_by?: string;
   amount_received_by?: string;
   needs_refinement?: boolean;
+  status?: 'settled' | 'pending';
 }
 
 interface Member {
@@ -431,7 +432,7 @@ function renderTransactionList(txns: any[], container: HTMLElement) {
           <span class="material-icons-round">${getTxnIcon(t.type)}</span>
         </div>
         <div class="txn-details">
-          <h4>${t.description} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge}</h4>
+          <h4>${t.description} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge} ${t.status === 'pending' ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);">PENDING</span>' : ''}</h4>
           <p>${new Date(t.created_at).toLocaleString()}</p>
         </div>
         <div class="txn-partner">${partnerName}</div>
@@ -775,17 +776,21 @@ function openEditTransactionModal(txnId: string) {
   }
 
   // Set enhanced income fields if silent mode enabled
-  const enhancedFields = document.getElementById('edit-enhanced-income-fields');
+    const enhancedFields = document.getElementById('edit-enhanced-income-fields');
   if (enhancedFields) {
-    const isEnhancedIncome = state.silentPartnerEnabled && t.type === 'income';
-    enhancedFields.style.display = isEnhancedIncome ? 'grid' : 'none';
-    if (isEnhancedIncome) {
-      (document.getElementById('editTxnCustomerName') as HTMLInputElement).value = t.customer_name || '';
-      (document.getElementById('editTxnRevenue') as HTMLInputElement).value = String(t.revenue_amount || t.amount || 0);
-      (document.getElementById('editTxnCost') as HTMLInputElement).value = String(t.cost_amount || 0);
+    (document.getElementById('editTxnCustomerName') as HTMLInputElement).value = t.customer_name || '';
+    (document.getElementById('editTxnStatus') as HTMLSelectElement).value = t.status || 'settled';
+
+    if (state.silentPartnerEnabled && t.type === 'income') {
+      enhancedFields.style.display = 'grid';
+      (document.getElementById('editTxnRevenue') as HTMLInputElement).value = (t.revenue_amount || 0).toString();
+      (document.getElementById('editTxnCost') as HTMLInputElement).value = (t.cost_amount || 0).toString();
+      (document.getElementById('editTxnProfitDisplay') as HTMLInputElement).value = ((t.revenue_amount || 0) - (t.cost_amount || 0)).toFixed(2);
+      (document.getElementById('editTxnDescEnhanced') as HTMLInputElement).value = t.description || '';
       (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement).value = t.expense_borne_by || '';
       (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement).value = t.amount_received_by || '';
-      (document.getElementById('editTxnDescEnhanced') as HTMLInputElement).value = t.description || '';
+    } else {
+      enhancedFields.style.display = 'none';
     }
   }
 
@@ -1270,7 +1275,7 @@ function parseCsvFile(file: File) {
     const tbBody = document.getElementById('csv-preview-body')!;
     tbBody.innerHTML = parsed.slice(0, 20).map(t => {
       const pName = state.members.find(m => m.id === t.partner_id)?.member_name || t.partner_id?.substring(0, 8) || '-';
-      const sName = state.services.find(s => s.id === t.service_id)?.name || '-';
+      const sName = state.services.find(m => m.id === t.service_id)?.name || '-';
       return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.type}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.amount}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${t.description || '-'}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${pName}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${sName}</td></tr>`;
     }).join('');
     if (parsed.length > 20) tbBody.innerHTML += `<tr><td colspan="5" style="padding:8px;text-align:center;color:var(--mutedForeground);font-size:0.75rem;">… and ${parsed.length - 20} more rows</td></tr>`;
@@ -1567,6 +1572,19 @@ function setupEventListeners() {
     });
   });
 
+  // Real-time Profit Calculation
+  const updateProfit = (revId: string, costId: string, displayId: string) => {
+    const rev = Number((document.getElementById(revId) as HTMLInputElement)?.value || 0);
+    const cost = Number((document.getElementById(costId) as HTMLInputElement)?.value || 0);
+    const display = document.getElementById(displayId) as HTMLInputElement;
+    if (display) display.value = (rev - cost).toFixed(2);
+  };
+
+  document.getElementById('txnRevenue')?.addEventListener('input', () => updateProfit('txnRevenue', 'txnCost', 'txnProfitDisplay'));
+  document.getElementById('txnCost')?.addEventListener('input', () => updateProfit('txnRevenue', 'txnCost', 'txnProfitDisplay'));
+  document.getElementById('editTxnRevenue')?.addEventListener('input', () => updateProfit('editTxnRevenue', 'editTxnCost', 'editTxnProfitDisplay'));
+  document.getElementById('editTxnCost')?.addEventListener('input', () => updateProfit('editTxnRevenue', 'editTxnCost', 'editTxnProfitDisplay'));
+
   // Filter & Search
   document.getElementById('search-txn')?.addEventListener('input', (e) => {
     state.filters.search = (e.target as HTMLInputElement).value;
@@ -1693,6 +1711,7 @@ function setupEventListeners() {
           service_id: serviceId.value || null,
           needs_refinement: needsRefinement,
           created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+          status: (document.getElementById('txnStatus') as HTMLSelectElement).value as 'settled' | 'pending',
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         };
 
@@ -1720,6 +1739,9 @@ function setupEventListeners() {
           finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
         }
 
+        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement).value;
+        const status = (document.getElementById('txnStatus') as HTMLSelectElement).value as 'settled' | 'pending';
+
         await api.post(`/businesses/${organizationId}/transactions`, {
           type: type.value,
           amount: Number(amount.value),
@@ -1727,6 +1749,8 @@ function setupEventListeners() {
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+          customer_name: customerName || null,
+          status: status,
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
         showToast('Transaction saved', 'success');
@@ -1815,6 +1839,7 @@ function setupEventListeners() {
           amount_received_by: amountReceivedBy || null,
           needs_refinement: needsRefinement,
           created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+          status: (document.getElementById('editTxnStatus') as HTMLSelectElement).value as 'settled' | 'pending',
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
       } else {
@@ -1835,6 +1860,9 @@ function setupEventListeners() {
           finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
         }
 
+        const customerName = (document.getElementById('editTxnCustomerName') as HTMLInputElement).value;
+        const status = (document.getElementById('editTxnStatus') as HTMLSelectElement).value as 'settled' | 'pending';
+
         await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
           type: type.value,
           amount: Number(amount.value),
@@ -1842,6 +1870,8 @@ function setupEventListeners() {
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
+          customer_name: customerName || null,
+          status: status,
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         });
       }
@@ -2733,17 +2763,32 @@ async function loadSettlementStatus() {
     if (profitEl) profitEl.textContent = formatMoney(res.netProfit || 0);
     if (balancesEl && res.balances) {
       const members = state.members;
-      balancesEl.innerHTML = '<h4 style="font-size:0.75rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);">Partner Balances</h4>';
+      balancesEl.innerHTML = `
+        <h4 style="font-size:0.75rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);">
+          Partner Balances & Payouts
+        </h4>
+        <p style="font-size:0.7rem; color:var(--mutedForeground); margin-bottom:1rem; line-height:1.4;">
+          <b style="color:var(--success)">Positive (+)</b>: To be received from Business (Share + Reimbursables)<br>
+          <b style="color:var(--error)">Negative (-)</b>: To be paid to Business (Excess Withdrawal/Costs)
+        </p>
+      `;
       for (const [memberId, balance] of Object.entries(res.balances)) {
         const member = members.find(m => m.id === memberId);
         const name = member?.member_name || memberId.substring(0, 8);
         const bal = balance as number;
+        const action = bal > 0 ? 'Receive from Business' : bal < 0 ? 'Pay to Business' : 'Settled';
+        
         balancesEl.innerHTML += `
-          <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.875rem;">
-            <span>${escHtml(name)}</span>
-            <span style="font-family:var(--font-mono);font-weight:700;color:${Math.abs(bal) < 0.01 ? 'var(--mutedForeground)' : bal > 0 ? 'var(--success)' : 'var(--error)'}">
-              ${formatMoney(bal)}
-            </span>
+          <div style="display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:2px;">
+              <span style="font-weight:600;">${escHtml(name)}</span>
+              <span style="font-family:var(--font-mono);font-weight:700;color:${Math.abs(bal) < 0.01 ? 'var(--mutedForeground)' : bal > 0 ? 'var(--success)' : 'var(--error)'}">
+                ${formatMoney(bal)}
+              </span>
+            </div>
+            <div style="font-size:0.7rem; color:${bal > 0 ? 'var(--success)' : bal < 0 ? 'var(--error)' : 'var(--mutedForeground)'}; opacity:0.8; text-transform:uppercase; letter-spacing:0.05em;">
+              ${action}
+            </div>
           </div>`;
       }
     }

@@ -793,6 +793,11 @@ export function registerComplianceRoutes(app) {
         const val = Number(t.amount);
         expense += val;
         members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
+        
+        // Reimburse the bearer if specified
+        if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
+          balances[t.expense_borne_by] += val;
+        }
       } else if (t.type === 'investment' && t.partner_id) {
         balances[t.partner_id] += Number(t.amount);
       } else if (t.type === 'withdrawal' && t.partner_id) {
