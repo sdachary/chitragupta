@@ -27,6 +27,8 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 
 ### Settlement Engine
 - One-click settlement execution (balances partners via settlement transactions)
+- **Advanced P2P/P2B Workflows**: Granular tracking for Partner-to-Partner reimbursements vs Partner-to-Business revenue sharing
+- **Quick Settle**: One-click "Handshake" button on transactions for instantaneous 50/50 split calculation and form pre-filling
 - Auto-settlement schedules (cron-driven)
 - Reconciliation checks (orphan txns, negative equity, ownership mismatch)
 
@@ -277,9 +279,21 @@ public/
 ├── sw.js                       # Service worker (offline + cache)
 └── manifest.json               # PWA manifest
 src/ts/
-├── app.ts                      # Dashboard logic (all views)
-├── api.ts                      # HTTP client with token refresh
-└── ...                         # Auth helpers, types
+├── app.ts                      # Main app entry point and feature orchestrator
+├── api.ts                      # HTTP client with token refresh interceptors
+├── state.ts                    # Shared global state management and interfaces
+├── ui-utils.ts                 # Common UI components (Toasts, Modals, Loaders)
+├── utils.ts                    # Core helper functions (Formatting, Escaping)
+└── features/                   # Modularized feature logic
+    ├── transactions.ts         # Rendering, pagination, and inline CRUD
+    ├── partners.ts             # Ownership management, P2P/P2B settlements
+    ├── dashboard.ts            # High-level metrics and view listeners
+    ├── compliance.ts           # GST configs, TDS tracking, Reconciliation
+    ├── reports.ts              # P&L and Partner summary generation
+    ├── csv-import.ts           # Batch ingestion workflow
+    ├── services.ts             # Service category management
+    ├── settings.ts             # Org preferences and 2FA toggles
+    └── miscellaneous.ts        # Audit logs, recurring txns, budgets
 ```
 
 ---
