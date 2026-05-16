@@ -789,6 +789,11 @@ export function registerComplianceRoutes(app) {
         if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
           balances[t.expense_borne_by] += cost;
         }
+
+        // Deduct if a partner received the revenue directly
+        if (t.amount_received_by && balances[t.amount_received_by] !== undefined) {
+          balances[t.amount_received_by] -= revenue;
+        }
       } else if (t.type === 'expense') {
         const val = Number(t.amount);
         expense += val;
@@ -804,8 +809,39 @@ export function registerComplianceRoutes(app) {
         balances[t.partner_id] -= Number(t.amount);
       }
     });
+
+    const p2pSettlements = [];
+    const debtors = [];
+    const creditors = [];
+    
+    Object.entries(balances).forEach(([id, balance]) => {
+      if (balance < -0.01) debtors.push({ id, amount: Math.abs(balance) });
+      else if (balance > 0.01) creditors.push({ id, amount: balance });
+    });
+    
+    let dIdx = 0, cIdx = 0;
+    while (dIdx < debtors.length && cIdx < creditors.length) {
+      const d = debtors[dIdx];
+      const c = creditors[cIdx];
+      const settlementAmount = Math.min(d.amount, c.amount);
+      
+      p2pSettlements.push({
+        from: d.id,
+        to: c.id,
+        amount: settlementAmount,
+        fromName: members.find(m => m.id === d.id)?.member_name || 'Partner',
+        toName: members.find(m => m.id === c.id)?.member_name || 'Partner'
+      });
+      
+      d.amount -= settlementAmount;
+      c.amount -= settlementAmount;
+      
+      if (d.amount < 0.01) dIdx++;
+      if (c.amount < 0.01) cIdx++;
+    }
+
     c.header('Deprecation', 'true');
-    return c.json({ income, expense, netProfit: income - expense, balances });
+    return c.json({ income, expense, netProfit: income - expense, balances, p2pSettlements });
   });
 
   // --- Legacy Service CRUD ---

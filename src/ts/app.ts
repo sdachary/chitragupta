@@ -2776,7 +2776,7 @@ async function loadSettlementStatus() {
         const member = members.find(m => m.id === memberId);
         const name = member?.member_name || memberId.substring(0, 8);
         const bal = balance as number;
-        const action = bal > 0 ? 'Receive from Business' : bal < 0 ? 'Pay to Business' : 'Settled';
+        const action = bal > 0 ? 'Receive from Business' : bal < 0 ? 'Pay to Business' : 'All Settled (Zero Balance)';
         
         balancesEl.innerHTML += `
           <div style="display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid var(--border);">
@@ -2790,6 +2790,40 @@ async function loadSettlementStatus() {
               ${action}
             </div>
           </div>`;
+      }
+
+      if (res.p2pSettlements && res.p2pSettlements.length > 0) {
+        balancesEl.innerHTML += `
+          <h4 style="font-size:0.75rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;margin:1.5rem 0 0.75rem;color:var(--mutedForeground);">
+            Peer-to-Peer (Direct) Settlements
+          </h4>
+          <p style="font-size:0.7rem; color:var(--mutedForeground); margin-bottom:1rem; line-height:1.4;">
+            Optimized transfers between partners to settle individual expenses and revenue collections.
+          </p>
+        `;
+        res.p2pSettlements.forEach((s: any) => {
+          balancesEl.innerHTML += `
+            <div style="padding:12px;background:var(--glow-info);border-radius:12px;border:1px solid var(--info);margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+              <div style="font-size:0.875rem;display:flex;justify-content:space-between;align-items:center;">
+                <span style="display:flex;align-items:center;gap:6px;">
+                  <b style="color:var(--foreground)">${escHtml(s.fromName)}</b> 
+                  <span class="material-icons-round" style="font-size:1rem;color:var(--info);">arrow_forward</span>
+                  <b style="color:var(--foreground)">${escHtml(s.toName)}</b>
+                </span>
+                <span style="font-family:var(--font-mono);font-weight:800;color:var(--info);">${formatMoney(s.amount)}</span>
+              </div>
+              <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--info);margin-top:4px;opacity:0.8;">
+                Direct Peer Transfer
+              </div>
+            </div>
+          `;
+        });
+      } else {
+        balancesEl.innerHTML += `
+          <div style="padding:1rem;text-align:center;color:var(--mutedForeground);font-size:0.8rem;border:1px dashed var(--border);border-radius:12px;margin-top:1.5rem;">
+            No peer-to-peer transfers required.
+          </div>
+        `;
       }
     }
   } catch { /* silent */ }
