@@ -29,7 +29,10 @@
     <form id="login-form">
       <div id="error-msg" class="error-message" role="alert" aria-live="polite"></div>
       <label for="email" class="sr-only">Email address</label>
-      <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
+      <div class="password-wrapper">
+        <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
+        <div style="width:52px; flex-shrink:0;"></div>
+      </div>
       <label for="password" class="sr-only">Password</label>
       <div class="password-wrapper">
         <input type="password" id="password" placeholder="Password" required autocomplete="current-password" aria-describedby="error-msg">
@@ -44,7 +47,10 @@
       <div id="forgot-error-msg" class="error-message" role="alert" aria-live="polite"></div>
       <div id="forgot-success-msg" class="success-message"></div>
       <label for="forgot-email" class="sr-only">Email address</label>
-      <input type="email" id="forgot-email" placeholder="Email" required autocomplete="email">
+      <div class="password-wrapper">
+        <input type="email" id="forgot-email" placeholder="Email" required autocomplete="email">
+        <div style="width:52px; flex-shrink:0;"></div>
+      </div>
       <button type="submit" id="forgot-btn" aria-busy="false">Send Reset Link</button>
       <p><a href="#" id="back-to-login">Back to Login</a></p>
     </form>

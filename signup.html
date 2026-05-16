@@ -28,11 +28,20 @@
     <form id="signup-form">
       <div id="error-msg" class="error-message" role="alert" aria-live="polite"></div>
       <label for="fullName" class="sr-only">Full Name</label>
-      <input type="text" id="fullName" placeholder="Full Name" required autocomplete="name" aria-describedby="error-msg">
+      <div class="password-wrapper">
+        <input type="text" id="fullName" placeholder="Full Name" required autocomplete="name" aria-describedby="error-msg">
+        <div style="width:52px; flex-shrink:0;"></div>
+      </div>
       <label for="businessName" class="sr-only">Business Name</label>
-      <input type="text" id="businessName" placeholder="Business Name" required aria-describedby="error-msg">
+      <div class="password-wrapper">
+        <input type="text" id="businessName" placeholder="Business Name" required aria-describedby="error-msg">
+        <div style="width:52px; flex-shrink:0;"></div>
+      </div>
       <label for="email" class="sr-only">Email address</label>
-      <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
+      <div class="password-wrapper">
+        <input type="email" id="email" placeholder="Email" required autocomplete="email" aria-describedby="error-msg">
+        <div style="width:52px; flex-shrink:0;"></div>
+      </div>
       <label for="password" class="sr-only">Password</label>
       <div class="password-wrapper">
         <input type="password" id="password" placeholder="Password (min 8 characters)" required autocomplete="new-password" aria-describedby="error-msg">

@@ -788,11 +788,18 @@ function openEditTransactionModal(txnId: string) {
       (document.getElementById('editTxnCost') as HTMLInputElement).value = String(t.cost_amount || 0);
       (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement).value = t.expense_borne_by || '';
       (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement).value = t.amount_received_by || '';
+      (document.getElementById('editTxnDescEnhanced') as HTMLInputElement).value = t.description || '';
     }
   }
 
   const modal = document.getElementById('modal-edit-transaction');
-  if (modal) modal.classList.add('active');
+  if (modal) {
+    modal.classList.add('active');
+    setTimeout(() => {
+      const firstInput = modal.querySelector('input:not([type="hidden"]), select') as HTMLElement;
+      firstInput?.focus();
+    }, 100);
+  }
 }
 
 function getTxnIcon(type: string) {
@@ -1318,7 +1325,13 @@ function setupEventListeners() {
   // Modals
   const openModal = (id: string) => {
     const modal = document.getElementById(id);
-    if (modal) modal.classList.add('active');
+    if (modal) {
+      modal.classList.add('active');
+      setTimeout(() => {
+        const firstInput = modal.querySelector('input:not([type="hidden"]), select, button.type-radio input') as HTMLElement;
+        firstInput?.focus();
+      }, 100);
+    }
   };
 
   const closeModal = (modal: HTMLElement) => {
@@ -1589,6 +1602,31 @@ function setupEventListeners() {
     const sgst = Number((document.getElementById('txnSgst') as HTMLInputElement)?.value);
     const igst = Number((document.getElementById('txnIgst') as HTMLInputElement)?.value);
 
+    // Manual Validation for hidden fields
+    if (state.silentPartnerEnabled && type.value === 'income') {
+      const revenue = Number((document.getElementById('txnRevenue') as HTMLInputElement)?.value || 0);
+      const cost = Number((document.getElementById('txnCost') as HTMLInputElement)?.value || 0);
+      if (revenue === 0 && cost === 0) {
+        showToast('Please enter Revenue or Cost', 'error');
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+    } else {
+      if (!amount.value || Number(amount.value) <= 0) {
+        showToast('Please enter a valid amount', 'error');
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+      if (!desc.value.trim()) {
+        showToast('Please enter a description', 'error');
+        isSubmitting = false;
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+    }
+
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
@@ -1691,6 +1729,31 @@ function setupEventListeners() {
     const sgst = Number((document.getElementById('editTxnSgst') as HTMLInputElement)?.value);
     const igst = Number((document.getElementById('editTxnIgst') as HTMLInputElement)?.value);
 
+    // Manual Validation for hidden fields
+    if (state.silentPartnerEnabled && type.value === 'income') {
+      const revenue = Number((document.getElementById('editTxnRevenue') as HTMLInputElement)?.value || 0);
+      const cost = Number((document.getElementById('editTxnCost') as HTMLInputElement)?.value || 0);
+      if (revenue === 0 && cost === 0) {
+        showToast('Please enter Revenue or Cost', 'error');
+        isEditSubmitting = false;
+        if (editSubmitBtn) editSubmitBtn.disabled = false;
+        return;
+      }
+    } else {
+      if (!amount.value || Number(amount.value) <= 0) {
+        showToast('Please enter a valid amount', 'error');
+        isEditSubmitting = false;
+        if (editSubmitBtn) editSubmitBtn.disabled = false;
+        return;
+      }
+      if (!desc.value.trim()) {
+        showToast('Please enter a description', 'error');
+        isEditSubmitting = false;
+        if (editSubmitBtn) editSubmitBtn.disabled = false;
+        return;
+      }
+    }
+
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
@@ -1701,6 +1764,7 @@ function setupEventListeners() {
         const cost = Number((document.getElementById('editTxnCost') as HTMLInputElement)?.value || 0);
         const expenseBorneBy = (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement)?.value || '';
         const amountReceivedBy = (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement)?.value || '';
+        const enhancedDesc = (document.getElementById('editTxnDescEnhanced') as HTMLInputElement)?.value || '';
 
         const effectiveAmount = revenue || cost;
         const wasPending = amountReceivedBy === 'pending';
@@ -1709,7 +1773,7 @@ function setupEventListeners() {
         await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, {
           type: 'income',
           amount: effectiveAmount,
-          description: desc.value,
+          description: enhancedDesc || desc.value,
           partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
           service_id: serviceId.value || null,
           customer_name: customerName || null,
