@@ -74,6 +74,7 @@ export interface State {
     partners: boolean;
     trends: boolean;
     categories: boolean;
+    cashflow: boolean;
   };
 }
 
@@ -101,5 +102,5 @@ export const state: State = {
   defaultGstRate: Number(localStorage.getItem('defaultGstRate')) || 18,
   tdsTotal: 0,
   silentPartnerEnabled: localStorage.getItem('silentPartnerEnabled') === 'true',
-  chartVisibility: JSON.parse(localStorage.getItem('chartVisibility') || '{"revenue":true,"partners":true,"trends":true,"categories":true}')
+  chartVisibility: JSON.parse(localStorage.getItem('chartVisibility') || '{"revenue":true,"partners":true,"trends":true,"categories":true,"cashflow":true}')
 };

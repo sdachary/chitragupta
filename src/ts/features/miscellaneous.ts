@@ -384,7 +384,8 @@ async function handleApproval(btn: Element, action: 'approve' | 'reject') {
 import { initSettlementFlow } from './partners';
 
 export function initMiscListeners() {
-  initSettlementFlow();
+  // Defer settlement flow init until partners are loaded so the single-owner guard works
+  document.addEventListener('partners-updated', () => initSettlementFlow(), { once: true });
   
   // Audit filters
   document.getElementById('audit-filter-action')?.addEventListener('change', () => loadAuditLogs());

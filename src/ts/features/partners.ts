@@ -183,6 +183,28 @@ export function initPartnerListeners() {
 export async function loadSettlementStatus() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
+
+  // Helper to toggle settlement-related UI visibility
+  const setSettlementVisible = (visible: boolean) => {
+    const ids = ['settlement-card', 'settle-up-btn'];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = visible ? '' : 'none';
+    });
+    // Hide the settlements nav link and full view for single owners
+    const navItem = document.querySelector('.nav-item[data-target="settlements"]') as HTMLElement;
+    const viewSettlements = document.getElementById('view-settlements');
+    if (navItem) navItem.style.display = visible ? '' : 'none';
+    if (viewSettlements) viewSettlements.style.display = visible ? '' : 'none';
+  };
+
+  // Single-owner orgs have no partners to settle with
+  if (state.members.length <= 1) {
+    setSettlementVisible(false);
+    return;
+  }
+
+  setSettlementVisible(true);
   try {
     const res: any = await api.get(`/businesses/${organizationId}/settlements/calculate`);
     const incomeEl = document.getElementById('settlement-income');
@@ -203,6 +225,9 @@ export async function loadSettlementStatus() {
 }
 
 export function initSettlementFlow() {
+  // Single-owner orgs don't need settlement flows
+  if (state.members.length <= 1) return;
+
   const form = document.getElementById('form-settle-p2p') as HTMLFormElement;
   if (!form) return;
 

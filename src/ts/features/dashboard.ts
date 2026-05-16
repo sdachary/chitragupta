@@ -159,7 +159,8 @@ export function applyChartSettings() {
     { id: 'revenue', track: 'track-chart-revenue' },
     { id: 'partners', track: 'track-chart-partners' },
     { id: 'trends', track: 'track-chart-trends' },
-    { id: 'categories', track: 'track-chart-categories' }
+    { id: 'categories', track: 'track-chart-categories' },
+    { id: 'cashflow', track: 'track-chart-cashflow' }
   ];
 
   chartToggles.forEach(toggle => {
@@ -184,7 +185,8 @@ export function initDashboardListeners() {
     { id: 'revenue', toggle: 'toggle-chart-revenue' },
     { id: 'partners', toggle: 'toggle-chart-partners' },
     { id: 'trends', toggle: 'toggle-chart-trends' },
-    { id: 'categories', toggle: 'toggle-chart-categories' }
+    { id: 'categories', toggle: 'toggle-chart-categories' },
+    { id: 'cashflow', toggle: 'toggle-chart-cashflow' }
   ];
 
   chartToggles.forEach(t => {
