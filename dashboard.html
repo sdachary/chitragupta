@@ -798,8 +798,8 @@
             </div>
           </div>
 
-          <div class="form-group" id="income-details" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="form-group" id="income-details" style="display:none; grid-column: span 3;">
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1.5fr 0.5fr;gap:16px;">
               <div class="form-group">
                 <label>Customer Name</label>
                 <input type="text" id="txnCustomerName" placeholder="e.g. Walk-in Customer">
@@ -810,16 +810,15 @@
                   <!-- Populated via JS -->
                 </select>
               </div>
-            </div>
-            
-            <div id="qty-group" style="display:none;">
-              <label>Quantity / Pages</label>
-              <input type="number" id="txnQty" placeholder="1" min="1" step="1" value="1">
+              <div class="form-group" id="qty-group-wrapper">
+                <label>Qty</label>
+                <input type="number" id="txnQty" placeholder="1" min="1" step="1" value="1">
+              </div>
             </div>
           </div>
 
-          <div class="form-group" id="enhanced-income-fields" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="form-group" id="enhanced-income-fields" style="display:none; grid-column: span 3;">
+            <div class="form-row" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;">
               <div class="form-group">
                 <label>Revenue (₹)</label>
                 <input type="number" id="txnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
@@ -828,14 +827,14 @@
                 <label>Cost / Expense (₹)</label>
                 <input type="number" id="txnCost" placeholder="0.00" min="0" step="0.01" value="0">
               </div>
-            </div>
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
               <div class="form-group">
                 <label>Expense Borne By</label>
                 <select id="txnExpenseBorneBy">
                   <option value="">Select Partner</option>
                 </select>
               </div>
+            </div>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 2fr;gap:16px; margin-top: 1rem;">
               <div class="form-group">
                 <label>Amount Received By</label>
                 <select id="txnAmountReceivedBy">
@@ -843,10 +842,10 @@
                   <option value="pending">Pending</option>
                 </select>
               </div>
-            </div>
-            <div class="form-group">
-              <label>Description</label>
-              <input type="text" id="txnDescEnhanced" placeholder="Transaction description (optional)">
+              <div class="form-group">
+                <label>Description (Internal)</label>
+                <input type="text" id="txnDescEnhanced" placeholder="Transaction description (optional)">
+              </div>
             </div>
           </div>
 
@@ -880,23 +879,23 @@
 
           <div class="form-group">
             <label>Transaction Date</label>
-            <input type="date" id="txnDate" name="created_at" required>
+            <input type="date" id="txnDate" name="created_at" required style="width:100%;">
           </div>
 
           <div class="form-group">
             <label>Amount (₹)</label>
-            <input type="number" id="txnAmount" placeholder="0.00" required min="1" step="0.01">
-          </div>
-
-          <div class="form-group" id="desc-group">
-            <label>Description</label>
-            <input type="text" id="txnDesc" placeholder="e.g. Daily Sales, Paper Bundle..." required>
+            <input type="number" id="txnAmount" placeholder="0.00" required min="1" step="0.01" style="width:100%;">
           </div>
 
           <div class="form-group">
             <label>Who?</label>
-            <select id="txnPartner" required>
+            <select id="txnPartner" required style="width:100%;">
             </select>
+          </div>
+
+          <div class="form-group" id="desc-group">
+            <label>Description</label>
+            <input type="text" id="txnDesc" placeholder="e.g. Daily Sales, Paper Bundle..." required style="width:100%;">
             <small class="hint-text">For Income/Expense, usually "Shop". For Invest/Withdraw, select the specific partner.</small>
           </div>
           
@@ -928,8 +927,8 @@
             </div>
           </div>
 
-          <div class="form-group" id="edit-income-details" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="form-group" id="edit-income-details" style="display:none; grid-column: span 3;">
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1.5fr 0.5fr;gap:16px;">
               <div class="form-group">
                 <label>Customer Name</label>
                 <input type="text" id="editTxnCustomerName" placeholder="e.g. Walk-in Customer">
@@ -940,11 +939,15 @@
                   <!-- Populated via JS -->
                 </select>
               </div>
+              <div class="form-group" id="edit-qty-group-wrapper">
+                <label>Qty</label>
+                <input type="number" id="editTxnQty" placeholder="1" min="1" step="1" value="1">
+              </div>
             </div>
           </div>
 
-          <div class="form-group" id="edit-enhanced-income-fields" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="form-group" id="edit-enhanced-income-fields" style="display:none; grid-column: span 3;">
+            <div class="form-row" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;">
               <div class="form-group">
                 <label>Revenue (₹)</label>
                 <input type="number" id="editTxnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
@@ -953,14 +956,14 @@
                 <label>Cost / Expense (₹)</label>
                 <input type="number" id="editTxnCost" placeholder="0.00" min="0" step="0.01" value="0">
               </div>
-            </div>
-            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
               <div class="form-group">
                 <label>Expense Borne By</label>
                 <select id="editTxnExpenseBorneBy">
                   <option value="">Select Partner</option>
                 </select>
               </div>
+            </div>
+            <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px; margin-top: 1rem;">
               <div class="form-group">
                 <label>Amount Received By</label>
                 <select id="editTxnAmountReceivedBy">
@@ -1001,24 +1004,24 @@
 
           <div class="form-group">
             <label>Transaction Date</label>
-            <input type="date" id="editTxnDate" name="created_at" required>
+            <input type="date" id="editTxnDate" name="created_at" required style="width:100%;">
           </div>
 
           <div class="form-group">
             <label>Amount (₹)</label>
-            <input type="number" id="editTxnAmount" placeholder="0.00" required min="1" step="0.01">
-          </div>
-
-          <div class="form-group">
-            <label>Description</label>
-            <input type="text" id="editTxnDesc" placeholder="e.g. Daily Sales..." required>
+            <input type="number" id="editTxnAmount" placeholder="0.00" required min="1" step="0.01" style="width:100%;">
           </div>
 
           <div class="form-group">
             <label>Who?</label>
-            <select id="editTxnPartner" required>
+            <select id="editTxnPartner" required style="width:100%;">
               <!-- Populated via JS -->
             </select>
+          </div>
+
+          <div class="form-group" id="edit-desc-group" style="grid-column: span 3;">
+            <label>Description</label>
+            <input type="text" id="editTxnDesc" placeholder="e.g. Daily Sales..." required style="width:100%;">
           </div>
           
           <div class="form-actions">

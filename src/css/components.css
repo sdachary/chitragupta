@@ -793,14 +793,14 @@ select {
 }
 
 .modal-content.modal-lg {
-  max-width: 900px;
+  max-width: 1000px;
 }
 
 @media (min-width: 768px) {
   .modal-lg .modal-body form {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem 1.5rem;
   }
   
   .modal-lg .form-group {
@@ -811,15 +811,18 @@ select {
   .modal-lg .type-selector,
   .modal-lg #enhanced-income-fields,
   .modal-lg #gst-txn-fields,
-  .modal-lg #income-details {
-    grid-column: span 2;
+  .modal-lg #income-details,
+  .modal-lg #desc-group,
+  .modal-lg #edit-desc-group,
+  .modal-lg .gst-settings-card {
+    grid-column: span 3;
   }
 
   .modal-lg .form-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 1.5rem;
-    grid-column: span 2;
+    grid-column: span 3;
   }
 }
 
@@ -839,7 +842,7 @@ select {
 }
 
 .modal-body {
-  padding: 1.5rem;
+  padding: 1rem 1.5rem;
 }
 
 .modal-footer {
@@ -852,7 +855,7 @@ select {
 
 /* === FORM === */
 .form-group {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
 }
 
 .form-group label {
@@ -886,7 +889,7 @@ select {
 
 .type-selector {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
 
@@ -894,12 +897,14 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   cursor: pointer;
   transition: all 0.15s ease;
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .type-selector input[type="radio"] {
@@ -1108,36 +1113,38 @@ select {
 }
 
 .password-wrapper {
-  position: relative;
-  width: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
   margin-bottom: 1.25rem;
 }
 
 .password-wrapper input {
-  padding-right: 3rem;
+  flex: 1;
+  padding-right: 1.25rem;
   margin-bottom: 0;
 }
 
 .password-toggle {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
+  position: static;
+  background: var(--input);
+  border: 1px solid var(--border);
   color: var(--mutedForeground);
   cursor: pointer;
-  padding: 8px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: auto !important;
-  border-radius: 6px;
-  transition: color 0.15s ease;
+  width: 52px !important;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  transform: none;
 }
 
 .password-toggle:hover {
-  color: var(--foreground);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
 }
 
 .password-toggle .material-icons-round {

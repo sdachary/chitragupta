@@ -56,6 +56,8 @@ interface PaginatedResponse {
   pageSize: number;
 }
 
+
+
 interface State {
   transactions: Transaction[];
   paginatedData: PaginatedResponse;
@@ -750,7 +752,7 @@ function openEditTransactionModal(txnId: string) {
   // Toggle service info
   const serviceDetails = document.getElementById('edit-income-details');
   if (serviceDetails) {
-    serviceDetails.style.display = t.type === 'income' ? 'block' : 'none';
+    serviceDetails.style.display = t.type === 'income' ? 'grid' : 'none';
   }
 
   // Trigger change event to update field visibility
@@ -767,7 +769,7 @@ function openEditTransactionModal(txnId: string) {
   // Set GST details if enabled
   const gstFields = document.getElementById('gst-edit-txn-fields');
   if (gstFields) {
-    gstFields.style.display = state.gstEnabled ? 'block' : 'none';
+    gstFields.style.display = state.gstEnabled ? 'grid' : 'none';
     if (state.gstEnabled) {
       (document.getElementById('editTxnHsnSac') as HTMLInputElement).value = t.hsn_sac_code || state.defaultHsnSac;
       (document.getElementById('editTxnGstRate') as HTMLInputElement).value = String(t.gst_rate || state.defaultGstRate);
@@ -779,7 +781,7 @@ function openEditTransactionModal(txnId: string) {
   const enhancedFields = document.getElementById('edit-enhanced-income-fields');
   if (enhancedFields) {
     const isEnhancedIncome = state.silentPartnerEnabled && t.type === 'income';
-    enhancedFields.style.display = isEnhancedIncome ? 'block' : 'none';
+    enhancedFields.style.display = isEnhancedIncome ? 'grid' : 'none';
     if (isEnhancedIncome) {
       (document.getElementById('editTxnCustomerName') as HTMLInputElement).value = t.customer_name || '';
       (document.getElementById('editTxnRevenue') as HTMLInputElement).value = String(t.revenue_amount || t.amount || 0);
@@ -1090,8 +1092,8 @@ function applyGstSettings() {
     gstEnableToggleTrack?.classList.add('active');
     gstEnableToggleThumb?.classList.add('active');
     if (gstDetailsSection) gstDetailsSection.style.display = 'block';
-    if (gstTxnFields) gstTxnFields.style.display = 'block';
-    if (gstEditTxnFields) gstEditTxnFields.style.display = 'block';
+    if (gstTxnFields) gstTxnFields.style.display = 'grid';
+    if (gstEditTxnFields) gstEditTxnFields.style.display = 'grid';
 
     (document.getElementById('gstin') as HTMLInputElement).value = state.gstin;
     (document.getElementById('default-hsn-sac') as HTMLInputElement).value = state.defaultHsnSac;
@@ -1411,13 +1413,13 @@ function setupEventListeners() {
       
       const incomeDetails = document.getElementById(isEdit ? 'edit-income-details' : 'income-details');
       if (incomeDetails) {
-        incomeDetails.style.display = type === 'income' ? 'block' : 'none';
+        incomeDetails.style.display = type === 'income' ? 'grid' : 'none';
       }
 
       const enhancedFields = document.getElementById(isEdit ? 'edit-enhanced-income-fields' : 'enhanced-income-fields');
       const showEnhanced = state.silentPartnerEnabled && type === 'income';
       if (enhancedFields) {
-        enhancedFields.style.display = showEnhanced ? 'block' : 'none';
+        enhancedFields.style.display = showEnhanced ? 'grid' : 'none';
       }
 
       // Show/hide standard amount field
