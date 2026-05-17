@@ -3,7 +3,7 @@ import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { CacheService } from '../utils/cache-service.js';
 import { errorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { TransactionSchema, InvoiceSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema, generateInvoiceNumber } from '../utils/schemas.js';
+import { TransactionSchema, BaseTransactionSchema, InvoiceSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema, generateInvoiceNumber } from '../utils/schemas.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { updateDynamicOwnership } from '../utils/ownership.js';
@@ -591,7 +591,7 @@ export function registerComplianceRoutes(app) {
     try {
       const orgId = c.get('organizationId');
       const txnId = c.req.param('txnId');
-      const body = TransactionSchema.partial().parse(await c.req.json());
+      const body = BaseTransactionSchema.partial().parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();

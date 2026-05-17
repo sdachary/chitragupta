@@ -65,7 +65,7 @@ export const OrganizationUpdateSchema = z.object({
   silent_partner_enabled: z.boolean().optional()
 });
 
-export const TransactionSchema = z.object({
+export const BaseTransactionSchema = z.object({
   amount: z.number().positive('Amount must be positive').optional(),
   type: z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement']),
   description: z.string().max(500, 'Description too long').optional(),
@@ -86,7 +86,9 @@ export const TransactionSchema = z.object({
   needs_refinement: z.boolean().optional(),
   status: z.enum(['settled', 'pending']).default('settled').optional(),
   created_at: z.string().optional()
-}).refine(data => {
+});
+
+export const TransactionSchema = BaseTransactionSchema.refine(data => {
   // For partial updates (like PATCH), if type is missing, skip strict amount validation
   if (!data.type) return true;
   

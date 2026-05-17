@@ -20,6 +20,8 @@ export function renderServices() {
   const tbody = document.getElementById('services-list-body');
   if (!tbody) return;
 
+  state.services.sort((a, b) => a.name.localeCompare(b.name));
+
   if (state.services.length === 0) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:2rem;color:var(--mutedForeground);">No services added yet.</td></tr>';
     return;
@@ -95,6 +97,7 @@ export function openEditServiceModal(serviceId: string) {
 
 export function populateServiceSelect() {
   const serviceSelects = [document.getElementById('txnService'), document.getElementById('editTxnService')];
+  state.services.sort((a, b) => a.name.localeCompare(b.name));
   serviceSelects.forEach(select => {
     if (select) {
       let html = '<option value="">Select Service (Optional)</option>';

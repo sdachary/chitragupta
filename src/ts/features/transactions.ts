@@ -573,6 +573,13 @@ export function initTransactionForms() {
         partnerRow.style.display = (showEnhanced && !isSingleUser) ? 'grid' : 'none';
       }
 
+      // Hide standard partner selector "Who?" for income (redundant) or single-user organizations
+      const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement | null;
+      const partnerGroup = partnerSelect?.closest('.form-group') as HTMLElement | null;
+      if (partnerGroup) {
+        partnerGroup.style.display = (type === 'income' || isSingleUser) ? 'none' : 'block';
+      }
+
       // Show/hide standard amount field
       const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
       const standardAmount = amountInput?.closest('.form-group') as HTMLElement;
