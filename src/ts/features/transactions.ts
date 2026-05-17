@@ -74,11 +74,11 @@ export function renderTransactionList(txns: Transaction[], container: HTMLElemen
     const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${escHtml(t.customer_name)}</span>` : '';
     const refinementClass = t.needs_refinement ? 'needs-refinement' : '';
     const refinementBadge = t.needs_refinement ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);">NEEDS REFINEMENT</span>' : '';
-    const netAmount = t.type === 'income' && t.revenue_amount !== undefined 
-      ? (t.revenue_amount || 0) - (t.cost_amount || 0) 
-      : (t.type === 'expense' ? -t.amount : t.amount);
+    const revenueAmt = t.revenue_amount || t.amount;
+    const costAmt = t.cost_amount || 0;
+    const netAmount = t.type === 'income' ? Number(revenueAmt) - Number(costAmt) : (t.type === 'expense' ? -t.amount : t.amount);
     
-    const isLoss = t.type === 'income' && t.revenue_amount !== undefined && netAmount < 0;
+    const isLoss = t.type === 'income' && (t.revenue_amount || t.cost_amount) && netAmount < 0;
     const displayClass = (isLoss || t.type === 'expense') ? 'expense' : t.type;
     const displayAmount = Math.abs(netAmount);
 
@@ -89,7 +89,7 @@ export function renderTransactionList(txns: Transaction[], container: HTMLElemen
         </div>
         <div class="txn-details">
           <h4>${escHtml(t.description)} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge} ${t.status === 'pending' ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);">PENDING</span>' : ''}</h4>
-          <p>${new Date(t.created_at).toLocaleString()}</p>
+          <p>${new Date(t.created_at).toLocaleDateString('en-IN')}</p>
         </div>
         <div class="txn-partner">${escHtml(partnerName)}</div>
         <div class="txn-amount ${displayClass}">
@@ -320,7 +320,7 @@ export function exportTransactionsCSV() {
 
   const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service', 'Customer Name', 'Revenue', 'Cost', 'Expense Borne By', 'Amount Received By', 'HSN/SAC', 'GST Rate', 'CGST', 'SGST', 'IGST'];
   const rows = filtered.map(t => [
-    new Date(t.created_at).toLocaleString(),
+    new Date(t.created_at).toLocaleDateString('en-IN'),
     t.type,
     t.description,
     t.amount,

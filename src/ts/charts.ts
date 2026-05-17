@@ -251,8 +251,8 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   for (let i = 0; i < transactions.length; i++) {
     const t = transactions[i];
     const amount = Number(t.amount);
-    const revenue = t.revenue_amount !== undefined ? Number(t.revenue_amount) : (t.type === 'income' ? amount : 0);
-    const cost = t.cost_amount !== undefined ? Number(t.cost_amount) : (t.type === 'expense' ? amount : 0);
+    const revenue = Number(t.revenue_amount || (t.type === 'income' ? amount : 0));
+    const cost = Number(t.cost_amount || (t.type === 'expense' ? amount : 0));
 
     if (t.type === 'income') {
       balance += (revenue - cost);
