@@ -1,46 +1,87 @@
-import { getSupabaseAdmin, getSupabase } from './supabase.js';
+import { getSupabaseAdmin, getSupabase } from './supabase.js'
 
-export const SUBSCRIPTION_TIERS = {
-  FREE: { maxTransactions: 100, maxMembers: 5, name: 'Free' },
-  STARTER: { maxTransactions: 1000, maxMembers: 10, name: 'Starter' },
-  PRO: { maxTransactions: Infinity, maxMembers: Infinity, name: 'Pro' }
-};
+const PLANS_CACHE = new Map()
 
-export const subscriptionCheckMiddleware = (resource, limit) => {
-  return async (c, next) => {
-    const organization = c.get('organization');
-    const tier = organization.subscription_tier || 'FREE';
-    const limits = SUBSCRIPTION_TIERS[tier] || SUBSCRIPTION_TIERS.FREE;
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+async function getPlanLimits(env) {
+  if (PLANS_CACHE.size > 0) return PLANS_CACHE
 
-    let currentCount = 0;
-
-    if (resource === 'transactions') {
-      const { count } = await db
-        .from('transactions')
-        .select('count', { count: 'exact', head: true })
-        .eq('business_id', c.get('organizationId'))
-        .is('deleted_at', null);
-      currentCount = count || 0;
-    } else if (resource === 'members') {
-      const { count } = await db
-        .from('business_members')
-        .select('count', { count: 'exact', head: true })
-        .eq('business_id', c.get('organizationId'));
-      currentCount = count || 0;
+  try {
+    const db = getSupabaseAdmin(env) || getSupabase(env)
+    const { data, error } = await db.from('plan_limits').select('*')
+    if (!error && data?.length) {
+      for (const plan of data) {
+        PLANS_CACHE.set(plan.tier, plan)
+      }
+      return PLANS_CACHE
     }
+  } catch {}
 
-    if (currentCount >= limits[limit]) {
-      return c.json({
-        error: `Subscription limit reached. Upgrade to ${tier === 'FREE' ? 'Starter' : 'Pro'} for more.`,
-        code: 'SUBSCRIPTION_LIMIT_REACHED',
-        current: currentCount,
-        limit: limits[limit],
-        tier: tier,
-        upgradeTo: tier === 'FREE' ? 'STARTER' : 'PRO'
-      }, 403);
-    }
+  const FALLBACK = {
+    FREE: { max_transactions: 100, max_members: 5, max_organizations: 1 },
+    STARTER: { max_transactions: 1000, max_members: 10, max_organizations: 3 },
+    PRO: { max_transactions: -1, max_members: -1, max_organizations: -1 },
+  }
+  for (const [k, v] of Object.entries(FALLBACK)) PLANS_CACHE.set(k, v)
+  return PLANS_CACHE
+}
 
-    await next();
-  };
-};
+export async function checkOrgLimit(env, orgId, resource) {
+  const plans = await getPlanLimits(env)
+  const db = getSupabaseAdmin(env) || getSupabase(env)
+
+  const { data: biz, error: bizErr } = await db
+    .from('businesses')
+    .select('subscription_tier')
+    .eq('id', orgId)
+    .single()
+
+  if (bizErr || !biz) return { allowed: true }
+
+  const tier = biz.subscription_tier || 'FREE'
+  const limits = plans.get(tier) || plans.get('FREE')
+  const max = resource === 'transactions' ? limits?.max_transactions
+    : resource === 'members' ? limits?.max_members
+    : -1
+
+  if (max === -1) return { allowed: true, tier, max: -1 }
+
+  const table = resource === 'transactions' ? 'transactions' : 'business_members'
+  const column = resource === 'transactions' ? 'business_id' : 'business_id'
+
+  const { count, error: countErr } = await db
+    .from(table)
+    .select('count', { count: 'exact', head: true })
+    .eq(column, orgId)
+    .is('deleted_at', null)
+
+  if (countErr) return { allowed: true }
+
+  const current = count || 0
+  return {
+    allowed: current < max,
+    tier,
+    current,
+    max,
+    remaining: max - current,
+  }
+}
+
+export async function subscriptionLimitCheck(c, resource) {
+  const orgId = c.get('organizationId')
+  if (!orgId) { await next(); return }
+
+  const result = await checkOrgLimit(c.env, orgId, resource)
+  if (result.allowed) return
+
+  const tierLabel = result.tier.charAt(0) + result.tier.slice(1).toLowerCase()
+  const upgradeTo = result.tier === 'FREE' ? 'STARTER' : 'PRO'
+
+  return c.json({
+    error: `${resource === 'transactions' ? 'Transaction' : 'Member'} limit reached (${result.current}/${result.max}). Upgrade to ${upgradeTo} for more.`,
+    code: 'SUBSCRIPTION_LIMIT_REACHED',
+    current: result.current,
+    limit: result.max,
+    tier: result.tier,
+    upgradeTo,
+  }, 403)
+}

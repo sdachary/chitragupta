@@ -686,6 +686,37 @@
       <div class="view-container" id="view-settings">
         <div class="section-container">
           <div class="section-header">
+            <h3><span class="material-icons-round" style="vertical-align:middle;margin-right:8px;">workspace_premium</span> Subscription & Plan</h3>
+          </div>
+          <div class="stat-card" style="padding:1.25rem;" id="subscription-status-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
+              <div>
+                <div style="font-size:0.75rem;color:var(--mutedForeground);margin-bottom:4px;">Current Plan</div>
+                <div style="font-size:1.5rem;font-weight:700;" id="sub-tier-display">Loading...</div>
+              </div>
+              <div style="display:flex;gap:2rem;flex-wrap:wrap;">
+                <div style="text-align:center;">
+                  <div style="font-size:1.25rem;font-weight:700;" id="sub-usage-transactions">-</div>
+                  <div style="font-size:0.75rem;color:var(--mutedForeground);">Transactions</div>
+                </div>
+                <div style="text-align:center;">
+                  <div style="font-size:1.25rem;font-weight:700;" id="sub-usage-members">-</div>
+                  <div style="font-size:0.75rem;color:var(--mutedForeground);">Members</div>
+                </div>
+              </div>
+              <button class="btn btn-primary" id="sub-upgrade-btn" style="display:none;">
+                <span class="material-icons-round">upgrade</span> Upgrade Plan
+              </button>
+            </div>
+          </div>
+          <div id="sub-upgrade-section" style="display:none;margin-top:1rem;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;" id="sub-plan-cards">
+            </div>
+          </div>
+        </div>
+
+        <div class="section-container">
+          <div class="section-header">
             <h3>Data Archival & Export</h3>
           </div>
           <div class="stat-card" style="padding:1.25rem;">

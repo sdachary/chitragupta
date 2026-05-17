@@ -9,7 +9,7 @@ import { KeyManager, authMiddleware, rbacMiddleware } from '../middleware/auth.j
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { toPaise } from '../utils/crypto.js';
 import { securityHeaders } from '../utils/security-headers.js';
-import { SUBSCRIPTION_TIERS, subscriptionCheckMiddleware } from '../utils/subscription.js';
+import { checkOrgLimit, subscriptionLimitCheck } from '../utils/subscription.js';
 import { updateDynamicOwnership } from '../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
 
@@ -466,7 +466,13 @@ export function registerAuthRoutes(app) {
   });
 
   // --- Invite ---
-  app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers'), async (c) => {
+  app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers'), async (c, next) => {
+    const user = c.get('user');
+    c.set('organizationId', user.organizationId);
+    const limitErr = await subscriptionLimitCheck(c, 'members');
+    if (limitErr) return limitErr;
+    await next();
+  }, async (c) => {
     try {
       const user = c.get('user');
       const body = await c.req.json();
@@ -594,7 +600,6 @@ export function registerAuthRoutes(app) {
       name: organization.name,
       status: organization.status,
       subscriptionTier: organization.subscription_tier,
-      limits: SUBSCRIPTION_TIERS[organization.subscription_tier] || SUBSCRIPTION_TIERS.FREE,
       usage: {
         members: memberCount || 0,
         transactions: transactionCount || 0
@@ -715,7 +720,7 @@ export function registerAuthRoutes(app) {
     return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
-  app.post('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, subscriptionCheckMiddleware('transactions', 'maxTransactions'), rbacMiddleware('canManageTransactions'), async (c) => {
+  app.post('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), async (c) => {
     try {
       const orgId = c.get('organizationId');
       const body = TransactionSchema.parse(await c.req.json());
@@ -1086,4 +1091,73 @@ export function registerAuthRoutes(app) {
       return c.json({ error: e.message }, 500);
     }
   });
+
+  // --- Subscription Status ---
+  app.get('/api/v1/organizations/:org_id/subscription', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const org = c.get('organization')
+    const orgId = c.get('organizationId')
+    const result = await checkOrgLimit(c.env, orgId, 'transactions')
+    const memberResult = await checkOrgLimit(c.env, orgId, 'members')
+
+    const allPlans = [
+      { tier: 'FREE', name: 'Free', maxTransactions: 100, maxMembers: 5, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'] },
+      { tier: 'STARTER', name: 'Starter', maxTransactions: 1000, maxMembers: 10, features: ['Everything in Free', 'TDS Compliance', 'Priority Support'] },
+      { tier: 'PRO', name: 'Pro', maxTransactions: -1, maxMembers: -1, features: ['Everything in Starter', 'Dedicated Support', 'White Label'] },
+    ]
+
+    return c.json({
+      tier: result.tier,
+      usage: {
+        transactions: result.current,
+        members: memberResult.current,
+      },
+      limits: {
+        transactions: result.max,
+        members: memberResult.max,
+      },
+      plans: allPlans,
+    })
+  })
+
+  // --- Upgrade Subscription ---
+  app.post('/api/v1/organizations/:org_id/subscription/upgrade', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), async (c) => {
+    try {
+      const orgId = c.get('organizationId')
+      const body = await c.req.json()
+      const targetTier = body.tier?.toUpperCase()
+
+      if (!['FREE', 'STARTER', 'PRO'].includes(targetTier)) {
+        return c.json({ error: 'Invalid tier. Choose FREE, STARTER, or PRO.' }, 400)
+      }
+
+      const org = c.get('organization')
+      const currentTier = org.subscription_tier
+
+      if (currentTier === targetTier) {
+        return c.json({ error: `Already on ${targetTier} plan.` }, 400)
+      }
+
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env)
+
+      const { data, error } = await db.from('businesses').update({ subscription_tier: targetTier }).eq('id', orgId).select().single()
+
+      if (error) throw error
+
+      await db.from('subscription_events').insert({
+        business_id: orgId,
+        from_tier: currentTier,
+        to_tier: targetTier,
+        reason: body.reason || 'manual_upgrade',
+        created_by: c.get('user')?.userId,
+      }).catch(() => {})
+
+      return c.json({
+        message: `Upgraded to ${targetTier}`,
+        tier: targetTier,
+        previousTier: currentTier,
+      })
+    } catch (e) {
+      return c.json({ error: e.message }, 500)
+    }
+  })
 }

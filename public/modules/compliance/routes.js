@@ -6,7 +6,6 @@ import { logAudit } from '../utils/audit-log.js';
 import { TransactionSchema, InvoiceSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema, generateInvoiceNumber } from '../utils/schemas.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
-import { subscriptionCheckMiddleware } from '../utils/subscription.js';
 import { updateDynamicOwnership } from '../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
 

@@ -27,7 +27,9 @@ import {
 } from './features/services';
 import { 
   initSettingsListeners, 
-  check2FAStatus 
+  check2FAStatus,
+  loadSubscriptionInfo,
+  initSubscriptionListeners 
 } from './features/settings';
 import { 
   initComplianceListeners, 
@@ -118,6 +120,7 @@ async function init() {
     initPartnerListeners();
     initServiceListeners();
     initSettingsListeners();
+    initSubscriptionListeners();
     initComplianceListeners();
     initReportListeners();
     initCsvListeners();
@@ -133,6 +136,7 @@ async function init() {
 
     // Apply settings and load secondary data
     check2FAStatus();
+    loadSubscriptionInfo();
     applyGstSettings();
     applySilentPartnerSettings();
     applyChartSettings();
