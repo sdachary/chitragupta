@@ -1,0 +1,549 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Chitragupta API",
+    "description": "Multi-tenant financial ledger & settlement engine for partnerships.\n\nAuto-calculates partner settlements, GST/TDS compliance, recurring transactions, and audit trails.\n\nBase URL: `https://chitragupta.pages.dev`",
+    "version": "2.0.0",
+    "contact": {
+      "name": "Chitragupta Team"
+    }
+  },
+  "servers": [
+    { "url": "https://chitragupta.pages.dev", "description": "Production" },
+    { "url": "http://localhost:5173", "description": "Local Development" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "EdDSA JWT token. Obtain via POST /api/auth/login"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" },
+          "requestId": { "type": "string" }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "ok" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 8 }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "token": { "type": "string" },
+          "user": { "$ref": "#/components/schemas/User" },
+          "organization": { "$ref": "#/components/schemas/Organization" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string", "format": "email" },
+          "full_name": { "type": "string" },
+          "role": { "type": "string", "enum": ["OWNER", "ADMIN", "MEMBER"] }
+        }
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Transaction": {
+        "type": "object",
+        "required": ["type", "amount", "description"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "type": { "type": "string", "enum": ["INCOME", "EXPENSE", "INVESTMENT", "WITHDRAWAL"] },
+          "amount": { "type": "number", "exclusiveMinimum": 0 },
+          "description": { "type": "string", "maxLength": 500 },
+          "transaction_date": { "type": "string", "format": "date" },
+          "category": { "type": "string" },
+          "organization_id": { "type": "string", "format": "uuid" },
+          "created_by": { "type": "string", "format": "uuid" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "deleted_at": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "PaginatedResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "type": "object" } },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" },
+              "total": { "type": "integer" },
+              "hasNext": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HealthResponse" } } }
+          }
+        }
+      }
+    },
+    "/.well-known/jwks.json": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "JWK set for token verification",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JWK set",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/auth/signup": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Create account + organization",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "fullName"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 8 },
+                  "fullName": { "type": "string", "minLength": 2 },
+                  "businessName": { "type": "string" },
+                  "inviteCode": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Account created" },
+          "400": { "description": "Invalid input", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Email/password login",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Login successful",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginResponse" } } }
+          },
+          "401": { "description": "Invalid credentials" }
+        }
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Refresh JWT token",
+        "security": [],
+        "responses": {
+          "200": { "description": "Token refreshed" }
+        }
+      }
+    },
+    "/api/v1/auth/switch-org": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Switch active organization",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "organizationId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Organization switched" }
+        }
+      }
+    },
+    "/api/v1/auth/orgs": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "List user organizations",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "List of organizations",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Organization" } } } }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/invite": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Invite member to organization",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "memberName"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "memberName": { "type": "string" },
+                  "role": { "type": "string", "enum": ["ADMIN", "MEMBER"], "default": "MEMBER" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Invitation sent" }
+        }
+      }
+    },
+    "/api/v1/organizations": {
+      "get": {
+        "tags": ["Organizations"],
+        "summary": "List organizations",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Organization list" } }
+      },
+      "post": {
+        "tags": ["Organizations"],
+        "summary": "Create organization",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "201": { "description": "Organization created" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}": {
+      "get": {
+        "tags": ["Organizations"],
+        "summary": "Get organization details",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Organization details" },
+          "404": { "description": "Not found" }
+        }
+      },
+      "put": {
+        "tags": ["Organizations"],
+        "summary": "Update organization",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Organization updated" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/members": {
+      "get": {
+        "tags": ["Organizations"],
+        "summary": "List organization members",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Member list" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/transactions": {
+      "get": {
+        "tags": ["Transactions"],
+        "summary": "List transactions (paginated, filterable)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } },
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["INCOME", "EXPENSE", "INVESTMENT", "WITHDRAWAL"] } },
+          { "name": "startDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "endDate", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated transaction list",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaginatedResponse" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Transactions"],
+        "summary": "Create transaction",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Transaction" } } }
+        },
+        "responses": {
+          "201": { "description": "Transaction created" },
+          "400": { "description": "Validation error" }
+        }
+      }
+    },
+    "/api/v1/organizations/{org_id}/transactions/batch": {
+      "post": {
+        "tags": ["Transactions"],
+        "summary": "Batch create transactions (CSV import, up to 100)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Batch created" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/services": {
+      "get": {
+        "tags": ["Services"],
+        "summary": "List services",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Service list" } }
+      },
+      "post": {
+        "tags": ["Services"],
+        "summary": "Create service",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Service created" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/reports/partner-summary": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "YTD partner summary (cached)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Partner summary report" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/reports/profit-loss": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Profit & Loss report (monthly/quarterly/yearly)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "period", "in": "query", "schema": { "type": "string", "enum": ["monthly", "quarterly", "yearly"], "default": "monthly" } }
+        ],
+        "responses": { "200": { "description": "P&L report" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/settlements/run": {
+      "post": {
+        "tags": ["Settlements"],
+        "summary": "Execute partner settlement",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Settlement executed" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/audit-logs": {
+      "get": {
+        "tags": ["Audit"],
+        "summary": "List audit logs",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Audit log list" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/reports/tax/gst": {
+      "get": {
+        "tags": ["Tax"],
+        "summary": "GST report by quarter",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "year", "in": "query", "schema": { "type": "integer" } },
+          { "name": "quarter", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 4 } }
+        ],
+        "responses": { "200": { "description": "GST report" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/tds": {
+      "get": {
+        "tags": ["Tax"],
+        "summary": "List TDS entries",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "TDS entry list" } }
+      },
+      "post": {
+        "tags": ["Tax"],
+        "summary": "Record TDS deduction",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "TDS recorded" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/invoices/generate": {
+      "post": {
+        "tags": ["Invoices"],
+        "summary": "Generate invoice with auto-numbering",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Invoice generated" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/budgets": {
+      "get": {
+        "tags": ["Budgets"],
+        "summary": "List budgets",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Budget list" } }
+      },
+      "post": {
+        "tags": ["Budgets"],
+        "summary": "Create budget with alert threshold",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Budget created" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/recurring-transactions": {
+      "get": {
+        "tags": ["Recurring"],
+        "summary": "List recurring transaction schedules",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Recurring transaction list" } }
+      },
+      "post": {
+        "tags": ["Recurring"],
+        "summary": "Create recurring transaction schedule",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Schedule created" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/approval-requests": {
+      "get": {
+        "tags": ["Approvals"],
+        "summary": "List approval requests",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Approval request list" } }
+      },
+      "post": {
+        "tags": ["Approvals"],
+        "summary": "Create approval request",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Approval request created" } }
+      }
+    },
+    "/api/v1/organizations/{org_id}/archive/export": {
+      "get": {
+        "tags": ["Data"],
+        "summary": "Export data archive (JSON/CSV)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "org_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "startDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "endDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" } }
+        ],
+        "responses": { "200": { "description": "Archive export" } }
+      }
+    },
+    "/api/v1/users/me": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Get current user profile",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "User profile",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Users"],
+        "summary": "Update user profile",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Profile updated" } }
+      }
+    }
+  }
+}

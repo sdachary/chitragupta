@@ -4,6 +4,8 @@ import { getSupabase, getSupabaseAdmin } from './modules/utils/supabase.js';
 import { securityHeaders } from './modules/utils/security-headers.js';
 import { KeyManager } from './modules/middleware/auth.js';
 import { rateLimitMiddleware, orgRateLimitMiddleware } from './modules/middleware/rate-limit.js';
+import { validateEnv } from './modules/utils/env-validate.js';
+import { captureException, sentryMiddleware } from './modules/utils/sentry.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerComplianceRoutes } from './modules/compliance/routes.js';
 import { registerApprovalRoutes } from './modules/approvals/routes.js';
@@ -14,6 +16,15 @@ const app = new Hono();
 app.onError((err, c) => {
   const requestId = c.get('requestId') || 'unknown';
   console.error(`[${requestId}]`, err);
+  
+  captureException(err, {
+    env: c.env,
+    url: c.req.url,
+    method: c.req.method,
+    orgId: c.get('orgId'),
+    userId: c.get('userId'),
+    extra: { requestId },
+  });
   
   const isProd = c.env.ENVIRONMENT === 'production';
   const message = isProd ? 'Internal Server Error' : (err.message || 'Internal Server Error');
@@ -55,6 +66,18 @@ app.use('/api/auth/*', rateLimitMiddleware(20, 60));
 // Per-org rate limit: 500 req/min for org-scoped routes
 app.use('/api/v1/organizations/:org_id/*', orgRateLimitMiddleware(500, 60));
 
+// API Documentation
+app.get('/api/docs', (c) => {
+  return c.redirect('/api-docs.html');
+});
+
+app.get('/openapi.json', async (c) => {
+  const file = await c.env.ASSETS.fetch(new Request(`${c.req.url}openapi.json`));
+  return new Response(file.body, {
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+  });
+});
+
 // Register all route modules
 registerAuthRoutes(app);
 registerComplianceRoutes(app);
@@ -64,6 +87,18 @@ registerUserRoutes(app);
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    
+    if (!env._validated) {
+      try {
+        validateEnv(env);
+        env._validated = true;
+      } catch (e) {
+        return new Response(JSON.stringify({ error: 'Configuration error', message: e.message }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
     
     // Auth Hub Discovery & API
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/')) {

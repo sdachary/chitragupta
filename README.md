@@ -221,6 +221,33 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 
 ---
 
+## Testing
+
+```bash
+# Run all tests (worker unit + frontend)
+npm test
+
+# Worker tests (Jest) - validates schemas, error handling, env config, sentry
+npm run test:unit
+
+# Frontend tests (Vitest) - API response format, utility functions
+npm run test:frontend
+
+# E2E tests (Playwright) - auth flows, transaction creation
+npm run test:e2e
+
+# Coverage report
+npm run test:coverage
+```
+
+Current test count: **31 tests** (26 worker + 5 frontend)
+
+## API Documentation
+
+- **Swagger UI:** `https://chitragupta.pages.dev/api/docs`
+- **OpenAPI Spec:** `https://chitragupta.pages.dev/openapi.json`
+- **Static file:** `public/openapi.json`
+
 ## Deployment
 
 ```bash
@@ -229,18 +256,20 @@ npm run build          # vite build + esbuild worker
 npm run deploy         # wrangler pages deploy dist
 ```
 
+See [DEPLOYMENT.md](DEPLOYMENT.md) for full setup and [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) for backup procedures.
+
 ### Environment Variables
 
-Set as Cloudflare Pages secrets (or in `wrangler.toml` `[vars]` for non-sensitive):
+Set as Cloudflare Pages secrets (see [DEPLOYMENT.md](DEPLOYMENT.md) for full list):
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `SUPABASE_URL` | ✅ | Supabase project URL |
 | `SUPABASE_ANON_KEY` | ✅ | Public anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | No | Admin key (enables admin client) |
-| `SUPABASE_SCHEMA` | No | Default: `chitragupta` |
 | `JWT_SECRET` | No | Fallback HMAC secret (EdDSA primary) |
-| `ALLOWED_ORIGINS` | No | CORS whitelist (comma-separated, has fallback) |
+| `SUPABASE_SCHEMA` | No | Default: `chitragupta` |
+| `ALLOWED_ORIGINS` | No | CORS whitelist (comma-separated) |
 
 ### KV Namespaces
 
@@ -274,6 +303,8 @@ public/
 │       ├── audit-log.js        # Audit trail writer
 │       ├── cache-service.js    # KV cache wrapper
 │       ├── security-headers.js # HTTP security headers
+│       ├── env-validate.js     # Zod env validation (Phase 1)
+│       ├── sentry.js           # Error tracking via Sentry API (Phase 1)
 │       └── ...
 ├── *.html                      # SPA pages (dashboard, login, signup, etc.)
 ├── sw.js                       # Service worker (offline + cache)
