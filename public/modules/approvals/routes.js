@@ -36,11 +36,15 @@ export function registerApprovalRoutes(app) {
   });
 
   app.get('/api/v1/organizations/:org_id/settlement-schedules', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
-    const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('settlement_schedules').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
-    if (error) return c.json({ error: error.message }, 500);
-    return c.json(data || []);
+    try {
+      const orgId = c.req.param('org_id');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { data, error } = await db.from('settlement_schedules').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+      if (error) return c.json({ error: error.message }, 500);
+      return c.json(Array.isArray(data) ? data : []);
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
   });
 
   app.put('/api/v1/organizations/:org_id/settlement-schedules/:scheduleId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {

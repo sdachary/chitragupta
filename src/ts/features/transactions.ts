@@ -710,6 +710,11 @@ function numberToWords(n: number): string {
 export function initTransactionListeners() {
   initTransactionForms();
   
+  document.getElementById('new-txn-btn')?.addEventListener('click', () => {
+    const modal = document.getElementById('modal-transaction');
+    if (modal) modal.classList.add('active');
+  });
+  
   document.getElementById('export-transactions-btn')?.addEventListener('click', () => {
     exportTransactionsCSV();
   });
