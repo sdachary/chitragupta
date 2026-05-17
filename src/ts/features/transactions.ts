@@ -1,5 +1,3 @@
-import jsPDF from 'jspdf';
-import 'jspdf-autotable';
 import { api } from '../api';
 import { auth } from '../auth';
 import { state, type Transaction, type PaginatedResponse } from '../state';
@@ -609,6 +607,11 @@ export async function downloadInvoice(txnId: string) {
     const txn = res.transaction;
     const orgName = res.organization?.name || 'Business';
     const gstConfig = res.gst_config || {};
+
+    const [{ default: jsPDF }, _] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
 
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();

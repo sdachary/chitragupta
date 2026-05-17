@@ -16,20 +16,20 @@
 
 ---
 
-## Phase 2: Launch Hardening (Weeks 3-4) 🔜 NEXT
+## Phase 2: Launch Hardening (Weeks 3-4) ✅ COMPLETE
 
 | Item | Status | Notes |
 |------|--------|-------|
 | Password policy enforcement | ✅ | Complexity rules (upper/lower/digit/special), min 8 chars; applied to signup/reset/sync, LoginSchema exempt for legacy users |
 | Session timeout | ✅ | 30 min inactivity; `touchSession()` + `checkSession()` in auth.ts, wired into all api.ts requests |
 | Rate limit tuning | ✅ | Tier-aware: FREE=100/min, STARTER=300/min, PRO=500/min; per-org rate limiting with subscription tier lookup |
-| Performance profiling | ⏳ | DB analysis dispatched to MCP Hub agent (nvidia); Lighthouse pending |
+| Performance profiling | ✅ | DB perf indexes pushed; Lighthouse audit in PERFORMANCE_REPORT.md; dashboard JS 724KB→290KB (lazy-loaded jspdf/html2canvas); worker 915KB (within 1MB limit) |
 | Security audit | ✅ | Complete — SECURITY_AUDIT.md written. Covers JWT, input validation, HTTP headers, CORS, rate limiting, data security, frontend, compliance. Score: 8.3/10 |
 | Subscription management | ✅ | From pre-Phase 2 work |
 
 ---
 
-## Phase 3: Post-Launch Stabilization (Weeks 5-8)
+## Phase 3: Post-Launch Stabilization (Weeks 5-8) 🔜 NEXT
 
 | Item | Status |
 |------|--------|
