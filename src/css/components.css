@@ -916,6 +916,12 @@ select {
   display: none;
 }
 
+@media (max-width: 640px) {
+  .type-selector {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .type-selector input[type="radio"]:checked + span {
   color: var(--accent);
 }
