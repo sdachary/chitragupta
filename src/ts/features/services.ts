@@ -9,6 +9,7 @@ export async function loadServices() {
   try {
     const res = await api.get(`/businesses/${organizationId}/services`);
     state.services = Array.isArray(res) ? res : (res.services || []);
+    state.services.sort((a, b) => a.name.localeCompare(b.name));
     document.dispatchEvent(new CustomEvent('services-updated'));
   } catch (err) {
     console.error('Failed to load services', err);
@@ -132,6 +133,7 @@ export function initServiceListeners() {
         const idx = state.services.findIndex(s => s.id === editId);
         if (idx !== -1) {
           state.services[idx] = { ...state.services[idx], name: name.value, price_per_unit: Number(price.value), unit: unit.value };
+          state.services.sort((a, b) => a.name.localeCompare(b.name));
         }
         showToast('Service updated successfully', 'success');
       } else {
@@ -141,7 +143,8 @@ export function initServiceListeners() {
           unit: unit.value
         });
         const updatedServices = await api.get(`/businesses/${organizationId}/services`);
-        state.services = updatedServices;
+        state.services = Array.isArray(updatedServices) ? updatedServices : (updatedServices.services || []);
+        state.services.sort((a, b) => a.name.localeCompare(b.name));
         showToast('Service added successfully', 'success');
       }
 
