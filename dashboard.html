@@ -882,10 +882,14 @@
             </div>
           </div>
 
-          <div class="form-row">
+          <div class="form-row-3col">
             <div class="form-group">
               <label>Customer / Vendor Name</label>
               <input type="text" id="txnCustomerName" placeholder="e.g. Walk-in Customer">
+            </div>
+            <div class="form-group">
+              <label>Transaction Date</label>
+              <input type="date" id="txnDate" name="created_at" required>
             </div>
             <div class="form-group">
               <label>Status</label>
@@ -896,68 +900,65 @@
             </div>
           </div>
 
-          <div class="form-group" id="income-details" style="display:none;">
-            <div class="form-row-asymmetric">
-              <div class="form-group">
+          <div class="form-row-3col" id="income-details" style="display:none; margin-top: 1rem;">
+            <div class="form-group">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
                 <label>Service Type</label>
-                <select id="txnService">
-                  <!-- Populated via JS -->
-                </select>
+                <div class="form-checkbox-inline" style="padding-top:0; margin-bottom:4px;">
+                  <input type="checkbox" id="txnUseQty">
+                  <label for="txnUseQty" style="margin:0; font-size:0.8rem; cursor:pointer;">Use Qty</label>
+                </div>
               </div>
-              <div class="form-group form-checkbox-inline">
-                <input type="checkbox" id="txnUseQty">
-                <label for="txnUseQty" style="margin:0; font-size:0.8rem; cursor:pointer;">Use Qty</label>
-              </div>
+              <select id="txnService">
+                <!-- Populated via JS -->
+              </select>
             </div>
-            <div class="form-row-3col" id="txnQtyRow" style="display:none; margin-top: 1rem;">
-              <div class="form-group">
-                <label>Qty</label>
-                <input type="number" id="txnQty" value="1" min="1" step="1">
-              </div>
-              <div class="form-group">
-                <label>Price per Unit (₹)</label>
-                <input type="number" id="txnUnitPrice" value="0" min="0" step="0.01">
-              </div>
-              <div class="form-group">
-                <label>Unit</label>
-                <input type="text" id="txnUnitDisplay" readonly class="input-readonly-muted" placeholder="pcs, kg...">
-              </div>
+            <div class="form-group">
+              <label>Revenue (₹)</label>
+              <input type="number" id="txnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
+            </div>
+            <div class="form-group">
+              <label>Cost / Expense (₹)</label>
+              <input type="number" id="txnCost" placeholder="0.00" min="0" step="0.01" value="0">
             </div>
           </div>
 
-          <div class="form-group" id="enhanced-income-fields" style="display:none;">
-            <div class="form-row-3col">
-              <div class="form-group">
-                <label>Revenue (₹)</label>
-                <input type="number" id="txnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
-              </div>
-              <div class="form-group">
-                <label>Cost / Expense (₹)</label>
-                <input type="number" id="txnCost" placeholder="0.00" min="0" step="0.01" value="0">
-              </div>
-              <div class="form-group">
-                <label class="text-success-bold">Profit (₹)</label>
-                <input type="number" id="txnProfitDisplay" readonly class="input-success-bold" value="0">
-              </div>
+          <div class="form-row-3col" id="txnQtyRow" style="display:none; margin-top: 1rem; margin-bottom: 1rem;">
+            <div class="form-group">
+              <label>Qty</label>
+              <input type="number" id="txnQty" value="1" min="1" step="1">
             </div>
-            <div class="form-row-3col" style="margin-top: 1rem;">
-              <div class="form-group">
-                <label>Expense Borne By</label>
-                <select id="txnExpenseBorneBy">
-                  <option value="">Select Partner</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Amount Received By</label>
-                <select id="txnAmountReceivedBy">
-                  <option value="">Select Partner</option>
-                  <option value="pending">Pending</option>
-                </select>
-              </div>
+            <div class="form-group">
+              <label>Price per Unit (₹)</label>
+              <input type="number" id="txnUnitPrice" value="0" min="0" step="0.01">
+            </div>
+            <div class="form-group">
+              <label>Unit</label>
+              <input type="text" id="txnUnitDisplay" readonly class="input-readonly-muted" placeholder="pcs, kg...">
             </div>
           </div>
 
-          <div class="form-group" id="gst-txn-fields" style="display:none;">
+          <div class="form-row-3col" id="enhanced-income-fields" style="display:none; margin-top: 1rem;">
+            <div class="form-group">
+              <label>Expense Borne By</label>
+              <select id="txnExpenseBorneBy">
+                <option value="">Select Partner</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Amount Received By</label>
+              <select id="txnAmountReceivedBy">
+                <option value="">Select Partner</option>
+                <option value="pending">Pending</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="text-success-bold">Profit (₹)</label>
+              <input type="number" id="txnProfitDisplay" readonly class="input-success-bold" value="0">
+            </div>
+          </div>
+
+          <div class="form-group" id="gst-txn-fields" style="display:none; margin-top: 1rem;">
             <h4>GST Details <span class="gst-badge">GST ENABLED</span></h4>
             <div class="gst-form-section">
               <div class="form-group">
@@ -985,23 +986,19 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label>Transaction Date</label>
-            <input type="date" id="txnDate" name="created_at" required style="width:100%;">
+          <div class="form-row" id="amount-who-row" style="margin-top: 1rem;">
+            <div class="form-group">
+              <label>Amount (₹)</label>
+              <input type="number" id="txnAmount" placeholder="0.00" step="0.01">
+            </div>
+            <div class="form-group">
+              <label>Who?</label>
+              <select id="txnPartner">
+              </select>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label>Amount (₹)</label>
-            <input type="number" id="txnAmount" placeholder="0.00" step="0.01" style="width:100%;">
-          </div>
-
-          <div class="form-group">
-            <label>Who?</label>
-            <select id="txnPartner" style="width:100%;">
-            </select>
-          </div>
-
-          <div class="form-group" id="desc-group">
+          <div class="form-group" id="desc-group" style="margin-top: 1rem;">
             <label>Description</label>
             <input type="text" id="txnDesc" placeholder="e.g. Daily Sales, Paper Bundle..." style="width:100%;">
             <small class="hint-text">For Income/Expense, usually "Shop". For Invest/Withdraw, select the specific partner.</small>
@@ -1035,10 +1032,14 @@
             </div>
           </div>
 
-          <div class="form-row">
+          <div class="form-row-3col">
             <div class="form-group">
               <label>Customer / Vendor Name</label>
               <input type="text" id="editTxnCustomerName" placeholder="e.g. Walk-in Customer">
+            </div>
+            <div class="form-group">
+              <label>Transaction Date</label>
+              <input type="date" id="editTxnDate" name="created_at" required>
             </div>
             <div class="form-group">
               <label>Status</label>
@@ -1049,68 +1050,65 @@
             </div>
           </div>
 
-          <div class="form-group" id="edit-income-details" style="display:none;">
-            <div class="form-row-asymmetric">
-              <div class="form-group">
+          <div class="form-row-3col" id="edit-income-details" style="display:none; margin-top: 1rem;">
+            <div class="form-group">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
                 <label>Service Type</label>
-                <select id="editTxnService">
-                  <!-- Populated via JS -->
-                </select>
+                <div class="form-checkbox-inline" style="padding-top:0; margin-bottom:4px;">
+                  <input type="checkbox" id="editTxnUseQty">
+                  <label for="editTxnUseQty" style="margin:0; font-size:0.8rem; cursor:pointer;">Use Qty</label>
+                </div>
               </div>
-              <div class="form-group form-checkbox-inline">
-                <input type="checkbox" id="editTxnUseQty">
-                <label for="editTxnUseQty" style="margin:0; font-size:0.8rem; cursor:pointer;">Use Qty</label>
-              </div>
+              <select id="editTxnService">
+                <!-- Populated via JS -->
+              </select>
             </div>
-            <div class="form-row-3col" id="editTxnQtyRow" style="display:none; margin-top: 1rem;">
-              <div class="form-group">
-                <label>Qty</label>
-                <input type="number" id="editTxnQty" value="1" min="1" step="1">
-              </div>
-              <div class="form-group">
-                <label>Price per Unit (₹)</label>
-                <input type="number" id="editTxnUnitPrice" value="0" min="0" step="0.01">
-              </div>
-              <div class="form-group">
-                <label>Unit</label>
-                <input type="text" id="editTxnUnitDisplay" readonly class="input-readonly-muted" placeholder="pcs, kg...">
-              </div>
+            <div class="form-group">
+              <label>Revenue (₹)</label>
+              <input type="number" id="editTxnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
+            </div>
+            <div class="form-group">
+              <label>Cost / Expense (₹)</label>
+              <input type="number" id="editTxnCost" placeholder="0.00" min="0" step="0.01" value="0">
             </div>
           </div>
 
-          <div class="form-group" id="edit-enhanced-income-fields" style="display:none;">
-            <div class="form-row-3col">
-              <div class="form-group">
-                <label>Revenue (₹)</label>
-                <input type="number" id="editTxnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
-              </div>
-              <div class="form-group">
-                <label>Cost / Expense (₹)</label>
-                <input type="number" id="editTxnCost" placeholder="0.00" min="0" step="0.01" value="0">
-              </div>
-              <div class="form-group">
-                <label class="text-success-bold">Profit (₹)</label>
-                <input type="number" id="editTxnProfitDisplay" readonly class="input-success-bold" value="0">
-              </div>
+          <div class="form-row-3col" id="editTxnQtyRow" style="display:none; margin-top: 1rem; margin-bottom: 1rem;">
+            <div class="form-group">
+              <label>Qty</label>
+              <input type="number" id="editTxnQty" value="1" min="1" step="1">
             </div>
-            <div class="form-row-3col" style="margin-top: 1rem;">
-              <div class="form-group">
-                <label>Expense Borne By</label>
-                <select id="editTxnExpenseBorneBy">
-                  <option value="">Select Partner</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Amount Received By</label>
-                <select id="editTxnAmountReceivedBy">
-                  <option value="">Select Partner</option>
-                  <option value="pending">Pending</option>
-                </select>
-              </div>
+            <div class="form-group">
+              <label>Price per Unit (₹)</label>
+              <input type="number" id="editTxnUnitPrice" value="0" min="0" step="0.01">
+            </div>
+            <div class="form-group">
+              <label>Unit</label>
+              <input type="text" id="editTxnUnitDisplay" readonly class="input-readonly-muted" placeholder="pcs, kg...">
             </div>
           </div>
 
-          <div class="form-group" id="gst-edit-txn-fields" style="display:none;">
+          <div class="form-row-3col" id="edit-enhanced-income-fields" style="display:none; margin-top: 1rem;">
+            <div class="form-group">
+              <label>Expense Borne By</label>
+              <select id="editTxnExpenseBorneBy">
+                <option value="">Select Partner</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Amount Received By</label>
+              <select id="editTxnAmountReceivedBy">
+                <option value="">Select Partner</option>
+                <option value="pending">Pending</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="text-success-bold">Profit (₹)</label>
+              <input type="number" id="editTxnProfitDisplay" readonly class="input-success-bold" value="0">
+            </div>
+          </div>
+
+          <div class="form-group" id="gst-edit-txn-fields" style="display:none; margin-top: 1rem;">
             <h4>GST Details <span class="gst-badge">GST ENABLED</span></h4>
             <div class="gst-form-section">
               <div class="form-group">
@@ -1138,24 +1136,19 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label>Transaction Date</label>
-            <input type="date" id="editTxnDate" name="created_at" required style="width:100%;">
+          <div class="form-row" id="edit-amount-who-row" style="margin-top: 1rem;">
+            <div class="form-group">
+              <label>Amount (₹)</label>
+              <input type="number" id="editTxnAmount" placeholder="0.00" step="0.01">
+            </div>
+            <div class="form-group">
+              <label>Who?</label>
+              <select id="editTxnPartner">
+              </select>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label>Amount (₹)</label>
-            <input type="number" id="editTxnAmount" placeholder="0.00" step="0.01" style="width:100%;">
-          </div>
-
-          <div class="form-group">
-            <label>Who?</label>
-            <select id="editTxnPartner" style="width:100%;">
-              <!-- Populated via JS -->
-            </select>
-          </div>
-
-          <div class="form-group" id="edit-desc-group" style="grid-column: span 3;">
+          <div class="form-group" id="edit-desc-group" style="margin-top: 1rem;">
             <label>Description</label>
             <input type="text" id="editTxnDesc" placeholder="e.g. Daily Sales..." style="width:100%;">
           </div>

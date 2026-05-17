@@ -244,8 +244,40 @@ export function openEditTransactionModal(txnId: string) {
   if (typeRadio) typeRadio.checked = true;
   const amountEl = form.querySelector('#editTxnAmount') as HTMLInputElement | null;
   if (amountEl) amountEl.value = txn.amount.toString();
+  // Parse description for qty/unit price if present
+  let qty = '1';
+  let unitPrice = '0';
+  let unit = '';
+  let useQty = false;
+  let cleanDesc = txn.description || '';
+
+  const qtyMatch = cleanDesc.match(/\s*\((\d+)(?:\s+(\w+))?\s*x\s*([\d.]+)\)$/);
+  if (qtyMatch) {
+    useQty = true;
+    qty = qtyMatch[1];
+    unit = qtyMatch[2] || '';
+    unitPrice = qtyMatch[3];
+    cleanDesc = cleanDesc.replace(/\s*\(\d+(?:\s+\w+)?\s*x\s*[\d.]+\)$/, '');
+  }
+
   const descEl = form.querySelector('#editTxnDesc') as HTMLInputElement | null;
-  if (descEl) descEl.value = txn.description || '';
+  if (descEl) descEl.value = cleanDesc;
+
+  const useQtyEl = form.querySelector('#editTxnUseQty') as HTMLInputElement | null;
+  if (useQtyEl) {
+    useQtyEl.checked = useQty;
+    // Dispatch change event to toggle the Qty row display
+    setTimeout(() => {
+      useQtyEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }, 0);
+  }
+  const qtyEl = form.querySelector('#editTxnQty') as HTMLInputElement | null;
+  if (qtyEl) qtyEl.value = qty;
+  const unitPriceEl = form.querySelector('#editTxnUnitPrice') as HTMLInputElement | null;
+  if (unitPriceEl) unitPriceEl.value = unitPrice;
+  const unitDisplayEl = form.querySelector('#editTxnUnitDisplay') as HTMLInputElement | null;
+  if (unitDisplayEl) unitDisplayEl.value = unit;
+
   const partnerEl = form.querySelector('#editTxnPartner') as HTMLSelectElement | null;
   if (partnerEl) partnerEl.value = txn.partner_id || '';
   const serviceEl = form.querySelector('#editTxnService') as HTMLSelectElement | null;
@@ -253,10 +285,17 @@ export function openEditTransactionModal(txnId: string) {
   const dateEl = form.querySelector('#editTxnDate') as HTMLInputElement | null;
   if (dateEl) dateEl.value = new Date(txn.created_at).toISOString().split('T')[0];
 
-  // Enhanced fields
+  // Populate enhanced / dynamic fields universally or based on transaction details
+  const custEl = form.querySelector('#editTxnCustomerName') as HTMLInputElement | null;
+  if (custEl) custEl.value = txn.customer_name || '';
+
+  const statusEl = form.querySelector('#editTxnStatus') as HTMLSelectElement | null;
+  if (statusEl) statusEl.value = txn.status || 'settled';
+
+  const borneEl = form.querySelector('#editTxnExpenseBorneBy') as HTMLSelectElement | null;
+  if (borneEl) borneEl.value = txn.expense_borne_by || '';
+
   if (txn.type === 'income') {
-    const custEl = form.querySelector('#editTxnCustomerName') as HTMLInputElement | null;
-    if (custEl) custEl.value = txn.customer_name || '';
     const revEl = form.querySelector('#editTxnRevenue') as HTMLInputElement | null;
     if (revEl) revEl.value = txn.revenue_amount?.toString() || '';
     const costEl = form.querySelector('#editTxnCost') as HTMLInputElement | null;
@@ -269,11 +308,6 @@ export function openEditTransactionModal(txnId: string) {
       const cost = txn.cost_amount || 0;
       profitEl.value = (rev - cost).toFixed(2);
     }
-  } else if (txn.type === 'expense') {
-    const borneEl = form.querySelector('#editTxnExpenseBorneBy') as HTMLSelectElement | null;
-    if (borneEl) borneEl.value = txn.expense_borne_by || '';
-    const statusEl = form.querySelector('#editTxnStatus') as HTMLSelectElement | null;
-    if (statusEl) statusEl.value = txn.status || 'settled';
   }
 
   // GST fields
@@ -512,20 +546,35 @@ export function initTransactionForms() {
       let payload: any = {
         type: type.value,
         amount: Number(amount.value),
-        description: desc.value,
         partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
         service_id: serviceId.value || null,
         created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),
         ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
       };
 
+      const useQty = (document.getElementById('editTxnUseQty') as HTMLInputElement)?.checked;
+      let finalDesc = desc.value;
+      if (useQty) {
+        const qty = (document.getElementById('editTxnQty') as HTMLInputElement)?.value || '1';
+        const unitPrice = (document.getElementById('editTxnUnitPrice') as HTMLInputElement)?.value || '0';
+        const unit = (document.getElementById('editTxnUnitDisplay') as HTMLInputElement)?.value || '';
+        const unitSuffix = unit ? ` ${unit}` : '';
+        const baseDesc = finalDesc.replace(/\s*\(\d+(?:\s+\w+)?\s*x\s*[\d.]+\)$/, '');
+        finalDesc = `${baseDesc} (${qty}${unitSuffix} x ${unitPrice})`;
+      }
+      payload.description = finalDesc;
+
       if (type.value === 'income') {
         payload.customer_name = (document.getElementById('editTxnCustomerName') as HTMLInputElement).value || null;
         payload.revenue_amount = Number((document.getElementById('editTxnRevenue') as HTMLInputElement).value || 0);
         payload.cost_amount = Number((document.getElementById('editTxnCost') as HTMLInputElement).value || 0);
         payload.amount_received_by = (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement).value || null;
+        payload.expense_borne_by = (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement).value || null;
+        payload.status = (document.getElementById('editTxnStatus') as HTMLSelectElement).value || 'settled';
         payload.amount = payload.revenue_amount || payload.cost_amount;
-      } else if (type.value === 'expense') {
+        payload.needs_refinement = (payload.revenue_amount === 0 && payload.cost_amount > 0) || (payload.revenue_amount > 0 && payload.amount_received_by === 'pending');
+      } else {
+        payload.customer_name = (document.getElementById('editTxnCustomerName') as HTMLInputElement).value || null;
         payload.expense_borne_by = (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement).value || null;
         payload.status = (document.getElementById('editTxnStatus') as HTMLSelectElement).value || 'settled';
       }
@@ -565,26 +614,31 @@ export function initTransactionForms() {
         enhancedFields.style.display = showEnhanced ? 'grid' : 'none';
       }
 
-      // Hide "Expense Borne By" and "Amount Received By" row for single-user organizations
+      // Hide "Expense Borne By" and "Amount Received By" fields for single-user organizations
       const isSingleUser = state.members.length <= 1;
-      const partnerRow = document.getElementById(isEdit ? 'editTxnExpenseBorneBy' : 'txnExpenseBorneBy')?.closest('.form-row') as HTMLElement | null;
-      if (partnerRow) {
-        partnerRow.style.display = (showEnhanced && !isSingleUser) ? 'grid' : 'none';
+      const borneGroup = document.getElementById(isEdit ? 'editTxnExpenseBorneBy' : 'txnExpenseBorneBy')?.closest('.form-group') as HTMLElement | null;
+      const recvGroup = document.getElementById(isEdit ? 'editTxnAmountReceivedBy' : 'txnAmountReceivedBy')?.closest('.form-group') as HTMLElement | null;
+      if (borneGroup) {
+        borneGroup.style.display = (showEnhanced && !isSingleUser) ? 'block' : 'none';
+      }
+      if (recvGroup) {
+        recvGroup.style.display = (showEnhanced && !isSingleUser) ? 'block' : 'none';
       }
 
-      // Hide standard partner selector "Who?" for income (redundant) or single-user organizations
+      // Hide/show dynamic standard amount & who row
+      const amountWhoRow = document.getElementById(isEdit ? 'edit-amount-who-row' : 'amount-who-row') as HTMLElement | null;
+      if (amountWhoRow) {
+        amountWhoRow.style.display = showEnhanced ? 'none' : 'grid';
+      }
+
+      // Inside standard row, hide "Who?" select for single-user organizations
       const partnerSelect = document.getElementById(isEdit ? 'editTxnPartner' : 'txnPartner') as HTMLSelectElement | null;
       const partnerGroup = partnerSelect?.closest('.form-group') as HTMLElement | null;
       if (partnerGroup) {
-        partnerGroup.style.display = (type === 'income' || isSingleUser) ? 'none' : 'block';
+        partnerGroup.style.display = isSingleUser ? 'none' : 'block';
       }
 
-      // Show/hide standard amount field
       const amountInput = document.getElementById(isEdit ? 'editTxnAmount' : 'txnAmount') as HTMLInputElement;
-      const standardAmount = amountInput?.closest('.form-group') as HTMLElement;
-      if (standardAmount) {
-        standardAmount.style.display = showEnhanced ? 'none' : 'block';
-      }
       if (amountInput) {
         amountInput.required = !showEnhanced;
       }
@@ -603,8 +657,8 @@ export function initTransactionForms() {
 
   // Quantity calculation logic
   const qtyInputs = [
-    { qty: 'txnQty', price: 'txnUnitPrice', amount: 'txnAmount', use: 'txnUseQty' },
-    { qty: 'editTxnQty', price: 'editTxnUnitPrice', amount: 'editTxnAmount', use: 'editTxnUseQty' }
+    { qty: 'txnQty', price: 'txnUnitPrice', amount: 'txnAmount', use: 'txnUseQty', row: 'txnQtyRow' },
+    { qty: 'editTxnQty', price: 'editTxnUnitPrice', amount: 'editTxnAmount', use: 'editTxnUseQty', row: 'editTxnQtyRow' }
   ];
 
   qtyInputs.forEach(group => {
@@ -623,7 +677,7 @@ export function initTransactionForms() {
     qty?.addEventListener('input', calc);
     price?.addEventListener('input', calc);
     use?.addEventListener('change', () => {
-      const parent = use.closest('.form-group')?.nextElementSibling as HTMLElement;
+      const parent = document.getElementById(group.row);
       if (parent) parent.style.display = use.checked ? 'grid' : 'none';
       if (amount) amount.readOnly = use.checked;
       calc();
