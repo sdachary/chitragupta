@@ -768,76 +768,107 @@ export function registerComplianceRoutes(app) {
     const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
     const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
     
-    let income = 0, expense = 0;
-    const balances = {};
+    let totalIncome = 0;
+    let totalExpense = 0;
+    
+    const expensesPaid = {};
+    const revenueReceived = {};
     const profitShares = {};
-    const reimbursements = {};
+    const withdrawals = {};
+    const investments = {};
+    const settlementAdjustments = {};
+    
     members.forEach(m => {
+      expensesPaid[m.id] = 0;
+      revenueReceived[m.id] = 0;
       profitShares[m.id] = 0;
-      reimbursements[m.id] = 0;
-      balances[m.id] = 0;
+      withdrawals[m.id] = 0;
+      investments[m.id] = 0;
+      settlementAdjustments[m.id] = 0;
     });
 
     txns.forEach(t => {
       const amount = Number(t.amount || 0);
+      
       if (t.type === 'income') {
         const revenue = Number(t.revenue_amount || amount || 0);
         const cost = Number(t.cost_amount || 0);
         const profit = revenue - cost;
         
-        income += revenue;
-        expense += cost;
+        totalIncome += revenue;
+        totalExpense += cost;
         
+        // Profit share calculated based on equity percentage
         members.forEach(m => {
           profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100);
         });
 
-        // Reimburse the bearer if specified
-        if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
-          reimbursements[t.expense_borne_by] += cost;
+        // Track expense paid (cost) by partner
+        if (t.expense_borne_by && expensesPaid[t.expense_borne_by] !== undefined) {
+          expensesPaid[t.expense_borne_by] += cost;
         }
 
-        // Deduct if a partner received the revenue directly
-        if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
-          profitShares[t.amount_received_by] -= revenue;
+        // Track revenue received by partner
+        if (t.amount_received_by && revenueReceived[t.amount_received_by] !== undefined) {
+          revenueReceived[t.amount_received_by] += revenue;
         }
       } else if (t.type === 'expense') {
-        expense += amount;
-        members.forEach(m => profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100));
+        totalExpense += amount;
         
-        // Reimburse the bearer if specified
-        if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
-          reimbursements[t.expense_borne_by] += amount;
+        // Profit share decreases by expense amount * equity percentage
+        members.forEach(m => {
+          profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100);
+        });
+        
+        // Track expense paid by partner
+        const payerId = t.expense_borne_by || t.partner_id;
+        if (payerId && expensesPaid[payerId] !== undefined) {
+          expensesPaid[payerId] += amount;
         }
       } else if (t.type === 'investment' && t.partner_id) {
-        if (profitShares[t.partner_id] !== undefined) {
-          profitShares[t.partner_id] += amount;
+        if (investments[t.partner_id] !== undefined) {
+          investments[t.partner_id] += amount;
         }
       } else if (t.type === 'withdrawal' && t.partner_id) {
-        if (profitShares[t.partner_id] !== undefined) {
-          profitShares[t.partner_id] -= amount;
+        if (withdrawals[t.partner_id] !== undefined) {
+          withdrawals[t.partner_id] += amount;
         }
       } else if (t.type === 'settlement') {
-        // Debt settlement: payer (partner_id) balance increases, recipient (amount_received_by) balance decreases
-        if (t.partner_id && profitShares[t.partner_id] !== undefined) {
-          profitShares[t.partner_id] += amount;
+        // Daily operational settlement adjustment
+        if (t.partner_id && settlementAdjustments[t.partner_id] !== undefined) {
+          settlementAdjustments[t.partner_id] += amount;
         }
-        if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
-          profitShares[t.amount_received_by] -= amount;
+        if (t.amount_received_by && settlementAdjustments[t.amount_received_by] !== undefined) {
+          settlementAdjustments[t.amount_received_by] -= amount;
         }
       }
     });
 
-    // Final balance is the sum of profit share and reimbursement
+    const expectedExpenseShare = {};
+    const operationalBalances = {};
+    const profitBalances = {};
+    const balances = {}; // For legacy compatibility
+    
     members.forEach(m => {
-      balances[m.id] = profitShares[m.id] + reimbursements[m.id];
+      const sharePct = Number(m.ownership_percentage) / 100;
+      expectedExpenseShare[m.id] = totalExpense * sharePct;
+      
+      // OB_i = expenses_paid_i - expected_expense_share_i + settlements_paid_i - settlements_received_i
+      operationalBalances[m.id] = expensesPaid[m.id] - expectedExpenseShare[m.id] + settlementAdjustments[m.id];
+      
+      // PB_i = accumulated_profit = profit_share_i - withdrawals_i + investments_i
+      profitBalances[m.id] = profitShares[m.id] - withdrawals[m.id] + investments[m.id];
+      
+      // For backwards compatibility: sum of both
+      balances[m.id] = operationalBalances[m.id];
     });
 
+    // P2P settlements matching based on operationalBalances
     const p2pSettlements = [];
     const debtors = [];
     const creditors = [];
     
-    Object.entries(balances).forEach(([id, balance]) => {
+    Object.entries(operationalBalances).forEach(([id, balance]) => {
       if (balance < -0.01) debtors.push({ id, amount: Math.abs(balance) });
       else if (balance > 0.01) creditors.push({ id, amount: balance });
     });
@@ -863,8 +894,19 @@ export function registerComplianceRoutes(app) {
       if (c.amount < 0.01) cIdx++;
     }
 
-    c.header('Deprecation', 'true');
-    return c.json({ income, expense, netProfit: income - expense, balances, p2pSettlements, profitShares, reimbursements });
+    return c.json({
+      income: totalIncome,
+      expense: totalExpense,
+      netProfit: totalIncome - totalExpense,
+      balances, // Legacy compatibility
+      operationalBalances,
+      expectedExpenseShare,
+      expensesPaid,
+      profitShares,
+      withdrawals,
+      profitBalances,
+      p2pSettlements
+    });
   });
 
   // --- Legacy Service CRUD ---

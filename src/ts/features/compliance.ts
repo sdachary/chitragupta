@@ -81,6 +81,22 @@ export function applySilentPartnerSettings() {
   }
 }
 
+export function applyShopSettings() {
+  const shopToggleTrack = document.getElementById('shop-toggle-track');
+  const shopToggleThumb = document.getElementById('shop-toggle-thumb');
+
+  if (state.shopEnabled) {
+    shopToggleTrack?.classList.add('active');
+    shopToggleThumb?.classList.add('active');
+  } else {
+    shopToggleTrack?.classList.remove('active');
+    shopToggleThumb?.classList.remove('active');
+  }
+
+  // Reload partner/shop dropdowns in forms
+  document.dispatchEvent(new CustomEvent('shop-setting-changed'));
+}
+
 export function renderTaxSummary() {
   const taxableValue = state.transactions.filter(t => t.type === 'income' && t.gst_rate).reduce((acc, t) => acc + Number(t.amount), 0);
   const totalCgst = state.transactions.reduce((acc, t) => acc + Number(t.cgst_amount || 0), 0);
@@ -236,6 +252,31 @@ export function initComplianceListeners() {
       showToast(`Silent Partner mode ${newValue ? 'Enabled' : 'Disabled'}`, 'success');
     } catch (e: any) {
       console.error('Failed to save silent partner setting to server:', e);
+      showToast('Failed to save setting to server: ' + (e.error || e.message || e), 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('shop-enable-toggle')?.addEventListener('click', async () => {
+    const newValue = !state.shopEnabled;
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    try {
+      setLoading(true);
+      
+      // Update on server
+      await api.put(`/v1/organizations/${organizationId}`, {
+        shop_enabled: newValue
+      });
+
+      state.shopEnabled = newValue;
+      localStorage.setItem('shopEnabled', String(newValue));
+      applyShopSettings();
+      showToast(`Shop option ${newValue ? 'Enabled' : 'Disabled'}`, 'success');
+    } catch (e: any) {
+      console.error('Failed to save shop setting to server:', e);
       showToast('Failed to save setting to server: ' + (e.error || e.message || e), 'error');
     } finally {
       setLoading(false);

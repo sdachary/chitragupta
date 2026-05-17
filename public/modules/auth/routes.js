@@ -531,7 +531,7 @@ export function registerAuthRoutes(app) {
     
     const { data, error } = await db
       .from('business_members')
-      .select('*, business:business_id(id, name, status, subscription_tier, created_at, silent_partner_enabled)')
+      .select('*, business:business_id(id, name, status, subscription_tier, created_at, silent_partner_enabled, shop_enabled)')
       .eq('user_id', user.userId);
     
     if (error) return c.json({ error: error.message }, 500);
@@ -542,6 +542,7 @@ export function registerAuthRoutes(app) {
       status: m.business.status,
       subscriptionTier: m.business.subscription_tier,
       silentPartnerEnabled: m.business.silent_partner_enabled || false,
+      shopEnabled: m.business.shop_enabled !== false,
       role: m.role,
       membershipId: m.id,
       joinedAt: m.created_at
@@ -603,6 +604,7 @@ export function registerAuthRoutes(app) {
       status: organization.status,
       subscriptionTier: organization.subscription_tier,
       silentPartnerEnabled: organization.silent_partner_enabled || false,
+      shopEnabled: organization.shop_enabled !== false,
       usage: {
         members: memberCount || 0,
         transactions: transactionCount || 0
@@ -631,7 +633,8 @@ export function registerAuthRoutes(app) {
           subscription_tier: updates.subscription_tier,
           status: updates.status,
           settings: updates.settings,
-          silent_partner_enabled: updates.silent_partner_enabled
+          silent_partner_enabled: updates.silent_partner_enabled,
+          shop_enabled: updates.shop_enabled
         })
         .eq('id', orgId)
         .select()
@@ -649,7 +652,7 @@ export function registerAuthRoutes(app) {
         new_values: updates
       }).catch(() => {});
       
-      return c.json({ organization: { id: data.id, name: data.name, status: data.status, subscriptionTier: data.subscription_tier, settings: data.settings, silentPartnerEnabled: data.silent_partner_enabled || false } });
+      return c.json({ organization: { id: data.id, name: data.name, status: data.status, subscriptionTier: data.subscription_tier, settings: data.settings, silentPartnerEnabled: data.silent_partner_enabled || false, shopEnabled: data.shop_enabled !== false } });
     } catch (e) {
       if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
       return c.json({ error: e.message }, 500);

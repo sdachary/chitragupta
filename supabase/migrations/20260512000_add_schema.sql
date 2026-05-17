@@ -644,3 +644,4 @@ WHERE organization_id IS NULL AND business_id IS NOT NULL;
 
 SELECT 'Tenant ID alignment migration complete!' AS status;
 
+

@@ -102,6 +102,12 @@ export function initPartnerListeners() {
     loadSettlementStatus();
   });
 
+  document.addEventListener('shop-setting-changed', () => {
+    populatePartnerSelect();
+    populateEditPartnerSelect();
+    populateEnhancedIncomeSelects();
+  });
+
   document.getElementById('form-partner')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('partner-email') as HTMLInputElement;
@@ -372,60 +378,72 @@ export function openQuickSettleModal(txnId: string) {
 
 function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
   const members = state.members;
-  balancesEl.innerHTML = `
-    <h4 style="font-size:0.75rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);">
-      Partner Balances & Payouts
-    </h4>
-    <p style="font-size:0.7rem; color:var(--mutedForeground); margin-bottom:1rem; line-height:1.4;">
-      <b style="color:var(--success)">Positive (+)</b>: To be received from Business (Share + Reimbursables)<br>
-      <b style="color:var(--error)">Negative (-)</b>: To be paid to Business (Excess Withdrawal/Costs)
-    </p>
+  let html = '';
+
+  // 1. Operational Settlement Card
+  html += `
+    <div id="operational-settlement-card" class="stat-card" style="padding:1.5rem;margin-bottom:1.5rem;border:1px solid var(--border);border-radius:16px;">
+      <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;">
+        <span class="material-icons-round" style="color:var(--info);">account_balance_wallet</span>
+        Operational Settlement Ledger
+      </h3>
+      <p style="font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;">
+        Balances daily cash flows. Compares operational expenses paid vs. expected expense shares based on equity ratio.
+      </p>
+      
+      <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:1.25rem;">
   `;
-  
-  for (const [memberId, balance] of Object.entries(res.balances)) {
+
+  for (const [memberId, balance] of Object.entries(res.operationalBalances || {})) {
     const member = members.find(m => m.id === memberId);
     const name = member?.member_name || memberId.substring(0, 8);
+    const ownership = member?.ownership_percentage || 0;
     const bal = balance as number;
-    const profitShare = (res.profitShares?.[memberId] || 0) as number;
-    const reimbursement = (res.reimbursements?.[memberId] || 0) as number;
+    const paid = (res.expensesPaid?.[memberId] || 0) as number;
+    const share = (res.expectedExpenseShare?.[memberId] || 0) as number;
     
-    const action = bal > 0 ? 'Receive from Business' : bal < 0 ? 'Pay to Business' : 'All Settled (Zero Balance)';
-    
-    balancesEl.innerHTML += `
-      <div style="display:flex;flex-direction:column;padding:12px 0;border-bottom:1px solid var(--border);">
-        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:4px;">
-          <span style="font-weight:700;">${escHtml(name)}</span>
-          <span style="font-family:var(--font-mono);font-weight:800;color:${Math.abs(bal) < 0.01 ? 'var(--mutedForeground)' : bal > 0 ? 'var(--success)' : 'var(--error)'}">
-            ${formatMoney(bal)}
+    const actionText = bal > 0.01 ? 'To Receive (Excess Paid)' : bal < -0.01 ? 'Owes (Underpaid)' : 'Fully Settled';
+    const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';
+    const balanceSign = bal > 0.01 ? '+' : '';
+
+    html += `
+      <div style="padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);">
+        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:6px;font-weight:700;">
+          <span>${escHtml(name)} <span style="font-weight:400;font-size:0.75rem;color:var(--mutedForeground);">(${ownership}%)</span></span>
+          <span style="font-family:var(--font-mono);font-weight:800;color:${actionColor}">
+            ${balanceSign}${formatMoney(bal)}
           </span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;opacity:0.8;">
-          <div style="font-size:0.65rem;">
-            <span style="color:var(--mutedForeground);">Reimbursement:</span><br>
-            <b style="color:var(--info);">${formatMoney(reimbursement)}</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;opacity:0.85;margin-bottom:6px;">
+          <div style="font-size:0.7rem;">
+            <span style="color:var(--mutedForeground);">Expenses Paid:</span><br>
+            <b style="color:var(--foreground);">${formatMoney(paid)}</b>
           </div>
-          <div style="font-size:0.65rem;">
-            <span style="color:var(--mutedForeground);">Profit Share:</span><br>
-            <b style="color:${profitShare >= 0 ? 'var(--success)' : 'var(--error)'};">${formatMoney(profitShare)}</b>
+          <div style="font-size:0.7rem;">
+            <span style="color:var(--mutedForeground);">Expected Expense Share:</span><br>
+            <b style="color:var(--foreground);">${formatMoney(share)}</b>
           </div>
         </div>
-        <div style="font-size:0.7rem; color:${bal > 0 ? 'var(--success)' : bal < 0 ? 'var(--error)' : 'var(--mutedForeground)'}; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; background:var(--background); padding:4px 8px; border-radius:4px; display:inline-block; width:fit-content;">
-          ${escHtml(action)}
+        <div style="font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);">
+          ${actionText}
         </div>
-      </div>`;
+      </div>
+    `;
   }
 
+  html += `
+      </div>
+      
+      <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border);">
+        <h4 style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);display:flex;align-items:center;gap:6px;">
+          <span class="material-icons-round" style="font-size:1rem;color:var(--info);">swap_horiz</span>
+          Peer-to-Peer Direct Settlements
+        </h4>
+  `;
+
   if (res.p2pSettlements && res.p2pSettlements.length > 0) {
-    balancesEl.innerHTML += `
-      <h4 style="font-size:0.75rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;margin:1.5rem 0 0.75rem;color:var(--mutedForeground);">
-        Peer-to-Peer (Direct) Settlements
-      </h4>
-      <p style="font-size:0.7rem; color:var(--mutedForeground); margin-bottom:1rem; line-height:1.4;">
-        Optimized transfers between partners to settle individual expenses and revenue collections.
-      </p>
-    `;
     res.p2pSettlements.forEach((s: any) => {
-      balancesEl.innerHTML += `
+      html += `
         <div style="padding:12px;background:var(--glow-info);border-radius:12px;border:1px solid var(--info);margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
           <div style="font-size:0.875rem;display:flex;justify-content:space-between;align-items:center;">
             <span style="display:flex;align-items:center;gap:6px;">
@@ -435,19 +453,110 @@ function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
             </span>
             <span style="font-family:var(--font-mono);font-weight:800;color:var(--info);">${formatMoney(s.amount)}</span>
           </div>
-          <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--info);margin-top:4px;opacity:0.8;">
-            Direct Peer Transfer
+          <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--info);margin-top:4px;opacity:0.8;display:flex;justify-content:space-between;align-items:center;">
+            <span>Direct Peer Transfer</span>
+            <a href="#" class="quick-settle-link" data-from="${escHtml(s.from)}" data-to="${escHtml(s.to)}" data-amount="${s.amount}" style="color:var(--info);text-decoration:underline;font-weight:700;">Record Settle Up</a>
           </div>
         </div>
       `;
     });
   } else {
-    balancesEl.innerHTML += `
-      <div style="padding:1rem;text-align:center;color:var(--mutedForeground);font-size:0.8rem;border:1px dashed var(--border);border-radius:12px;margin-top:1.5rem;">
-        No peer-to-peer transfers required.
+    html += `
+      <div style="padding:1rem;text-align:center;color:var(--mutedForeground);font-size:0.75rem;border:1px dashed var(--border);border-radius:12px;">
+        No peer-to-peer transfers required. All operational expense shares are balanced.
       </div>
     `;
   }
+
+  html += `
+      </div>
+    </div>
+  `;
+
+  // 2. Profit & Withdrawal Ledger Card
+  html += `
+    <div id="profit-withdrawal-ledger-card" class="stat-card" style="padding:1.5rem;border:1px solid var(--border);border-radius:16px;background:var(--background-soft);">
+      <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;">
+        <span class="material-icons-round" style="color:var(--success);">trending_up</span>
+        Profit & Withdrawal Ledger
+      </h3>
+      <p style="font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;">
+        Tracks accumulated profit earnings based on equity share minus any actual withdrawals or capital payout transactions.
+      </p>
+      
+      <div style="display:flex;flex-direction:column;gap:12px;">
+  `;
+
+  for (const [memberId, balance] of Object.entries(res.profitBalances || {})) {
+    const member = members.find(m => m.id === memberId);
+    const name = member?.member_name || memberId.substring(0, 8);
+    const ownership = member?.ownership_percentage || 0;
+    const bal = balance as number;
+    const share = (res.profitShares?.[memberId] || 0) as number;
+    const withdrawn = (res.withdrawals?.[memberId] || 0) as number;
+    
+    const actionText = bal > 0.01 ? 'Business Owes Partner' : bal < -0.01 ? 'Partner Overwithdrew' : 'No Unpaid Profit';
+    const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';
+    const balanceSign = bal > 0.01 ? '+' : '';
+
+    html += `
+      <div style="padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);">
+        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:6px;font-weight:700;">
+          <span>${escHtml(name)} <span style="font-weight:400;font-size:0.75rem;color:var(--mutedForeground);">(${ownership}%)</span></span>
+          <span style="font-family:var(--font-mono);font-weight:800;color:${actionColor}">
+            ${balanceSign}${formatMoney(bal)}
+          </span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;opacity:0.85;margin-bottom:6px;">
+          <div style="font-size:0.7rem;">
+            <span style="color:var(--mutedForeground);">Earned Profit Share:</span><br>
+            <b style="color:var(--foreground);">${formatMoney(share)}</b>
+          </div>
+          <div style="font-size:0.7rem;">
+            <span style="color:var(--mutedForeground);">Withdrawn to Date:</span><br>
+            <b style="color:var(--foreground);">${formatMoney(withdrawn)}</b>
+          </div>
+        </div>
+        <div style="font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);">
+          ${actionText}
+        </div>
+      </div>
+    `;
+  }
+
+  html += `
+      </div>
+    </div>
+  `;
+
+  balancesEl.innerHTML = html;
+
+  // Bind quick record settle up click event links
+  balancesEl.querySelectorAll('.quick-settle-link').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const l = e.currentTarget as HTMLElement;
+      const from = l.getAttribute('data-from') || '';
+      const to = l.getAttribute('data-to') || '';
+      const amount = Number(l.getAttribute('data-amount') || 0);
+      
+      const form = document.getElementById('form-settle-p2p') as HTMLFormElement;
+      if (!form) return;
+
+      form.reset();
+      openModal('modal-settle');
+
+      const settleFromSelect = form.querySelector('#settleFromPartner') as HTMLSelectElement;
+      const settleToSelect = form.querySelector('#settleToPartner') as HTMLSelectElement;
+      const settleAmountInput = form.querySelector('#settleAmount') as HTMLInputElement;
+      const settlePurposeSelect = form.querySelector('#settlePurpose') as HTMLSelectElement;
+      
+      if (settleFromSelect) settleFromSelect.value = from;
+      if (settleToSelect) settleToSelect.value = to;
+      if (settleAmountInput) settleAmountInput.value = amount.toFixed(2);
+      if (settlePurposeSelect) settlePurposeSelect.value = 'p2p_reimbursement';
+    });
+  });
 }
 
 export async function loadSettlementSchedules() {
@@ -508,7 +617,7 @@ export function populateEditPartnerSelect() {
   const partnerSelect = document.getElementById('editTxnPartner') as HTMLSelectElement;
   if (partnerSelect) {
     let options = '';
-    if (state.members.length > 1) {
+    if (state.members.length > 1 && state.shopEnabled) {
       options = '<option value="shop">Shop / Both</option>';
     }
     state.members.forEach(m => {
@@ -522,7 +631,7 @@ export function populatePartnerSelect() {
   const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
   if (partnerSelect) {
     let options = '';
-    if (state.members.length > 1) {
+    if (state.members.length > 1 && state.shopEnabled) {
       options = '<option value="shop">Shop / Both</option>';
     }
     state.members.forEach(m => {
@@ -531,7 +640,7 @@ export function populatePartnerSelect() {
     partnerSelect.innerHTML = options;
 
     const type = (document.querySelector('input[name="txnType"]:checked') as HTMLInputElement)?.value;
-    if (state.members.length > 1) {
+    if (state.members.length > 1 && state.shopEnabled) {
       const shopOption = partnerSelect.querySelector('option[value="shop"]') as HTMLOptionElement;
       if (type === 'income' || type === 'expense') {
         if (shopOption) shopOption.style.display = '';
@@ -542,7 +651,9 @@ export function populatePartnerSelect() {
         }
       }
     } else {
-      partnerSelect.value = state.members[0]?.id || '';
+      if (partnerSelect.value === 'shop' || partnerSelect.value === '') {
+        partnerSelect.value = state.members[0]?.id || '';
+      }
     }
   }
 
@@ -568,7 +679,13 @@ export function populateEnhancedIncomeSelects() {
     if (sel) {
       const s = sel as HTMLSelectElement;
       const val = s.value;
-      let options = s.id.includes('AmountReceivedBy') ? '<option value="pending">Pending</option>' : '<option value="">None</option>';
+      const isAmountReceived = s.id.includes('AmountReceivedBy');
+      
+      let options = isAmountReceived ? '<option value="pending">Pending</option>' : '<option value="">None</option>';
+      if (state.shopEnabled) {
+        options += '<option value="shop">Shop / Central Cash Box</option>';
+      }
+      
       state.members.forEach(m => {
         options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
       });
@@ -577,7 +694,7 @@ export function populateEnhancedIncomeSelects() {
       if (state.members.length === 1) {
         s.value = state.members[0].id;
       } else {
-        s.value = val || (s.id.includes('AmountReceivedBy') ? 'pending' : '');
+        s.value = val || (isAmountReceived ? 'pending' : '');
       }
     }
   });

@@ -62,7 +62,8 @@ export const OrganizationUpdateSchema = z.object({
     timezone: z.string()
   }).optional(),
   status: z.enum(['active', 'suspended']).optional(),
-  silent_partner_enabled: z.boolean().optional()
+  silent_partner_enabled: z.boolean().optional(),
+  shop_enabled: z.boolean().optional()
 });
 
 export const BaseTransactionSchema = z.object({

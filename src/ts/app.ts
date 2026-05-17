@@ -36,6 +36,7 @@ import {
   initComplianceListeners, 
   applyGstSettings, 
   applySilentPartnerSettings, 
+  applyShopSettings, 
   loadTdsEntries, 
   renderTaxSummary 
 } from './features/compliance';
@@ -121,6 +122,10 @@ async function init() {
         state.silentPartnerEnabled = orgDetails.silentPartnerEnabled;
         localStorage.setItem('silentPartnerEnabled', String(orgDetails.silentPartnerEnabled));
       }
+      if (orgDetails && orgDetails.shopEnabled !== undefined) {
+        state.shopEnabled = orgDetails.shopEnabled;
+        localStorage.setItem('shopEnabled', String(orgDetails.shopEnabled));
+      }
     } catch (e) {
       console.error('Failed to load organization details:', e);
     }
@@ -151,6 +156,7 @@ async function init() {
     loadSubscriptionInfo();
     applyGstSettings();
     applySilentPartnerSettings();
+    applyShopSettings();
     applyChartSettings();
     loadTdsEntries();
     loadAuditLogs();
