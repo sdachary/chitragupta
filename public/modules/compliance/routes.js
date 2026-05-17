@@ -766,11 +766,10 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
-    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).neq('type', 'settlement').is('deleted_at', null);
+    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
     
     let income = 0, expense = 0;
     const balances = {};
-    members.forEach(m => balances[m.id] = 0);
     const profitShares = {};
     const reimbursements = {};
     members.forEach(m => {
@@ -780,8 +779,9 @@ export function registerComplianceRoutes(app) {
     });
 
     txns.forEach(t => {
+      const amount = Number(t.amount || 0);
       if (t.type === 'income') {
-        const revenue = Number(t.revenue_amount || t.amount || 0);
+        const revenue = Number(t.revenue_amount || amount || 0);
         const cost = Number(t.cost_amount || 0);
         const profit = revenue - cost;
         
@@ -789,11 +789,11 @@ export function registerComplianceRoutes(app) {
         expense += cost;
         
         members.forEach(m => {
-          profitShares[m.id] += profit * (m.ownership_percentage / 100);
+          profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100);
         });
 
         // Reimburse the bearer if specified
-        if (t.expense_borne_by && reimbursements[t.expense_borne_by] !== undefined) {
+        if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
           reimbursements[t.expense_borne_by] += cost;
         }
 
@@ -802,18 +802,29 @@ export function registerComplianceRoutes(app) {
           profitShares[t.amount_received_by] -= revenue;
         }
       } else if (t.type === 'expense') {
-        const val = Number(t.amount);
-        expense += val;
-        members.forEach(m => profitShares[m.id] -= val * (m.ownership_percentage / 100));
+        expense += amount;
+        members.forEach(m => profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100));
         
         // Reimburse the bearer if specified
-        if (t.expense_borne_by && reimbursements[t.expense_borne_by] !== undefined) {
-          reimbursements[t.expense_borne_by] += val;
+        if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
+          reimbursements[t.expense_borne_by] += amount;
         }
       } else if (t.type === 'investment' && t.partner_id) {
-        profitShares[t.partner_id] += Number(t.amount);
+        if (profitShares[t.partner_id] !== undefined) {
+          profitShares[t.partner_id] += amount;
+        }
       } else if (t.type === 'withdrawal' && t.partner_id) {
-        profitShares[t.partner_id] -= Number(t.amount);
+        if (profitShares[t.partner_id] !== undefined) {
+          profitShares[t.partner_id] -= amount;
+        }
+      } else if (t.type === 'settlement') {
+        // Debt settlement: payer (partner_id) balance increases, recipient (amount_received_by) balance decreases
+        if (t.partner_id && profitShares[t.partner_id] !== undefined) {
+          profitShares[t.partner_id] += amount;
+        }
+        if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
+          profitShares[t.amount_received_by] -= amount;
+        }
       }
     });
 

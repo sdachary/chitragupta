@@ -74,36 +74,68 @@ export function registerApprovalRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     try {
-      const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
-      const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').is('deleted_at', null);
+      const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
+      const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
       if (!members || members.length < 2) return c.json({ error: 'Need at least 2 partners to settle' }, 400);
 
       const balances = {};
-      members.forEach(m => { balances[m.id] = 0; });
+      const profitShares = {};
+      const reimbursements = {};
+      members.forEach(m => {
+        balances[m.id] = 0;
+        profitShares[m.id] = 0;
+        reimbursements[m.id] = 0;
+      });
+
       txns?.forEach(t => {
-        const amount = Number(t.amount);
-        const revenue = Number(t.revenue_amount || (t.type === 'income' ? amount : 0));
-        const cost = Number(t.cost_amount || (t.type === 'expense' ? amount : 0));
+        const amount = Number(t.amount || 0);
         
         if (t.type === 'income') {
-          // Calculate net profit from this transaction
+          const revenue = Number(t.revenue_amount || amount || 0);
+          const cost = Number(t.cost_amount || 0);
           const profit = revenue - cost;
-          // Distribute profit based on ownership
+          
           members.forEach(m => {
-            balances[m.id] += profit * (m.ownership_percentage / 100);
+            profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100);
           });
-          // Credit the bearer for the cost (reimbursement)
-          if (t.expense_borne_by && balances[t.expense_borne_by] !== undefined) {
-            balances[t.expense_borne_by] += cost;
+          
+          if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
+            reimbursements[t.expense_borne_by] += cost;
+          }
+          
+          if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
+            profitShares[t.amount_received_by] -= revenue;
           }
         } else if (t.type === 'expense') {
-          // Standard expenses are borne by all partners proportionally
-          members.forEach(m => balances[m.id] -= amount * (m.ownership_percentage / 100));
+          members.forEach(m => {
+            profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100);
+          });
+          
+          if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
+            reimbursements[t.expense_borne_by] += amount;
+          }
         } else if (t.type === 'investment' && t.partner_id) {
-          balances[t.partner_id] += amount;
+          if (profitShares[t.partner_id] !== undefined) {
+            profitShares[t.partner_id] += amount;
+          }
         } else if (t.type === 'withdrawal' && t.partner_id) {
-          balances[t.partner_id] -= amount;
+          if (profitShares[t.partner_id] !== undefined) {
+            profitShares[t.partner_id] -= amount;
+          }
+        } else if (t.type === 'settlement') {
+          // Debt settlement: payer (partner_id) balance increases, recipient (amount_received_by) balance decreases
+          if (t.partner_id && profitShares[t.partner_id] !== undefined) {
+            profitShares[t.partner_id] += amount;
+          }
+          if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
+            profitShares[t.amount_received_by] -= amount;
+          }
         }
+      });
+
+      // Sum profit share and reimbursement to compute the final net balances
+      members.forEach(m => {
+        balances[m.id] = profitShares[m.id] + reimbursements[m.id];
       });
 
       // Find who owes whom
@@ -115,10 +147,16 @@ export function registerApprovalRoutes(app) {
         const creditor = sorted[j];
         const debt = -balances[debtor.id];
         const credit = balances[creditor.id];
-        if (debt <= 0) { i++; continue; }
-        if (credit <= 0) { j--; continue; }
+        if (debt <= 0.01) { i++; continue; }
+        if (credit <= 0.01) { j--; continue; }
         const amount = Math.min(debt, credit);
-        if (amount > 0) entries.push({ from_id: debtor.user_id, to_id: creditor.user_id, amount });
+        if (amount > 0.01) entries.push({
+          from_id: debtor.id, // Primary key of business_members
+          to_id: creditor.id, // Primary key of business_members
+          from_name: debtor.member_name,
+          to_name: creditor.member_name,
+          amount
+        });
         balances[debtor.id] += amount;
         balances[creditor.id] -= amount;
         if (Math.abs(balances[debtor.id]) < 0.01) i++;
@@ -127,11 +165,14 @@ export function registerApprovalRoutes(app) {
 
       // Create settlement transactions
       const settlements = entries.map(e => ({
+        business_id: orgId,
         organization_id: orgId,
         type: 'settlement',
-        amount: Math.round(e.amount * 100),
-        description: `Settlement: ${e.from_id} → ${e.to_id}`,
-        partner_id: e.to_id,
+        amount: Number(e.amount.toFixed(2)), // Amount in Rupees
+        amount_paise: Math.round(e.amount * 100), // Amount in Paise
+        description: `Settlement: ${e.from_name} → ${e.to_name}`,
+        partner_id: e.from_id, // Paying partner (debtor) member ID
+        amount_received_by: e.to_id, // Receiving partner (creditor) member ID
         created_at: new Date().toISOString()
       }));
 
@@ -212,7 +253,9 @@ export function registerApprovalRoutes(app) {
       // Execute the approved action
       if (request.entity_type === 'transaction' && request.action_type === 'create' && request.payload) {
         const { data: txn } = await db.from('transactions').insert({
-          organization_id: orgId, ...request.payload
+          business_id: orgId,
+          organization_id: orgId,
+          ...request.payload
         }).select().single();
         if (!txn) throw new Error('Failed to create transaction');
       }

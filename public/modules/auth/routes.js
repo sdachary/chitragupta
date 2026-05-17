@@ -203,7 +203,7 @@ export function registerAuthRoutes(app) {
         
         organizationId = invite.business_id || invite.organization_id;
         
-        await db.from('business_members').insert({ business_id: organizationId, user_id: userData.id, member_name: fullName, role: invite.role || 'MEMBER', ownership_percentage: invite.role === 'OWNER' ? 100 : 0 });
+        await db.from('business_members').insert({ business_id: organizationId, organization_id: organizationId, user_id: userData.id, member_name: fullName, role: invite.role || 'MEMBER', ownership_percentage: invite.role === 'OWNER' ? 100 : 0 });
         await db.from('organization_invites').delete().eq('id', invite.id);
         role = invite.role || 'MEMBER';
         
@@ -214,7 +214,7 @@ export function registerAuthRoutes(app) {
         if (businessError) throw businessError;
         organizationId = businessData.id;
         
-        await db.from('business_members').insert({ business_id: businessData.id, user_id: userData.id, member_name: fullName, role: 'OWNER', ownership_percentage: 100 });
+        await db.from('business_members').insert({ business_id: businessData.id, organization_id: businessData.id, user_id: userData.id, member_name: fullName, role: 'OWNER', ownership_percentage: 100 });
         role = 'OWNER';
         organizations = [{ id: businessData.id, role: 'OWNER' }];
       } else {
@@ -481,7 +481,7 @@ export function registerAuthRoutes(app) {
 
       const { data: existingUser } = await db.from('users').select('id').eq('email', email).single();
       if (existingUser) {
-        await db.from('business_members').insert({ business_id: user.organizationId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
+        await db.from('business_members').insert({ business_id: user.organizationId, organization_id: user.organizationId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
         await db.from('audit_logs').insert({
           organization_id: user.organizationId,
           user_id: user.userId,
@@ -569,6 +569,7 @@ export function registerAuthRoutes(app) {
       
       await db.from('business_members').insert({
         business_id: data.id,
+        organization_id: data.id,
         user_id: user.userId,
         member_name: user.fullName || user.name || 'Owner',
         role: 'OWNER',
