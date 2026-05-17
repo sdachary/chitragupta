@@ -882,7 +882,7 @@
             </div>
           </div>
 
-          <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="form-row">
             <div class="form-group">
               <label>Customer / Vendor Name</label>
               <input type="text" id="txnCustomerName" placeholder="e.g. Walk-in Customer">
@@ -897,19 +897,19 @@
           </div>
 
           <div class="form-group" id="income-details" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;">
+            <div class="form-row-asymmetric">
               <div class="form-group">
                 <label>Service Type</label>
                 <select id="txnService">
                   <!-- Populated via JS -->
                 </select>
               </div>
-              <div class="form-group" style="display:flex; align-items:center; gap:8px; padding-top:1.8rem;">
-                <input type="checkbox" id="txnUseQty" style="width:auto; margin:0;">
+              <div class="form-group form-checkbox-inline">
+                <input type="checkbox" id="txnUseQty">
                 <label for="txnUseQty" style="margin:0; font-size:0.8rem; cursor:pointer;">Use Qty</label>
               </div>
             </div>
-            <div class="form-row" id="txnQtyRow" style="display:none; grid-template-columns:repeat(3, 1fr); gap:16px; margin-top: 1rem;">
+            <div class="form-row-3col" id="txnQtyRow" style="display:none; margin-top: 1rem;">
               <div class="form-group">
                 <label>Qty</label>
                 <input type="number" id="txnQty" value="1" min="1" step="1">
@@ -920,13 +920,13 @@
               </div>
               <div class="form-group">
                 <label>Unit</label>
-                <input type="text" id="txnUnitDisplay" readonly style="background:var(--muted); opacity:0.8;" placeholder="pcs, kg...">
+                <input type="text" id="txnUnitDisplay" readonly class="input-readonly-muted" placeholder="pcs, kg...">
               </div>
             </div>
           </div>
 
           <div class="form-group" id="enhanced-income-fields" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;">
+            <div class="form-row-3col">
               <div class="form-group">
                 <label>Revenue (₹)</label>
                 <input type="number" id="txnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
@@ -936,11 +936,11 @@
                 <input type="number" id="txnCost" placeholder="0.00" min="0" step="0.01" value="0">
               </div>
               <div class="form-group">
-                <label style="color:var(--success); font-weight:700;">Profit (₹)</label>
-                <input type="number" id="txnProfitDisplay" readonly style="background:var(--success-faded); color:var(--success); font-weight:700;" value="0">
+                <label class="text-success-bold">Profit (₹)</label>
+                <input type="number" id="txnProfitDisplay" readonly class="input-success-bold" value="0">
               </div>
             </div>
-            <div class="form-row" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px; margin-top: 1rem;">
+            <div class="form-row-3col" style="margin-top: 1rem;">
               <div class="form-group">
                 <label>Expense Borne By</label>
                 <select id="txnExpenseBorneBy">
@@ -1035,7 +1035,7 @@
             </div>
           </div>
 
-          <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="form-row">
             <div class="form-group">
               <label>Customer / Vendor Name</label>
               <input type="text" id="editTxnCustomerName" placeholder="e.g. Walk-in Customer">
@@ -1050,19 +1050,19 @@
           </div>
 
           <div class="form-group" id="edit-income-details" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;">
+            <div class="form-row-asymmetric">
               <div class="form-group">
                 <label>Service Type</label>
                 <select id="editTxnService">
                   <!-- Populated via JS -->
                 </select>
               </div>
-              <div class="form-group" style="display:flex; align-items:center; gap:8px; padding-top:1.8rem;">
-                <input type="checkbox" id="editTxnUseQty" style="width:auto; margin:0;">
+              <div class="form-group form-checkbox-inline">
+                <input type="checkbox" id="editTxnUseQty">
                 <label for="editTxnUseQty" style="margin:0; font-size:0.8rem; cursor:pointer;">Use Qty</label>
               </div>
             </div>
-            <div class="form-row" id="editTxnQtyRow" style="display:none; grid-template-columns:repeat(3, 1fr); gap:16px; margin-top: 1rem;">
+            <div class="form-row-3col" id="editTxnQtyRow" style="display:none; margin-top: 1rem;">
               <div class="form-group">
                 <label>Qty</label>
                 <input type="number" id="editTxnQty" value="1" min="1" step="1">
@@ -1073,13 +1073,13 @@
               </div>
               <div class="form-group">
                 <label>Unit</label>
-                <input type="text" id="editTxnUnitDisplay" readonly style="background:var(--muted); opacity:0.8;" placeholder="pcs, kg...">
+                <input type="text" id="editTxnUnitDisplay" readonly class="input-readonly-muted" placeholder="pcs, kg...">
               </div>
             </div>
           </div>
 
           <div class="form-group" id="edit-enhanced-income-fields" style="display:none;">
-            <div class="form-row" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;">
+            <div class="form-row-3col">
               <div class="form-group">
                 <label>Revenue (₹)</label>
                 <input type="number" id="editTxnRevenue" placeholder="0.00" min="0" step="0.01" value="0">
@@ -1089,11 +1089,11 @@
                 <input type="number" id="editTxnCost" placeholder="0.00" min="0" step="0.01" value="0">
               </div>
               <div class="form-group">
-                <label style="color:var(--success); font-weight:700;">Profit (₹)</label>
-                <input type="number" id="editTxnProfitDisplay" readonly style="background:var(--success-faded); color:var(--success); font-weight:700;" value="0">
+                <label class="text-success-bold">Profit (₹)</label>
+                <input type="number" id="editTxnProfitDisplay" readonly class="input-success-bold" value="0">
               </div>
             </div>
-            <div class="form-row" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px; margin-top: 1rem;">
+            <div class="form-row-3col" style="margin-top: 1rem;">
               <div class="form-group">
                 <label>Expense Borne By</label>
                 <select id="editTxnExpenseBorneBy">
