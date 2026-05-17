@@ -189,7 +189,7 @@
   <script type="module">
     const API_URL = import.meta.env.VITE_API_URL || '/api';
     const token = localStorage.getItem('token');
-    const orgId = localStorage.getItem('orgId') || localStorage.getItem('businessId');
+    const orgId = localStorage.getItem('organizationId') || localStorage.getItem('businessId');
 
     if (!token) {
       window.location.href = '/login.html';

@@ -28,7 +28,7 @@ export async function check2FAStatus() {
 
 export async function loadSubscriptionInfo() {
   try {
-    const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('orgId');
+    const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId');
     if (!orgId) return;
 
     const res: any = await api.get(`/v1/organizations/${orgId}/subscription`);
@@ -74,7 +74,7 @@ export function initSubscriptionListeners() {
 
     if (!visible) {
       try {
-        const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('orgId');
+        const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId');
         const res: any = await api.get(`/v1/organizations/${orgId}/subscription`);
         const container = document.getElementById('sub-plan-cards');
         if (!container) return;
