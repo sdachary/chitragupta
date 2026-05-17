@@ -1,5 +1,28 @@
 import { api } from './api';
 
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000
+
+function touchSession() {
+  localStorage.setItem('sessionLastActivity', Date.now().toString())
+}
+
+function checkSession(): boolean {
+  const lastStr = localStorage.getItem('sessionLastActivity')
+  if (!lastStr) return true
+  const elapsed = Date.now() - parseInt(lastStr)
+  if (elapsed > SESSION_TIMEOUT_MS) {
+    auth.logout()
+    return false
+  }
+  touchSession()
+  return true
+}
+
+if (typeof window !== 'undefined') {
+  ['click', 'keydown', 'scroll', 'mousemove', 'touchstart'].forEach(ev =>
+    window.addEventListener(ev, touchSession, { passive: true })
+  )
+}
 
 export const auth = {
   signup: async (data: any) => {
@@ -13,6 +36,7 @@ export const auth = {
     localStorage.setItem('organizationId', res.organizationId);
     localStorage.setItem('organizations', JSON.stringify(res.organizations));
     localStorage.setItem('role', res.role);
+    touchSession();
     return res;
   },
 
@@ -24,15 +48,18 @@ export const auth = {
     localStorage.setItem('organizationId', res.organizationId);
     localStorage.setItem('organizations', JSON.stringify(res.organizations));
     localStorage.setItem('role', res.role);
+    touchSession();
     return res;
   },
 
   switchOrg: async (organizationId: string) => {
+    checkSession();
     const res = await api.post('/v1/auth/switch-org', { organizationId });
     localStorage.setItem('token', res.token);
     localStorage.setItem('refreshToken', res.refreshToken);
     localStorage.setItem('organizationId', res.organizationId);
     localStorage.setItem('role', res.role);
+    touchSession();
     return res;
   },
 

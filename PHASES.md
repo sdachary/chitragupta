@@ -20,11 +20,11 @@
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Password policy enforcement | ⏳ | Complexity rules, min length enforcement |
-| Session timeout | ⏳ | 15-30 min inactivity logout |
-| Rate limit tuning | ⏳ | Load test and adjust 500/min org limit |
-| Performance profiling | ⏳ | Lighthouse audit, DB query optimization |
-| Security audit | ⏳ | Internal review checklist |
+| Password policy enforcement | ✅ | Complexity rules (upper/lower/digit/special), min 8 chars; applied to signup/reset/sync, LoginSchema exempt for legacy users |
+| Session timeout | ✅ | 30 min inactivity; `touchSession()` + `checkSession()` in auth.ts, wired into all api.ts requests |
+| Rate limit tuning | ✅ | Tier-aware: FREE=100/min, STARTER=300/min, PRO=500/min; per-org rate limiting with subscription tier lookup |
+| Performance profiling | ⏳ | DB analysis dispatched to MCP Hub agent (nvidia); Lighthouse pending |
+| Security audit | ✅ | Complete — SECURITY_AUDIT.md written. Covers JWT, input validation, HTTP headers, CORS, rate limiting, data security, frontend, compliance. Score: 8.3/10 |
 | Subscription management | ✅ | From pre-Phase 2 work |
 
 ---

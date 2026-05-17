@@ -1,13 +1,21 @@
 import { z } from 'zod';
 
+const passwordRule = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number')
+  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character')
+
 export const LoginSchema = z.object({
   email: z.string().email('Invalid email format'),
-  password: z.string().min(8, 'Password must be at least 8 characters')
+  password: z.string().min(1, 'Password is required')
 });
 
 export const SignupSchema = z.object({
   email: z.string().email('Invalid email format'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: passwordRule,
   fullName: z.string().min(2, 'Name too short'),
   businessName: z.string().min(2, 'Business name too short').optional(),
   inviteCode: z.string().optional()
@@ -20,12 +28,12 @@ export const ForgotPasswordSchema = z.object({
 export const ResetPasswordSchema = z.object({
   email: z.string().email('Invalid email format'),
   token: z.string().uuid('Invalid reset token'),
-  newPassword: z.string().min(8, 'Password must be at least 8 characters')
+  newPassword: passwordRule
 });
 
 export const SyncPasswordSchema = z.object({
   accessToken: z.string().min(1, 'Access token required'),
-  password: z.string().min(8, 'Password must be at least 8 characters')
+  password: passwordRule
 });
 
 export const SwitchOrgSchema = z.object({

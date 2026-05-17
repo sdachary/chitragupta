@@ -3,6 +3,20 @@ const API_URL = import.meta.env.VITE_API_URL || '/api';
 let isRefreshing = false;
 let refreshPromise: Promise<boolean> | null = null;
 
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000
+
+function checkSession() {
+  const lastStr = localStorage.getItem('sessionLastActivity')
+  if (!lastStr) return
+  const elapsed = Date.now() - parseInt(lastStr)
+  if (elapsed > SESSION_TIMEOUT_MS) {
+    localStorage.clear()
+    window.location.href = '/login.html'
+    throw new Error('Session expired')
+  }
+  localStorage.setItem('sessionLastActivity', Date.now().toString())
+}
+
 async function refreshTokenIfNeeded(): Promise<boolean> {
   const rt = localStorage.getItem('refreshToken');
   if (!rt) return false;
@@ -72,11 +86,37 @@ async function handleResponse(res: Response, endpoint: string, options: RequestI
 
 export const api = {
   get: async (endpoint: string) => {
+    checkSession()
     const options: RequestInit = { method: 'GET', headers: buildHeaders(false) };
     const res = await fetch(`${API_URL}${endpoint}`, options);
     return handleResponse(res, endpoint, options);
   },
+  post: async (endpoint: string, body?: any) => {
+    checkSession()
+    const options: RequestInit = { method: 'POST', headers: buildHeaders(true), body: body ? JSON.stringify(body) : undefined };
+    const res = await fetch(`${API_URL}${endpoint}`, options);
+    return handleResponse(res, endpoint, options);
+  },
+  patch: async (endpoint: string, body?: any) => {
+    checkSession()
+    const options: RequestInit = { method: 'PATCH', headers: buildHeaders(true), body: body ? JSON.stringify(body) : undefined };
+    const res = await fetch(`${API_URL}${endpoint}`, options);
+    return handleResponse(res, endpoint, options);
+  },
+  put: async (endpoint: string, body?: any) => {
+    checkSession()
+    const options: RequestInit = { method: 'PUT', headers: buildHeaders(true), body: body ? JSON.stringify(body) : undefined };
+    const res = await fetch(`${API_URL}${endpoint}`, options);
+    return handleResponse(res, endpoint, options);
+  },
+  delete: async (endpoint: string) => {
+    checkSession()
+    const options: RequestInit = { method: 'DELETE', headers: buildHeaders(false) };
+    const res = await fetch(`${API_URL}${endpoint}`, options);
+    return handleResponse(res, endpoint, options);
+  },
   getRaw: async (endpoint: string) => {
+    checkSession()
     const headers = buildHeaders(false);
     const res = await fetch(`${API_URL}${endpoint}`, { method: 'GET', headers });
     if (!res.ok) {
@@ -84,26 +124,6 @@ export const api = {
       try { throw JSON.parse(text); } catch { throw new Error(text || res.statusText); }
     }
     return res;
-  },
-  post: async (endpoint: string, data: any) => {
-    const options: RequestInit = { method: 'POST', headers: buildHeaders(true), body: JSON.stringify(data) };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
-  },
-  put: async (endpoint: string, data: any) => {
-    const options: RequestInit = { method: 'PUT', headers: buildHeaders(true), body: JSON.stringify(data) };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
-  },
-  patch: async (endpoint: string, data: any) => {
-    const options: RequestInit = { method: 'PATCH', headers: buildHeaders(true), body: JSON.stringify(data) };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
-  },
-  delete: async (endpoint: string) => {
-    const options: RequestInit = { method: 'DELETE', headers: buildHeaders(false) };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
   },
 };
 

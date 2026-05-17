@@ -64,7 +64,7 @@ app.use('/api/*', rateLimitMiddleware(100, 60));
 app.use('/api/auth/*', rateLimitMiddleware(20, 60));
 
 // Per-org rate limit: 500 req/min for org-scoped routes
-app.use('/api/v1/organizations/:org_id/*', orgRateLimitMiddleware(500, 60));
+app.use('/api/v1/organizations/:org_id/*', orgRateLimitMiddleware(60));
 
 // API Documentation
 app.get('/api/docs', (c) => {
