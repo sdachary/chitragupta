@@ -1098,12 +1098,19 @@ export function registerAuthRoutes(app) {
     const orgId = c.get('organizationId')
     const result = await checkOrgLimit(c.env, orgId, 'transactions')
     const memberResult = await checkOrgLimit(c.env, orgId, 'members')
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env)
 
-    const allPlans = [
-      { tier: 'FREE', name: 'Free', maxTransactions: 100, maxMembers: 5, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'] },
-      { tier: 'STARTER', name: 'Starter', maxTransactions: 1000, maxMembers: 10, features: ['Everything in Free', 'TDS Compliance', 'Priority Support'] },
-      { tier: 'PRO', name: 'Pro', maxTransactions: -1, maxMembers: -1, features: ['Everything in Starter', 'Dedicated Support', 'White Label'] },
-    ]
+    const { data: pricing } = await db
+      .from('subscription_pricing')
+      .select('*')
+      .order('tier')
+      .order('billing_cycle')
+
+    const plans = pricing ? [
+      { tier: 'FREE', name: 'Free', maxTransactions: 100, maxMembers: 5, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'], monthly: 0, annual: 0 },
+      { tier: 'STARTER', name: 'Starter', maxTransactions: 1000, maxMembers: 10, features: ['Everything in Free', 'TDS Compliance', 'Priority Support'], monthly: 499, annual: 4999 },
+      { tier: 'PRO', name: 'Pro', maxTransactions: -1, maxMembers: -1, features: ['Everything in Starter', 'Dedicated Support', 'White Label'], monthly: 1499, annual: 14999 },
+    ] : []
 
     return c.json({
       tier: result.tier,
@@ -1115,7 +1122,8 @@ export function registerAuthRoutes(app) {
         transactions: result.max,
         members: memberResult.max,
       },
-      plans: allPlans,
+      plans,
+      pricing: pricing || [],
     })
   })
 

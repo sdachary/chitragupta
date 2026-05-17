@@ -64,6 +64,86 @@ export async function loadSubscriptionInfo() {
 }
 
 export function initSubscriptionListeners() {
+  let currentBillingCycle: 'monthly' | 'annual' = 'monthly'
+
+  const monthlyBtn = document.getElementById('sub-billing-monthly')
+  const annualBtn = document.getElementById('sub-billing-annual')
+  if (monthlyBtn) { monthlyBtn.style.background = 'var(--primary)'; monthlyBtn.style.color = '#fff' }
+  if (annualBtn) { annualBtn.style.background = 'transparent'; annualBtn.style.color = 'var(--foreground)' }
+
+  document.getElementById('sub-billing-monthly')?.addEventListener('click', () => {
+    currentBillingCycle = 'monthly'
+    const monthly = document.getElementById('sub-billing-monthly')
+    const annual = document.getElementById('sub-billing-annual')
+    if (monthly) { monthly.style.background = 'var(--primary)'; monthly.style.color = '#fff' }
+    if (annual) { annual.style.background = 'transparent'; annual.style.color = 'var(--foreground)' }
+    renderPlanCards()
+  })
+
+  document.getElementById('sub-billing-annual')?.addEventListener('click', () => {
+    currentBillingCycle = 'annual'
+    const monthly = document.getElementById('sub-billing-monthly')
+    const annual = document.getElementById('sub-billing-annual')
+    if (annual) { annual.style.background = 'var(--primary)'; annual.style.color = '#fff' }
+    if (monthly) { monthly.style.background = 'transparent'; monthly.style.color = 'var(--foreground)' }
+    renderPlanCards()
+  })
+
+  async function renderPlanCards() {
+    const container = document.getElementById('sub-plan-cards')
+    if (!container) return
+    const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId')
+    if (!orgId) return
+
+    const res: any = await api.get(`/v1/organizations/${orgId}/subscription`)
+    const pricing = res.pricing || []
+    const plans = res.plans || []
+
+    const cyclePrice = (tier: string) => {
+      const p = pricing.find((x: any) => x.tier === tier && x.billing_cycle === currentBillingCycle)
+      return p ? Number(p.price) : 0
+    }
+
+    container.innerHTML = plans
+      .filter((p: any) => p.tier !== res.tier)
+      .map((p: any) => {
+        const price = cyclePrice(p.tier)
+        const periodLabel = currentBillingCycle === 'monthly' ? '/mo' : '/yr'
+        return `
+          <div style="border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;">
+            <div style="font-weight:700;font-size:1.125rem;">${p.name}</div>
+            <div style="font-size:1.5rem;font-weight:700;color:var(--primary);">
+              ${price === 0 ? 'Free' : `₹${price.toLocaleString('en-IN')}<span style="font-size:0.75rem;font-weight:400;color:var(--mutedForeground);">${periodLabel}</span>`}
+            </div>
+            <div style="font-size:0.75rem;color:var(--mutedForeground);">
+              ${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members
+            </div>
+            <ul style="list-style:none;padding:0;margin:0;font-size:0.8125rem;">
+              ${(p.features || []).map((f: string) => `<li style="padding:2px 0;">✓ ${f}</li>`).join('')}
+            </ul>
+            <button class="btn btn-primary sub-confirm-upgrade" data-tier="${p.tier}" style="margin-top:auto;">
+              ${price === 0 ? 'Downgrade to ' + p.name : 'Upgrade to ' + p.name}
+            </button>
+          </div>
+        `
+      }).join('')
+
+    container.querySelectorAll('.sub-confirm-upgrade').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const tier = (btn as HTMLElement).dataset.tier
+        try {
+          await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier })
+          showToast(`Upgraded to ${tier} successfully!`, 'success')
+          const upgradeSection = document.getElementById('sub-upgrade-section')
+          if (upgradeSection) upgradeSection.style.display = 'none'
+          loadSubscriptionInfo()
+        } catch (err: any) {
+          showToast(err.message || 'Upgrade failed', 'error')
+        }
+      })
+    })
+  }
+
   const upgradeBtn = document.getElementById('sub-upgrade-btn');
   upgradeBtn?.addEventListener('click', async () => {
     const upgradeSection = document.getElementById('sub-upgrade-section');
@@ -74,41 +154,7 @@ export function initSubscriptionListeners() {
 
     if (!visible) {
       try {
-        const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId');
-        const res: any = await api.get(`/v1/organizations/${orgId}/subscription`);
-        const container = document.getElementById('sub-plan-cards');
-        if (!container) return;
-
-        container.innerHTML = (res.plans || [])
-          .filter((p: any) => p.tier !== res.tier)
-          .map((p: any) => `
-            <div style="border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;">
-              <div style="font-weight:700;font-size:1.125rem;">${p.name}</div>
-              <div style="font-size:0.75rem;color:var(--mutedForeground);">
-                ${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members
-              </div>
-              <ul style="list-style:none;padding:0;margin:0;font-size:0.8125rem;">
-                ${(p.features || []).map((f: string) => `<li style="padding:2px 0;">✓ ${f}</li>`).join('')}
-              </ul>
-              <button class="btn btn-primary sub-confirm-upgrade" data-tier="${p.tier}" style="margin-top:auto;">
-                Upgrade to ${p.name}
-              </button>
-            </div>
-          `).join('');
-
-        container.querySelectorAll('.sub-confirm-upgrade').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const tier = (btn as HTMLElement).dataset.tier;
-            try {
-              await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier });
-              showToast(`Upgraded to ${tier} successfully!`, 'success');
-              upgradeSection.style.display = 'none';
-              loadSubscriptionInfo();
-            } catch (err: any) {
-              showToast(err.message || 'Upgrade failed', 'error');
-            }
-          });
-        });
+        await renderPlanCards()
       } catch {
         showToast('Failed to load plans', 'error');
       }
