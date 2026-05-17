@@ -61,7 +61,8 @@ export const OrganizationUpdateSchema = z.object({
     currency: z.string(),
     timezone: z.string()
   }).optional(),
-  status: z.enum(['active', 'suspended']).optional()
+  status: z.enum(['active', 'suspended']).optional(),
+  silent_partner_enabled: z.boolean().optional()
 });
 
 export const TransactionSchema = z.object({

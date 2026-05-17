@@ -1,5 +1,6 @@
 import { showToast, setLoading } from './ui-utils';
 import { auth } from './auth';
+import { api } from './api';
 
 import { state } from './state';
 import { 
@@ -111,6 +112,17 @@ async function init() {
     if (!organizationId) {
       window.location.href = '/login.html';
       return;
+    }
+
+    // Fetch organization details to get server-side settings like silent partner preference
+    try {
+      const orgDetails: any = await api.get(`/v1/organizations/${organizationId}`);
+      if (orgDetails && orgDetails.silentPartnerEnabled !== undefined) {
+        state.silentPartnerEnabled = orgDetails.silentPartnerEnabled;
+        localStorage.setItem('silentPartnerEnabled', String(orgDetails.silentPartnerEnabled));
+      }
+    } catch (e) {
+      console.error('Failed to load organization details:', e);
     }
 
     // Initialize feature listeners

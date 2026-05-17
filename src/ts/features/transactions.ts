@@ -568,6 +568,16 @@ export function initTransactionForms() {
     });
   });
 
+  // Sync initial form state for pre-checked income radio
+  const checkedRadio = document.querySelector<HTMLInputElement>('input[name="txnType"]:checked');
+  if (checkedRadio) {
+    checkedRadio.dispatchEvent(new Event('change'));
+  }
+  const checkedEditRadio = document.querySelector<HTMLInputElement>('input[name="editTxnType"]:checked');
+  if (checkedEditRadio) {
+    checkedEditRadio.dispatchEvent(new Event('change'));
+  }
+
   // Quantity calculation logic
   const qtyInputs = [
     { qty: 'txnQty', price: 'txnUnitPrice', amount: 'txnAmount', use: 'txnUseQty' },

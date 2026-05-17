@@ -69,6 +69,16 @@ export function applySilentPartnerSettings() {
     silentToggleTrack?.classList.remove('active');
     silentToggleThumb?.classList.remove('active');
   }
+
+  // Trigger update on transaction form type radios to show/hide enhanced fields
+  const checkedRadio = document.querySelector<HTMLInputElement>('input[name="txnType"]:checked');
+  if (checkedRadio) {
+    checkedRadio.dispatchEvent(new Event('change'));
+  }
+  const checkedEditRadio = document.querySelector<HTMLInputElement>('input[name="editTxnType"]:checked');
+  if (checkedEditRadio) {
+    checkedEditRadio.dispatchEvent(new Event('change'));
+  }
 }
 
 export function renderTaxSummary() {
@@ -207,11 +217,29 @@ export function initComplianceListeners() {
     renderTaxSummary();
   });
 
-  document.getElementById('silent-partner-enable-toggle')?.addEventListener('click', () => {
-    state.silentPartnerEnabled = !state.silentPartnerEnabled;
-    localStorage.setItem('silentPartnerEnabled', String(state.silentPartnerEnabled));
-    applySilentPartnerSettings();
-    showToast(`Silent Partner mode ${state.silentPartnerEnabled ? 'Enabled' : 'Disabled'}`, 'success');
+  document.getElementById('silent-partner-enable-toggle')?.addEventListener('click', async () => {
+    const newValue = !state.silentPartnerEnabled;
+    const organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) return;
+
+    try {
+      setLoading(true);
+      
+      // Update on server
+      await api.put(`/v1/organizations/${organizationId}`, {
+        silent_partner_enabled: newValue
+      });
+
+      state.silentPartnerEnabled = newValue;
+      localStorage.setItem('silentPartnerEnabled', String(newValue));
+      applySilentPartnerSettings();
+      showToast(`Silent Partner mode ${newValue ? 'Enabled' : 'Disabled'}`, 'success');
+    } catch (e: any) {
+      console.error('Failed to save silent partner setting to server:', e);
+      showToast('Failed to save setting to server: ' + (e.error || e.message || e), 'error');
+    } finally {
+      setLoading(false);
+    }
   });
 
   document.getElementById('run-reconciliation-btn')?.addEventListener('click', runReconciliation);
