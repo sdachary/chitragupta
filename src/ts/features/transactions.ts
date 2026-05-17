@@ -391,7 +391,6 @@ export function initTransactionForms() {
         const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement)?.value || '';
         const expenseBorneBy = (document.getElementById('txnExpenseBorneBy') as HTMLSelectElement)?.value || '';
         const amountReceivedBy = (document.getElementById('txnAmountReceivedBy') as HTMLSelectElement)?.value || '';
-        const enhancedDesc = (document.getElementById('txnDescEnhanced') as HTMLInputElement)?.value || '';
 
         const effectiveAmount = revenue || cost;
         const needsRefinement = (revenue === 0 && cost > 0) || (revenue > 0 && amountReceivedBy === 'pending');
@@ -401,7 +400,7 @@ export function initTransactionForms() {
         const unitPrice = (document.getElementById('txnUnitPrice') as HTMLInputElement)?.value;
         const unitDisplay = (document.getElementById('txnUnitDisplay') as HTMLInputElement)?.value;
         
-        let finalDesc = enhancedDesc || desc.value || '';
+        let finalDesc = desc.value || '';
         if (useQty && qty && unitPrice) {
           finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
         }
@@ -802,5 +801,15 @@ export function initTransactionListeners() {
   document.getElementById('txn-filter-to')?.addEventListener('change', (e) => {
     state.filters.dateTo = (e.target as HTMLInputElement).value;
     fetchTransactionsPage(1);
+  });
+
+  document.addEventListener('transaction-updated', async () => {
+    try {
+      await loadAllTransactions();
+      const app = await import('../app');
+      app.render();
+    } catch (err) {
+      console.error('Failed to update UI on transaction change:', err);
+    }
   });
 }
