@@ -244,7 +244,7 @@ export function openEditTransactionModal(txnId: string) {
   if (typeRadio) typeRadio.checked = true;
   const amountEl = form.querySelector('#editTxnAmount') as HTMLInputElement | null;
   if (amountEl) amountEl.value = txn.amount.toString();
-  const descEl = form.querySelector('#editTxnDescription') as HTMLInputElement | null;
+  const descEl = form.querySelector('#editTxnDesc') as HTMLInputElement | null;
   if (descEl) descEl.value = txn.description || '';
   const partnerEl = form.querySelector('#editTxnPartner') as HTMLSelectElement | null;
   if (partnerEl) partnerEl.value = txn.partner_id || '';
@@ -255,26 +255,32 @@ export function openEditTransactionModal(txnId: string) {
 
   // Enhanced fields
   if (txn.type === 'income') {
-    const custEl = form.querySelector('#editCustomerName') as HTMLInputElement | null;
+    const custEl = form.querySelector('#editTxnCustomerName') as HTMLInputElement | null;
     if (custEl) custEl.value = txn.customer_name || '';
-    const revEl = form.querySelector('#editRevenueAmount') as HTMLInputElement | null;
+    const revEl = form.querySelector('#editTxnRevenue') as HTMLInputElement | null;
     if (revEl) revEl.value = txn.revenue_amount?.toString() || '';
-    const costEl = form.querySelector('#editCostAmount') as HTMLInputElement | null;
+    const costEl = form.querySelector('#editTxnCost') as HTMLInputElement | null;
     if (costEl) costEl.value = txn.cost_amount?.toString() || '';
-    const recvEl = form.querySelector('#editAmountReceivedBy') as HTMLSelectElement | null;
+    const recvEl = form.querySelector('#editTxnAmountReceivedBy') as HTMLSelectElement | null;
     if (recvEl) recvEl.value = txn.amount_received_by || '';
+    const profitEl = form.querySelector('#editTxnProfitDisplay') as HTMLInputElement | null;
+    if (profitEl) {
+      const rev = txn.revenue_amount || 0;
+      const cost = txn.cost_amount || 0;
+      profitEl.value = (rev - cost).toFixed(2);
+    }
   } else if (txn.type === 'expense') {
-    const borneEl = form.querySelector('#editExpenseBorneBy') as HTMLSelectElement | null;
+    const borneEl = form.querySelector('#editTxnExpenseBorneBy') as HTMLSelectElement | null;
     if (borneEl) borneEl.value = txn.expense_borne_by || '';
-    const statusEl = form.querySelector('#editExpenseStatus') as HTMLSelectElement | null;
+    const statusEl = form.querySelector('#editTxnStatus') as HTMLSelectElement | null;
     if (statusEl) statusEl.value = txn.status || 'settled';
   }
 
   // GST fields
   if (txn.hsn_sac_code) {
-    const hsnEl = form.querySelector('#editHsnSac') as HTMLInputElement | null;
+    const hsnEl = form.querySelector('#editTxnHsnSac') as HTMLInputElement | null;
     if (hsnEl) hsnEl.value = txn.hsn_sac_code;
-    const gstEl = form.querySelector('#editGstRate') as HTMLInputElement | null;
+    const gstEl = form.querySelector('#editTxnGstRate') as HTMLInputElement | null;
     if (gstEl) gstEl.value = txn.gst_rate?.toString() || '';
   }
 
@@ -375,7 +381,7 @@ export function initTransactionForms() {
 
       const organizationId = localStorage.getItem('organizationId');
       
-      if (state.silentPartnerEnabled && type.value === 'income') {
+      if (type.value === 'income') {
         const revenue = Number((document.getElementById('txnRevenue') as HTMLInputElement)?.value || 0);
         const cost = Number((document.getElementById('txnCost') as HTMLInputElement)?.value || 0);
         if (revenue === 0 && cost === 0) {
@@ -463,6 +469,10 @@ export function initTransactionForms() {
       
       closeModal(form.closest('.modal-overlay') as HTMLElement);
       form.reset();
+      const newDateInput = document.getElementById('txnDate') as HTMLInputElement | null;
+      if (newDateInput) {
+        newDateInput.value = new Date().toISOString().split('T')[0];
+      }
     } catch (error: any) {
       showToast('Save failed: ' + (error.message || error), 'error');
     } finally {
@@ -487,16 +497,16 @@ export function initTransactionForms() {
 
       const type = form.querySelector('input[name="editTxnType"]:checked') as HTMLInputElement;
       const amount = document.getElementById('editTxnAmount') as HTMLInputElement;
-      const desc = document.getElementById('editTxnDescription') as HTMLInputElement;
+      const desc = document.getElementById('editTxnDesc') as HTMLInputElement;
       const partnerId = document.getElementById('editTxnPartner') as HTMLSelectElement;
       const serviceId = document.getElementById('editTxnService') as HTMLSelectElement;
       const txnDate = (document.getElementById('editTxnDate') as HTMLInputElement)?.value;
       
-      const hsnSac = (document.getElementById('editHsnSac') as HTMLInputElement)?.value;
-      const gstRate = Number((document.getElementById('editGstRate') as HTMLInputElement)?.value);
-      const cgst = Number((document.getElementById('editCgst') as HTMLInputElement)?.value);
-      const sgst = Number((document.getElementById('editSgst') as HTMLInputElement)?.value);
-      const igst = Number((document.getElementById('editIgst') as HTMLInputElement)?.value);
+      const hsnSac = (document.getElementById('editTxnHsnSac') as HTMLInputElement)?.value;
+      const gstRate = Number((document.getElementById('editTxnGstRate') as HTMLInputElement)?.value);
+      const cgst = Number((document.getElementById('editTxnCgst') as HTMLInputElement)?.value);
+      const sgst = Number((document.getElementById('editTxnSgst') as HTMLInputElement)?.value);
+      const igst = Number((document.getElementById('editTxnIgst') as HTMLInputElement)?.value);
 
       const organizationId = localStorage.getItem('organizationId');
 
@@ -511,14 +521,14 @@ export function initTransactionForms() {
       };
 
       if (type.value === 'income') {
-        payload.customer_name = (document.getElementById('editCustomerName') as HTMLInputElement).value || null;
-        payload.revenue_amount = Number((document.getElementById('editRevenueAmount') as HTMLInputElement).value || 0);
-        payload.cost_amount = Number((document.getElementById('editCostAmount') as HTMLInputElement).value || 0);
-        payload.amount_received_by = (document.getElementById('editAmountReceivedBy') as HTMLSelectElement).value || null;
+        payload.customer_name = (document.getElementById('editTxnCustomerName') as HTMLInputElement).value || null;
+        payload.revenue_amount = Number((document.getElementById('editTxnRevenue') as HTMLInputElement).value || 0);
+        payload.cost_amount = Number((document.getElementById('editTxnCost') as HTMLInputElement).value || 0);
+        payload.amount_received_by = (document.getElementById('editTxnAmountReceivedBy') as HTMLSelectElement).value || null;
         payload.amount = payload.revenue_amount || payload.cost_amount;
       } else if (type.value === 'expense') {
-        payload.expense_borne_by = (document.getElementById('editExpenseBorneBy') as HTMLSelectElement).value || null;
-        payload.status = (document.getElementById('editExpenseStatus') as HTMLSelectElement).value || 'settled';
+        payload.expense_borne_by = (document.getElementById('editTxnExpenseBorneBy') as HTMLSelectElement).value || null;
+        payload.status = (document.getElementById('editTxnStatus') as HTMLSelectElement).value || 'settled';
       }
 
       await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, payload);
@@ -551,9 +561,16 @@ export function initTransactionForms() {
       }
 
       const enhancedFields = document.getElementById(isEdit ? 'edit-enhanced-income-fields' : 'enhanced-income-fields');
-      const showEnhanced = state.silentPartnerEnabled && type === 'income';
+      const showEnhanced = type === 'income';
       if (enhancedFields) {
         enhancedFields.style.display = showEnhanced ? 'grid' : 'none';
+      }
+
+      // Hide "Expense Borne By" and "Amount Received By" row for single-user organizations
+      const isSingleUser = state.members.length <= 1;
+      const partnerRow = document.getElementById(isEdit ? 'editTxnExpenseBorneBy' : 'txnExpenseBorneBy')?.closest('.form-row') as HTMLElement | null;
+      if (partnerRow) {
+        partnerRow.style.display = (showEnhanced && !isSingleUser) ? 'grid' : 'none';
       }
 
       // Show/hide standard amount field
@@ -606,6 +623,22 @@ export function initTransactionForms() {
       calc();
     });
   });
+
+  // Dynamic profit calculation
+  const calcProfit = (isEdit: boolean) => {
+    const revInput = document.getElementById(isEdit ? 'editTxnRevenue' : 'txnRevenue') as HTMLInputElement | null;
+    const costInput = document.getElementById(isEdit ? 'editTxnCost' : 'txnCost') as HTMLInputElement | null;
+    const profitInput = document.getElementById(isEdit ? 'editTxnProfitDisplay' : 'txnProfitDisplay') as HTMLInputElement | null;
+    if (revInput && costInput && profitInput) {
+      const profit = parseFloat(revInput.value || '0') - parseFloat(costInput.value || '0');
+      profitInput.value = profit.toFixed(2);
+    }
+  };
+
+  document.getElementById('txnRevenue')?.addEventListener('input', () => calcProfit(false));
+  document.getElementById('txnCost')?.addEventListener('input', () => calcProfit(false));
+  document.getElementById('editTxnRevenue')?.addEventListener('input', () => calcProfit(true));
+  document.getElementById('editTxnCost')?.addEventListener('input', () => calcProfit(true));
 }
 
 export async function downloadInvoice(txnId: string) {
@@ -720,9 +753,19 @@ function numberToWords(n: number): string {
 export function initTransactionListeners() {
   initTransactionForms();
   
+  const dateInput = document.getElementById('txnDate') as HTMLInputElement | null;
+  if (dateInput) {
+    dateInput.value = new Date().toISOString().split('T')[0];
+  }
+  
   document.getElementById('new-txn-btn')?.addEventListener('click', () => {
     const modal = document.getElementById('modal-transaction');
     if (modal) modal.classList.add('active');
+    
+    const dateInput = document.getElementById('txnDate') as HTMLInputElement | null;
+    if (dateInput) {
+      dateInput.value = new Date().toISOString().split('T')[0];
+    }
   });
   
   document.getElementById('export-transactions-btn')?.addEventListener('click', () => {

@@ -94,6 +94,14 @@ export async function openEditPartnerModal(partnerId: string) {
 }
 
 export function initPartnerListeners() {
+  document.addEventListener('partners-updated', () => {
+    populatePartnerSelect();
+    populateEditPartnerSelect();
+    populateEnhancedIncomeSelects();
+    renderPartners();
+    loadSettlementStatus();
+  });
+
   document.getElementById('form-partner')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('partner-email') as HTMLInputElement;
@@ -553,7 +561,7 @@ export function populateEnhancedIncomeSelects() {
     document.getElementById('txnExpenseBorneBy'),
     document.getElementById('editTxnExpenseBorneBy'),
     document.getElementById('txnAmountReceivedBy'),
-    document.getElementById('editAmountReceivedBy')
+    document.getElementById('editTxnAmountReceivedBy')
   ];
 
   selects.forEach(sel => {
@@ -565,7 +573,12 @@ export function populateEnhancedIncomeSelects() {
         options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
       });
       s.innerHTML = options;
-      s.value = val;
+      
+      if (state.members.length === 1) {
+        s.value = state.members[0].id;
+      } else {
+        s.value = val || (s.id.includes('AmountReceivedBy') ? 'pending' : '');
+      }
     }
   });
 }

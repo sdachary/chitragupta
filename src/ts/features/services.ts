@@ -8,7 +8,8 @@ export async function loadServices() {
   if (!organizationId) return;
   try {
     const res = await api.get(`/businesses/${organizationId}/services`);
-    state.services = res.services || [];
+    state.services = Array.isArray(res) ? res : (res.services || []);
+    document.dispatchEvent(new CustomEvent('services-updated'));
   } catch (err) {
     console.error('Failed to load services', err);
   }
@@ -105,6 +106,11 @@ export function populateServiceSelect() {
 }
 
 export function initServiceListeners() {
+  document.addEventListener('services-updated', () => {
+    populateServiceSelect();
+    renderServices();
+  });
+
   document.getElementById('form-service')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
