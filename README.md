@@ -24,6 +24,7 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 - Silent partner support (no portal access)
 - Ownership validation (must total 100%)
 - Invite by email or direct add
+- Partner P&L with accurate cost accounting
 
 ### Settlement Engine
 - One-click settlement execution (balances partners via settlement transactions)
@@ -38,7 +39,7 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 - GST reports: GSTR-1 / GSTR-3B export (JSON/CSV)
 - Tax summary with quarterly breakup
 - TDS management (sections 194J/H/C/I/DA)
-- Invoice generation with auto-numbering
+- Invoice generation with auto-numbering + PDF download
 - Custom reports (filter by date, type, partner, service + groupBy)
 - Data archival export (date-based)
 
@@ -59,15 +60,25 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 9. **Settlements** — Run/schedule settlements, reconciliation
 10. **Settings** — Data archival, **Service Categories & Pricing CRUD (Edit/Delete)**, silent partner toggle, 2FA
 
+### Subscription Plans
+| Tier | Monthly | Annual | Transactions | Members | Features |
+|------|---------|--------|-------------|---------|----------|
+| **FREE** | ₹0 | ₹0 | 100 | 5 | Reports, CSV Import, GST Compliance |
+| **STARTER** | ₹499 | ₹4,999 (save 16%) | 1,000 | 10 | Everything in Free + TDS Compliance, Priority Support |
+| **PRO** | ₹1,499 | ₹14,999 (save 16%) | Unlimited | Unlimited | Everything in Starter + Dedicated Support, API Access, White Label |
+
 ### Authentication & Security
 - EdDSA JWT with automatic key rotation (90 days, KV-stored)
 - HMAC JWT fallback
 - RBAC: OWNER, ADMIN, MEMBER roles (7 permission flags)
 - Organization-level multi-tenant isolation
-- Rate limiting: 100 req/min per IP, 500 req/min per org
+- Password policy: min 8 chars, must include uppercase, lowercase, digit, special character
+- Session timeout: 30 min inactivity auto-logout
+- Rate limiting: 100 req/min per IP, org rate per subscription tier (FREE=100, STARTER=300, PRO=500/min)
 - 2FA via TOTP
 - Security headers (CSP, HSTS, XSS protection)
 - Audit logging for all mutations
+- Error tracking via Supabase `error_logs` table
 
 ### Cron Jobs (Cloudflare Workers Scheduled)
 1. **Key Rotation** — EdDSA keys every 90 days
@@ -215,9 +226,10 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 | Key Storage | Cloudflare KV (`AUTH_KEYS` namespace) |
 | Frontend | Vite + TypeScript |
 | Charts | Chart.js |
-| PDF | jsPDF + jsPDF-AutoTable |
+| PDF | jsPDF + jsPDF-AutoTable (lazy-loaded) |
 | Validation | Zod |
 | PWA | vite-plugin-pwa |
+| CLI | wrangler v4, supabase v2.98 |
 
 ---
 
@@ -240,7 +252,7 @@ npm run test:e2e
 npm run test:coverage
 ```
 
-Current test count: **31 tests** (26 worker + 5 frontend)
+Current test count: **35 tests** (30 worker + 5 frontend)
 
 ## API Documentation
 
@@ -335,3 +347,12 @@ src/ts/
 - **Offline Support**: Dedicated offline page, retry button
 - **Background Sync**: IndexedDB queue for pending transactions
 - **Installable**: `display: standalone`, app icons, theme color `#6366f1`
+
+---
+
+## Performance
+
+- Dashboard JS: 290 KB (lazy-loaded PDF generation saves 434 KB)
+- Worker: 915 KB (within Cloudflare's 1 MB Pages limit)
+- CSS: 32 KB (gzipped: 6.7 KB)
+- Full report: [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md)
