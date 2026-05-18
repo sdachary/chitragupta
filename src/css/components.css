@@ -69,11 +69,14 @@
   color: var(--foreground);
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  max-width: 0;
+  overflow: hidden;
+  transition: opacity 0.15s ease, max-width 0.15s ease;
 }
 
 .sidebar:hover .brand h1 {
   opacity: 1;
+  max-width: 200px;
 }
 
 .nav-links {
@@ -139,12 +142,17 @@
 
 .nav-item span:not(.material-icons-round) {
   opacity: 0;
-  transition: opacity 0.15s ease;
+  max-width: 0;
+  overflow: hidden;
+  display: inline-block;
+  white-space: nowrap;
+  transition: opacity 0.15s ease, max-width 0.15s ease;
   pointer-events: none;
 }
 
 .sidebar:hover .nav-item span:not(.material-icons-round) {
   opacity: 1;
+  max-width: 200px;
   pointer-events: auto;
 }
 
@@ -161,13 +169,16 @@
   display: flex;
   flex-direction: column;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  max-width: 0;
+  overflow: hidden;
+  transition: opacity 0.15s ease, max-width 0.15s ease;
   pointer-events: none;
   min-width: 0;
 }
 
 .sidebar:hover .user-info {
   opacity: 1;
+  max-width: 200px;
   pointer-events: auto;
 }
 
@@ -239,12 +250,17 @@
 
 .theme-toggle .toggle-label {
   opacity: 0;
-  transition: opacity 0.15s ease;
+  max-width: 0;
+  overflow: hidden;
+  display: inline-block;
+  white-space: nowrap;
+  transition: opacity 0.15s ease, max-width 0.15s ease;
   pointer-events: none;
 }
 
 .sidebar:hover .theme-toggle .toggle-label {
   opacity: 1;
+  max-width: 200px;
   pointer-events: auto;
 }
 
@@ -1506,11 +1522,13 @@ select {
 
   .sidebar .nav-item span:not(.material-icons-round) {
     opacity: 1;
+    max-width: none;
     pointer-events: auto;
   }
 
   .sidebar .brand h1 {
     opacity: 1;
+    max-width: none;
   }
 
   .main-content {
