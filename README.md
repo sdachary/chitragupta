@@ -62,6 +62,11 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 9. **Settlements** — Run/schedule settlements, reconciliation
 10. **Settings** — Data archival, **Service Categories & Pricing CRUD (Edit/Delete)**, silent partner toggle, 2FA
 
+### Premium User Interface
+- **Hover-Expand Sidebar Navigation**: Minimized by default to show clean, centered icons. Smoothly slides open on hover to reveal descriptive navigation labels without shifting or overlapping the main content layout.
+- **Perfect Icon Footprint & Centering**: Utilizes a strict flex-centered model with a predictable 24px icon layout footprint, eliminating any shifts or fallback text rendering misalignment.
+- **Green Accent "HELP" Action**: Replaced the default question-mark button in the top header with a prominent, high-fidelity green action button labelled `HELP`, styled to align perfectly with the shape, font-weight, and hover-underline transition of the primary `+ New Transaction` action.
+
 ### Subscription Plans
 | Tier | Monthly | Annual | Transactions | Members | Features |
 |------|---------|--------|-------------|---------|----------|

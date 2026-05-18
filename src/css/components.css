@@ -366,6 +366,16 @@
   background: var(--accent);
 }
 
+.btn-success {
+  background: transparent;
+  color: var(--success);
+}
+
+.btn-success::after {
+  height: 3px;
+  background: var(--success);
+}
+
 .btn-secondary {
   background: transparent;
   color: var(--foreground);
