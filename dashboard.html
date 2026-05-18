@@ -96,6 +96,9 @@
       <header class="top-header">
         <h2 id="page-title">Dashboard</h2>
         <div class="header-actions">
+          <button class="btn btn-secondary" id="help-btn" title="User Guide">
+            <span class="material-icons-round">help_outline</span>
+          </button>
           <button class="btn btn-primary" id="new-txn-btn">
             <span class="material-icons-round">add</span> New Transaction
           </button>
@@ -1615,6 +1618,78 @@
           <button class="btn btn-primary" id="csv-import-submit">
             <span class="material-icons-round" style="font-size:1rem;">upload</span> Import <span id="csv-import-count">0</span> Transactions
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div class="modal-overlay" id="modal-help">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3><span class="material-icons-round" style="vertical-align:middle;margin-right:8px;">school</span> User Guide</h3>
+        <button class="icon-btn close-modal"><span class="material-icons-round">close</span></button>
+      </div>
+      <div class="modal-body" style="max-height:70vh;overflow-y:auto;">
+        <div style="display:flex;flex-direction:column;gap:1.5rem;font-size:0.875rem;">
+          <section>
+            <h4 style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span class="material-icons-round" style="font-size:1.25rem;">space_dashboard</span> Getting Started</h4>
+            <p>Chitragupta is a multi-tenant business ledger for partnerships. Start by adding your transactions using the <strong>New Transaction</strong> button in the top-right corner.</p>
+            <ul style="padding-left:1.25rem;">
+              <li><strong>Income</strong> — Record revenue from services or sales. Optionally split into Revenue/Cost when Silent Partner mode is enabled.</li>
+              <li><strong>Expense</strong> — Log business expenses. These reduce the shop balance.</li>
+              <li><strong>Investment</strong> — Track partner capital contributions.</li>
+              <li><strong>Withdrawal</strong> — Record partner withdrawals from the shop balance.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span class="material-icons-round" style="font-size:1.25rem;">group</span> Partners & Ownership</h4>
+            <p>Add partners via <strong>Partners & Split</strong> view. Ownership percentages must total 100%.</p>
+            <ul style="padding-left:1.25rem;">
+              <li><strong>Silent Partners</strong> — Add silent partners (no portal access) via Settings.</li>
+              <li><strong>Settlements</strong> — Run settlements to distribute profits/losses among partners.</li>
+              <li><strong>P2P Settlement</strong> — Click the handshake icon on a transaction for quick partner-to-partner split.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span class="material-icons-round" style="font-size:1.25rem;">receipt_long</span> Tax & Compliance</h4>
+            <ul style="padding-left:1.25rem;">
+              <li><strong>GST</strong> — Enable GST in Settings. Add HSN/SAC codes per service. Generate GSTR-1 / GSTR-3B reports.</li>
+              <li><strong>TDS</strong> — Record TDS deductions under sections 194J/H/C/I/DA.</li>
+              <li><strong>Invoices</strong> — Generate tax invoices with auto-numbering and PDF download.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span class="material-icons-round" style="font-size:1.25rem;">analytics</span> Reports</h4>
+            <ul style="padding-left:1.25rem;">
+              <li><strong>P&L Statement</strong> — Monthly/quarterly/yearly profit & loss.</li>
+              <li><strong>Partner Summary</strong> — YTD earnings per partner.</li>
+              <li><strong>Custom Reports</strong> — Filter by date range, type, partner, service, and group by options.</li>
+              <li><strong>Data Archival</strong> — Export all transactions before a cutoff date from Settings.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span class="material-icons-round" style="font-size:1.25rem;">workspace_premium</span> Subscription</h4>
+            <p>Current plan usage is shown in Settings. Upgrade to increase limits.</p>
+            <ul style="padding-left:1.25rem;">
+              <li><strong>FREE</strong> — 100 transactions, 5 members.</li>
+              <li><strong>STARTER</strong> — ₹499/mo or ₹4,999/yr, 1,000 transactions, 10 members.</li>
+              <li><strong>PRO</strong> — ₹1,499/mo or ₹14,999/yr, unlimited transactions and members.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4 style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span class="material-icons-round" style="font-size:1.25rem;">keyboard</span> Keyboard Shortcuts</h4>
+            <ul style="padding-left:1.25rem;">
+              <li><strong>Ctrl+N</strong> — New transaction</li>
+              <li><strong>Ctrl+F</strong> — Focus search</li>
+              <li><strong>Escape</strong> — Close modal</li>
+            </ul>
+          </section>
         </div>
       </div>
     </div>

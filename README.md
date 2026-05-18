@@ -235,6 +235,60 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 
 ---
 
+## Quick Start Guide
+
+### 1. Sign Up & Create Organization
+- Go to `/signup.html`, enter email, password, and business name
+- You're automatically set as the OWNER of a new organization
+- Your organization gets the FREE plan (100 transactions, 5 members)
+
+### 2. Add Partners
+- Navigate to **Partners & Split** view
+- Click **Add Partner** and enter their name and ownership percentage
+- Ownership must total 100% across all partners
+- Use **Invite by Email** to send portal access
+
+### 3. Record Transactions
+- Click **New Transaction** (or `Ctrl+N`) in the top header
+- Choose type: Income / Expense / Investment / Withdrawal
+- For income, optionally enable **Silent Partner** mode in Settings for revenue/cost split
+- Use **CSV Import** for bulk uploads (up to 100 transactions)
+
+### 4. Run Settlements
+- Go to **Settlements** view
+- Click **Run Settlement** to distribute profits/losses among partners
+- Set up **Auto-Settlement Schedules** for recurring distributions
+- Use the handshake icon on individual transactions for quick P2P splits
+
+### 5. Configure Tax & Compliance
+- Enable **GST** in Settings → Tax & Compliance
+- Configure GSTIN and default HSN/SAC codes per service
+- Generate GSTR-1 / GSTR-3B reports from **Tax & Compliance** view
+- Record **TDS** deductions under applicable sections
+
+### 6. Generate Reports
+- **Dashboard** — Real-time summary with 5 charts
+- **Reports** — P&L statement, Partner Summary YTD
+- **Custom Reports** — Filter by type, partner, service, date range
+- **Invoices** — Generate tax invoices with PDF download
+
+### 7. Manage Subscription
+- Check usage in **Settings** → Subscription & Plan
+- Upgrade to STARTER or PRO for higher limits
+- Choose monthly or annual billing (save 16% annually)
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+N` | New transaction |
+| `Ctrl+F` | Focus search |
+| `Escape` | Close modal |
+
+---
+
 ## Testing
 
 ```bash

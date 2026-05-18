@@ -194,5 +194,28 @@ window.addEventListener('click', (e) => {
 // Logout button
 document.getElementById('logout-btn')?.addEventListener('click', () => auth.logout());
 
+// Help button
+document.getElementById('help-btn')?.addEventListener('click', () => {
+  const modal = document.getElementById('modal-help');
+  if (modal) modal.classList.add('active');
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 'n') {
+    e.preventDefault();
+    const modal = document.getElementById('modal-transaction');
+    if (modal) modal.classList.add('active');
+  }
+  if (e.ctrlKey && e.key === 'f') {
+    e.preventDefault();
+    const searchInput = document.getElementById('txn-filter-search') as HTMLInputElement;
+    if (searchInput) searchInput.focus();
+  }
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('active'));
+  }
+});
+
 // App Startup
 document.addEventListener('DOMContentLoaded', init);
