@@ -1047,4 +1047,133 @@ export function registerComplianceRoutes(app) {
       return c.json({ error: e.message }, 500);
     }
   });
+
+  // ────────────────────────────────────────────────────────────────
+  // Scheduled Compliance Reports
+  // ────────────────────────────────────────────────────────────────
+
+  // List scheduled reports
+  app.get('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('scheduled_reports').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+    if (error) return c.json({ error: error.message }, 500);
+    return c.json({ scheduled: data || [] });
+  });
+
+  // Create scheduled report
+  app.post('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = await c.req.json();
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data, error } = await db.from('scheduled_reports').insert({
+        organization_id: orgId,
+        report_type: body.report_type,
+        frequency: body.frequency,
+        format: body.format || 'json',
+        email_to: body.email_to || [],
+        is_active: body.is_active !== false,
+      }).select().single();
+
+      if (error) throw error;
+      return c.json({ scheduled: data }, 201);
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  // Toggle/disable scheduled report
+  app.patch('/api/v1/organizations/:org_id/scheduled-reports/:reportId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), async (c) => {
+    const orgId = c.get('organizationId');
+    const reportId = c.req.param('reportId');
+    const body = await c.req.json();
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('scheduled_reports').update({ is_active: body.is_active }).eq('id', reportId).eq('organization_id', orgId).select().single();
+    if (error) return c.json({ error: error.message }, 500);
+    return c.json({ scheduled: data });
+  });
+
+  // Delete scheduled report
+  app.delete('/api/v1/organizations/:org_id/scheduled-reports/:reportId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), async (c) => {
+    const orgId = c.get('organizationId');
+    const reportId = c.req.param('reportId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { error } = await db.from('scheduled_reports').delete().eq('id', reportId).eq('organization_id', orgId);
+    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+  });
+
+  // Report history
+  app.get('/api/v1/organizations/:org_id/reports/history', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('report_history').select('*').eq('organization_id', orgId).order('generated_at', { ascending: false }).limit(50);
+    if (error) return c.json({ error: error.message }, 500);
+    return c.json({ history: data || [] });
+  });
+
+  // Manual generate report
+  app.post('/api/v1/organizations/:org_id/reports/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const body = await c.req.json();
+    const report = await generateComplianceReport(c.env, orgId, body.report_type, body.period);
+    return c.json(report);
+  });
+
+  // Cron: generate scheduled reports
+  app.post('/api/v1/cron/generate-reports', async (c) => {
+    if (c.req.header('X-Cron-Secret') !== c.env.CRON_SECRET) {
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: schedules } = await db.from('scheduled_reports').select('*').eq('is_active', true);
+
+    const results = [];
+    for (const schedule of (schedules || [])) {
+      const now = new Date();
+      const period = now.toISOString().slice(0, 7);
+      const report = await generateComplianceReport(c.env, schedule.organization_id, schedule.report_type, period, schedule.id);
+      results.push({ schedule_id: schedule.id, success: !!report });
+    }
+
+    return c.json({ generated: results.length });
+  });
+}
+
+async function generateComplianceReport(env, orgId, reportType, period, scheduledReportId = null) {
+  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const [year, month] = period.split('-').map(Number);
+  const startDate = new Date(year, month - 1, 1).toISOString().slice(0, 10);
+  const endDate = new Date(year, month, 0).toISOString().slice(0, 10);
+
+  let data = {};
+
+  if (reportType === 'gstr1' || reportType === 'gstr3b') {
+    const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+    data = { period, transactions: txns || [], totalRevenue: (txns || []).reduce((sum, t) => sum + Number(t.amount || 0), 0), totalTax: (txns || []).reduce((sum, t) => sum + Number(t.cgst_amount || 0) + Number(t.sgst_amount || 0) + Number(t.igst_amount || 0), 0) };
+  } else if (reportType === 'tds_summary') {
+    const { data: tds } = await db.from('tds_tracking').select('*').eq('organization_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+    data = { period, tds_entries: tds || [], totalTds: (tds || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0) };
+  } else if (reportType === 'profit_loss') {
+    const { data: txns } = await db.from('transactions').select('type, amount, revenue_amount, cost_amount').eq('business_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+    const income = (txns || []).filter(t => t.type === 'income').reduce((sum, t) => sum + Number(t.revenue_amount || t.amount || 0), 0);
+    const expenses = (txns || []).filter(t => t.type === 'expense').reduce((sum, t) => sum + Number(t.cost_amount || t.amount || 0), 0);
+    data = { period, revenue: income, expenses, profit: income - expenses };
+  }
+
+  if (scheduledReportId) {
+    await db.from('scheduled_reports').update({ last_generated_at: new Date().toISOString() }).eq('id', scheduledReportId).catch(() => {});
+  }
+
+  await db.from('report_history').insert({
+    organization_id: orgId,
+    scheduled_report_id: scheduledReportId,
+    report_type: reportType,
+    period,
+    data,
+  }).catch(() => {});
+
+  return data;
 }

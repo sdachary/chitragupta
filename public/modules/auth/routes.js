@@ -1175,4 +1175,32 @@ export function registerAuthRoutes(app) {
       return c.json({ error: e.message }, 500)
     }
   })
+
+  // Sync check endpoint for polling-based real-time sync
+  app.get('/api/v1/organizations/:org_id/sync-check', authMiddleware, organizationContextMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const [txns, members, services] = await Promise.all([
+      db.from('transactions').select('id, updated_at').eq('business_id', orgId).order('updated_at', { ascending: false }).limit(1),
+      db.from('business_members').select('id, updated_at').eq('business_id', orgId).order('updated_at', { ascending: false }).limit(1),
+      db.from('services').select('id, updated_at').eq('business_id', orgId).order('updated_at', { ascending: false }).limit(1),
+    ]);
+
+    const parts = [
+      txns.data?.[0]?.updated_at || '',
+      members.data?.[0]?.updated_at || '',
+      services.data?.[0]?.updated_at || '',
+    ];
+    const hash = btoa(parts.join('|'));
+
+    return c.json({
+      hash,
+      changes: {
+        transactions: txns.data?.length > 0,
+        partners: members.data?.length > 0,
+        services: services.data?.length > 0,
+      }
+    });
+  })
 }

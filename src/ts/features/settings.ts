@@ -259,3 +259,55 @@ export function initSettingsListeners() {
     }
   });
 }
+
+export async function initScheduledReports() {
+  const list = document.getElementById('scheduled-reports-list');
+  const form = document.getElementById('new-report-form') as HTMLFormElement;
+  if (!list) return;
+
+  async function load() {
+    const { scheduled }: any = await api.get('/v1/organizations/current/scheduled-reports');
+    list.innerHTML = (scheduled || []).map((s: any) => `
+      <div class="report-item" data-id="${s.id}">
+        <span class="report-type">${s.report_type.toUpperCase()}</span>
+        <span class="report-freq">${s.frequency}</span>
+        <span class="report-format">${s.format}</span>
+        <span class="report-status ${s.is_active ? 'active' : 'inactive'}">${s.is_active ? 'Active' : 'Disabled'}</span>
+        <span class="report-last">${s.last_generated_at ? new Date(s.last_generated_at).toLocaleDateString() : 'Never'}</span>
+        <button class="btn-sm toggle-btn" data-id="${s.id}" data-active="${s.is_active}">${s.is_active ? 'Disable' : 'Enable'}</button>
+        <button class="btn-sm delete-btn" data-id="${s.id}">Delete</button>
+      </div>
+    `).join('') || '<p>No scheduled reports</p>';
+
+    list.querySelectorAll('.toggle-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = (btn as HTMLElement).dataset.id!;
+        const active = (btn as HTMLElement).dataset.active === 'true';
+        await api.patch(`/v1/organizations/current/scheduled-reports/${id}`, { is_active: !active });
+        load();
+      });
+    });
+    list.querySelectorAll('.delete-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this scheduled report?')) return;
+        await api.delete(`/v1/organizations/current/scheduled-reports/${(btn as HTMLElement).dataset.id}`);
+        load();
+      });
+    });
+  }
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const report_type = fd.get('report_type') as string;
+    const frequency = fd.get('frequency') as string;
+    const format = fd.get('format') as string;
+    const email_to = (fd.get('email_to') as string).split(',').map(e => e.trim()).filter(Boolean);
+    await api.post('/v1/organizations/current/scheduled-reports', { report_type, frequency, format, email_to });
+    form.reset();
+    load();
+    showToast('Scheduled report created', 'success');
+  });
+
+  load();
+}

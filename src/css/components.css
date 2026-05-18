@@ -2174,3 +2174,41 @@ select {
   content: ' ⚠️';
   font-size: 0.75rem;
 }
+
+/* Scheduled Reports */
+#scheduled-reports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.report-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+.report-type {
+  font-weight: 600;
+  min-width: 80px;
+}
+.report-freq, .report-format {
+  color: var(--mutedForeground);
+  font-size: 0.85rem;
+}
+.report-status.active {
+  color: var(--success);
+  font-weight: 500;
+}
+.report-status.inactive {
+  color: var(--danger);
+  font-weight: 500;
+}
+.report-last {
+  font-size: 0.8rem;
+  color: var(--mutedForeground);
+  margin-left: auto;
+}

@@ -59,6 +59,9 @@
         <a href="#" class="nav-item" data-target="reports">
           <span class="material-icons-round">analytics</span> Reports
         </a>
+        <a href="#" class="nav-item" data-target="advanced-analytics">
+          <span class="material-icons-round">insights</span> Advanced Analytics
+        </a>
         <a href="#" class="nav-item" data-target="audit-logs">
           <span class="material-icons-round">history</span> Audit Log
         </a>
@@ -179,10 +182,60 @@
               </a>
             </div>
           </div>
+            </div>
+          </div>
+
+          <!-- Scheduled Compliance Reports -->
+          <div class="section-container" style="margin-top:2rem;">
+            <div class="section-header">
+              <h3>Automated Compliance Reports</h3>
+            </div>
+            <p class="hint-text">Schedule automatic generation of GSTR, TDS, and P&L reports. Reports can be exported as JSON or CSV.</p>
+            
+            <form id="new-report-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-top:1rem;">
+              <div class="form-group" style="margin:0;">
+                <label>Report Type</label>
+                <select name="report_type" required>
+                  <option value="gstr1">GSTR-1</option>
+                  <option value="gstr3b">GSTR-3B</option>
+                  <option value="tds_summary">TDS Summary</option>
+                  <option value="profit_loss">Profit & Loss</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label>Frequency</label>
+                <select name="frequency" required>
+                  <option value="monthly">Monthly</option>
+                  <option value="quarterly">Quarterly</option>
+                  <option value="annual">Annual</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label>Format</label>
+                <select name="format">
+                  <option value="json">JSON</option>
+                  <option value="csv">CSV</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label>Email To (comma-separated)</label>
+                <input type="text" name="email_to" placeholder="ca@example.com" />
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">Schedule Report</button>
+              </div>
+            </form>
+
+            <div id="scheduled-reports-list" style="margin-top:1.5rem;">
+              <p class="empty-state">No scheduled reports</p>
+            </div>
+
+            <div style="margin-top:1rem;">
+              <button class="btn btn-sm btn-secondary" id="view-report-history-btn">View Report History</button>
+            </div>
+          </div>
         </div>
       </div>
-          <button class="btn btn-secondary" id="settle-up-btn">Settle Up</button>
-        </div>
 
         <!-- Dashboard Charts -->
         <div class="charts-grid">
@@ -411,6 +464,85 @@
                 <tr><td colspan="5" class="empty-state">Load report to view partner breakdown.</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Advanced Analytics View -->
+      <div class="view-container" id="view-advanced-analytics">
+        <div class="section-header" style="margin-bottom:20px;">
+          <h3>Advanced Analytics</h3>
+          <div style="display:flex;gap:8px;">
+            <select id="analytics-period" class="analytics-period-select">
+              <option value="6">Last 6 Months</option>
+              <option value="12" selected>Last 12 Months</option>
+              <option value="24">Last 24 Months</option>
+            </select>
+            <button class="btn btn-primary" id="load-analytics-btn">
+              <span class="material-icons-round">refresh</span> Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- Cash Flow Forecast -->
+        <div class="section-container">
+          <div class="section-header">
+            <h3>Cash Flow Forecast</h3>
+          </div>
+          <div class="chart-container" style="height:300px;">
+            <canvas id="cash-flow-forecast-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Partner Performance Trends -->
+        <div class="section-container" style="margin-top:2rem;">
+          <div class="section-header">
+            <h3>Partner Performance Trends</h3>
+          </div>
+          <div class="chart-container" style="height:300px;">
+            <canvas id="partner-trend-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Expense Breakdown -->
+        <div class="section-container" style="margin-top:2rem;">
+          <div class="section-header">
+            <h3>Expense Breakdown by Category</h3>
+          </div>
+          <div class="chart-container" style="height:300px;">
+            <canvas id="expense-breakdown-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Key Metrics -->
+        <div class="report-summary-grid" style="margin-top:2rem;">
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-title">Avg Monthly Revenue</span>
+              <span class="material-icons-round stat-icon green">trending_up</span>
+            </div>
+            <div class="stat-value" id="analytics-avg-revenue">₹ 0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-title">Avg Monthly Expenses</span>
+              <span class="material-icons-round stat-icon red">trending_down</span>
+            </div>
+            <div class="stat-value" id="analytics-avg-expenses">₹ 0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-title">Profit Margin</span>
+              <span class="material-icons-round stat-icon blue">percent</span>
+            </div>
+            <div class="stat-value" id="analytics-profit-margin">0%</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-title">Projected Next Quarter</span>
+              <span class="material-icons-round stat-icon orange">predict</span>
+            </div>
+            <div class="stat-value" id="analytics-projection">₹ 0</div>
           </div>
         </div>
       </div>

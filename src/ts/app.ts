@@ -30,9 +30,12 @@ import {
   initSettingsListeners, 
   check2FAStatus,
   loadSubscriptionInfo,
-  initSubscriptionListeners 
+  initSubscriptionListeners,
+  initScheduledReports 
 } from './features/settings';
 import { loadMonitoring } from './features/monitoring';
+import { initAdvancedAnalytics, loadAdvancedAnalytics } from './features/analytics';
+import { initRealtimeSync, bus } from './sync';
 import { 
   initComplianceListeners, 
   applyGstSettings, 
@@ -97,7 +100,8 @@ function initNavigation() {
 
       // Special handling for reports and compliance
       if (target === 'reports') loadReport();
-      if (target === 'tax-compliance') loadTdsEntries();
+      if (target === 'tax-compliance') { loadTdsEntries(); initScheduledReports(); }
+      if (target === 'advanced-analytics') loadAdvancedAnalytics();
       if (target === 'audit-logs') loadAuditLogs();
       if (target === 'budgets') loadBudgets();
       if (target === 'monitoring') loadMonitoring();
@@ -144,6 +148,21 @@ async function init() {
     initReportListeners();
     initCsvListeners();
     initMiscListeners();
+    initAdvancedAnalytics();
+    initRealtimeSync();
+
+    // Subscribe to sync events for auto-refresh
+    bus.on('transactions:updated', () => {
+      fetchTransactionsPage(state.currentPage);
+      loadAllTransactions();
+    });
+    bus.on('partners:updated', () => {
+      loadPartners();
+      loadSettlementStatus();
+    });
+    bus.on('services:updated', () => {
+      loadServices();
+    });
 
     // Load initial data
     await Promise.all([
