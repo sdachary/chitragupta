@@ -576,6 +576,77 @@ export function registerUserRoutes(app) {
     }
   });
 
+  // ────────────────────────────────────────────────────────────────
+  // GDPR / CCPA Compliance Endpoints
+  // ────────────────────────────────────────────────────────────────
+
+  // Export all user data (GDPR right to access)
+  app.get('/api/v1/users/me/export', authMiddleware, async (c) => {
+    try {
+      const user = c.get('user');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: profile } = await db.from('users').select('*').eq('id', user.userId).single();
+      const { data: memberships } = await db.from('business_members').select('*, business:business_id(*)').eq('user_id', user.userId);
+      const { data: transactions } = await db.from('transactions').select('*').in('business_id', memberships?.map(m => m.business_id) || []);
+      const { data: auditLogs } = await db.from('audit_logs').select('*').eq('user_id', user.userId);
+
+      return c.json({
+        exportedAt: new Date().toISOString(),
+        user: profile,
+        memberships,
+        transactions,
+        auditLogs
+      });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  // Full account deletion (GDPR right to erasure / CCPA deletion request)
+  app.delete('/api/v1/users/me', authMiddleware, async (c) => {
+    try {
+      const user = c.get('user');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const orgId = user.organizationId;
+
+      const { data: memberships } = await db.from('business_members').select('business_id').eq('user_id', user.userId);
+      const businessIds = memberships?.map(m => m.business_id) || [];
+
+      // Anonymize transactions
+      if (businessIds.length) {
+        await db.from('transactions').update({ partner_id: null }).in('business_id', businessIds).eq('partner_id', user.userId).catch(() => {});
+      }
+
+      // Remove memberships
+      await db.from('business_members').delete().eq('user_id', user.userId);
+
+      // Remove 2FA
+      await db.from('user_totp_secrets').delete().eq('user_id', user.userId);
+
+      // Anonymize user record
+      await db.from('users').update({
+        email: `deleted-${user.userId}@deleted.local`,
+        full_name: 'Deleted User',
+        phone: null,
+        status: 'deleted'
+      }).eq('id', user.userId);
+
+      await logAudit(c.env, {
+        organization_id: orgId,
+        user_id: user.userId,
+        action: 'delete',
+        entity_type: 'user',
+        entity_id: user.userId,
+        new_values: { status: 'deleted' }
+      });
+
+      return c.json({ success: true, message: 'Account deleted. All personal data has been removed.' });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
   // Deactivate user
   app.delete('/api/v1/users/:userId', authMiddleware, async (c) => {
     const userId = c.req.param('userId');

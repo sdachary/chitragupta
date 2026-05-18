@@ -155,12 +155,29 @@
           </div>
         </div>
 
-        <!-- Settlement Alert Card -->
-        <div class="settlement-card" id="settlement-card">
-          <div class="settlement-info">
-            <h3>Settlement Status</h3>
-            <p id="settlement-text">Books are perfectly balanced.</p>
+        <!-- Privacy & Data Section -->
+        <div class="section-container" style="margin-top:2rem;">
+          <div class="section-header">
+            <h3><span class="material-icons-round" style="vertical-align:middle;margin-right:8px;">privacy_tip</span> Privacy & Data</h3>
           </div>
+          <div class="stat-card" style="padding:1.25rem;">
+            <p style="font-size:0.8125rem;color:var(--mutedForeground);margin-bottom:0.75rem;">
+              Manage your personal data in accordance with GDPR / CCPA requirements.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:0.75rem;">
+              <button class="btn btn-secondary" id="export-my-data-btn">
+                <span class="material-icons-round" style="font-size:1rem;">download</span> Export My Data
+              </button>
+              <button class="btn btn-secondary" id="delete-my-account-btn" style="border-color:var(--error);color:var(--error);">
+                <span class="material-icons-round" style="font-size:1rem;">delete_forever</span> Delete My Account
+              </button>
+              <a href="/privacy.html" class="btn btn-secondary" target="_blank" style="text-decoration:none;">
+                <span class="material-icons-round" style="font-size:1rem;">open_in_new</span> Privacy Policy
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
           <button class="btn btn-secondary" id="settle-up-btn">Settle Up</button>
         </div>
 
@@ -1693,6 +1710,15 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Consent Banner -->
+  <div id="consent-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;background:var(--cardBg, #18181b);border-top:1px solid var(--border, #27272a);padding:0.75rem 1.5rem;z-index:9999;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:0.8125rem;">
+    <span style="color:var(--mutedForeground, #a1a1aa);">
+      We use cookies for authentication and essential functionality only. No tracking. 
+      <a href="/privacy.html" target="_blank" style="color:var(--primary, #6366f1);text-decoration:underline;">Privacy Policy</a>
+    </span>
+    <button class="btn btn-sm btn-primary" id="consent-accept-btn" style="white-space:nowrap;">Got it</button>
   </div>
 
     <script type="module" src="src/ts/app.ts"></script>

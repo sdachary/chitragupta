@@ -200,6 +200,17 @@ document.getElementById('help-btn')?.addEventListener('click', () => {
   if (modal) modal.classList.add('active');
 });
 
+// Consent banner
+if (!localStorage.getItem('consentAccepted')) {
+  const banner = document.getElementById('consent-banner');
+  if (banner) banner.style.display = 'flex';
+}
+document.getElementById('consent-accept-btn')?.addEventListener('click', () => {
+  localStorage.setItem('consentAccepted', 'true');
+  const banner = document.getElementById('consent-banner');
+  if (banner) banner.style.display = 'none';
+});
+
 // Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key === 'n') {

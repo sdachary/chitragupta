@@ -214,4 +214,48 @@ export function initSettingsListeners() {
       setLoading(false);
     }
   });
+
+  // GDPR / Privacy actions
+  document.getElementById('export-my-data-btn')?.addEventListener('click', async () => {
+    try {
+      setLoading(true);
+      const data: any = await api.get('/v1/users/me/export');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chitragupta-export-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Data exported successfully', 'success');
+    } catch (err: any) {
+      showToast('Export failed: ' + (err.error || err.message || err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('delete-my-account-btn')?.addEventListener('click', async () => {
+    const confirmed = confirm(
+      'Are you sure you want to delete your account?\n\n' +
+      'This will:\n' +
+      '- Remove your access from all organizations\n' +
+      '- Anonymize your personal data\n' +
+      '- Irreversibly erase your account\n\n' +
+      'Transaction records will be preserved (anonymized).\n' +
+      'This action cannot be undone.'
+    );
+    if (!confirmed) return;
+
+    try {
+      setLoading(true);
+      await api.delete('/v1/users/me');
+      showToast('Account deleted. Redirecting...', 'success');
+      setTimeout(() => { window.location.href = '/login.html'; }, 2000);
+    } catch (err: any) {
+      showToast('Deletion failed: ' + (err.error || err.message || err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  });
 }
