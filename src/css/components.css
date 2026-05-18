@@ -171,11 +171,24 @@
   margin: 0.5rem 0 1rem 0;
   overflow: hidden;
   transition: all 0.2s ease;
+  width: 100%;
 }
 
 .sidebar:hover .user-profile {
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: 12px 16px;
+  gap: 12px;
+}
+
+.user-avatar {
+  font-size: 24px;
+  color: var(--accent);
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .user-info {
@@ -187,24 +200,22 @@
   transition: opacity 0.15s ease, max-width 0.15s ease;
   pointer-events: none;
   min-width: 0;
+  flex-grow: 1;
 }
 
 .sidebar:hover .user-info {
   opacity: 1;
-  max-width: 200px;
+  max-width: 150px;
   pointer-events: auto;
 }
 
 .user-name {
   font-size: 0.875rem;
   font-weight: 600;
-}
-
-.user-role {
-  font-size: 0.75rem;
-  color: var(--mutedForeground);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .logout-btn {
@@ -212,13 +223,24 @@
   border: none;
   color: var(--mutedForeground);
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, opacity 0.15s ease, max-width 0.15s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
   padding: 0;
+  flex-shrink: 0;
+  opacity: 0;
+  max-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sidebar:hover .logout-btn {
+  opacity: 1;
+  max-width: 24px;
+  pointer-events: auto;
 }
 
 .logout-btn:hover {
