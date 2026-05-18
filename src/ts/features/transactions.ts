@@ -857,13 +857,5 @@ export function initTransactionListeners() {
     fetchTransactionsPage(1);
   });
 
-  document.addEventListener('transaction-updated', async () => {
-    try {
-      await loadAllTransactions();
-      const app = await import('../app');
-      app.render();
-    } catch (err) {
-      console.error('Failed to update UI on transaction change:', err);
-    }
-  });
+
 }

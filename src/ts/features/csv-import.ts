@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { state } from '../state';
 import { showToast, setLoading, openModal } from '../ui-utils';
-import { render } from '../app';
+
 
 let csvParsedRows: any[] = [];
 
@@ -86,7 +86,7 @@ export function initCsvListeners() {
       
       // We need to fetch transactions page 1 and render
       // For now we call global render which should handle it if fetchTransactionsPage is called before it
-      render();
+      document.dispatchEvent(new CustomEvent('transaction-updated'));
     } catch (err: any) {
       showToast(err.error || 'Import failed', 'error');
     } finally {

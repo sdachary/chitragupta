@@ -120,9 +120,10 @@ export default {
     await KeyManager.rotate(env);
     console.log("✅ New Ed25519 Keys Generated & Published.");
 
+    const db = getSupabaseAdmin(env) || getSupabase(env);
+
     // Process due settlement schedules
     try {
-      const db = getSupabaseAdmin(env) || getSupabase(env);
       const now = new Date().toISOString();
       const { data: schedules } = await db.from('settlement_schedules')
         .select('*')
@@ -136,30 +137,88 @@ export default {
           try {
             const orgId = schedule.organization_id;
             const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
-            const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').is('deleted_at', null);
+            const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).is('deleted_at', null);
             
             if (!members || members.length < 2) continue;
 
             const balances = {};
-            members.forEach(m => { balances[m.id] = 0; });
-            txns?.forEach(t => {
-              const val = Number(t.amount);
-              if (t.type === 'income') members.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100));
-              else if (t.type === 'expense') members.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100));
-              else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
-              else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+            const profitShares = {};
+            const reimbursements = {};
+            members.forEach(m => {
+              balances[m.id] = 0;
+              profitShares[m.id] = 0;
+              reimbursements[m.id] = 0;
             });
 
+            txns?.forEach(t => {
+              const amount = Number(t.amount || 0);
+              
+              if (t.type === 'income') {
+                const revenue = Number(t.revenue_amount || amount || 0);
+                const cost = Number(t.cost_amount || 0);
+                const profit = revenue - cost;
+                
+                members.forEach(m => {
+                  profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100);
+                });
+                
+                if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
+                  reimbursements[t.expense_borne_by] += cost;
+                }
+                
+                if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
+                  profitShares[t.amount_received_by] -= revenue;
+                }
+              } else if (t.type === 'expense') {
+                members.forEach(m => {
+                  profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100);
+                });
+                
+                if (t.expense_borne_by && profitShares[t.expense_borne_by] !== undefined) {
+                  reimbursements[t.expense_borne_by] += amount;
+                }
+              } else if (t.type === 'investment' && t.partner_id) {
+                if (profitShares[t.partner_id] !== undefined) {
+                  profitShares[t.partner_id] += amount;
+                }
+              } else if (t.type === 'withdrawal' && t.partner_id) {
+                if (profitShares[t.partner_id] !== undefined) {
+                  profitShares[t.partner_id] -= amount;
+                }
+              } else if (t.type === 'settlement') {
+                if (t.partner_id && profitShares[t.partner_id] !== undefined) {
+                  profitShares[t.partner_id] += amount;
+                }
+                if (t.amount_received_by && profitShares[t.amount_received_by] !== undefined) {
+                  profitShares[t.amount_received_by] -= amount;
+                }
+              }
+            });
+
+            // Sum profit share and reimbursement to compute the final net balances
+            members.forEach(m => {
+              balances[m.id] = profitShares[m.id] + reimbursements[m.id];
+            });
+
+            // Find who owes whom
             const entries = [];
             const sorted = [...members].sort((a, b) => balances[a.id] - balances[b.id]);
             let i = 0, j = sorted.length - 1;
             while (i < j) {
-              const debtor = sorted[i], creditor = sorted[j];
-              const debt = -balances[debtor.id], credit = balances[creditor.id];
-              if (debt <= 0) { i++; continue; }
-              if (credit <= 0) { j--; continue; }
+              const debtor = sorted[i];
+              const creditor = sorted[j];
+              const debt = -balances[debtor.id];
+              const credit = balances[creditor.id];
+              if (debt <= 0.01) { i++; continue; }
+              if (credit <= 0.01) { j--; continue; }
               const amount = Math.min(debt, credit);
-              if (amount > 0) entries.push({ from: debtor.user_id, to: creditor.user_id, amount });
+              if (amount > 0.01) entries.push({
+                from_id: debtor.id,
+                to_id: creditor.id,
+                from_name: debtor.member_name,
+                to_name: creditor.member_name,
+                amount
+              });
               balances[debtor.id] += amount;
               balances[creditor.id] -= amount;
               if (Math.abs(balances[debtor.id]) < 0.01) i++;
@@ -168,10 +227,14 @@ export default {
 
             if (entries.length > 0) {
               const settlements = entries.map(e => ({
-                organization_id: orgId, type: 'settlement',
-                amount: Math.round(e.amount * 100),
-                description: `Auto-settlement: ${e.from} → ${e.to}`,
-                partner_id: e.to,
+                business_id: orgId,
+                organization_id: orgId,
+                type: 'settlement',
+                amount: Number(e.amount.toFixed(2)),
+                amount_paise: Math.round(e.amount * 100),
+                description: `Auto-settlement: ${e.from_name} → ${e.to_name}`,
+                partner_id: e.from_id,
+                amount_received_by: e.to_id,
                 created_at: now
               }));
               await db.from('transactions').insert(settlements);
@@ -236,7 +299,7 @@ export default {
 
             await db.from('recurring_transactions').update({
               occurrences_count: newCount,
-              next_occurrence: shouldDeactivate ? null : nextDate.toISOString().split('T')[0],
+              next_occurrence: nextDate.toISOString().split('T')[0],
               is_active: shouldDeactivate ? false : true,
               updated_at: new Date().toISOString(),
             }).eq('id', rt.id);

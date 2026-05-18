@@ -66,8 +66,7 @@ export async function deleteService(serviceId: string) {
     const organizationId = localStorage.getItem('organizationId');
     await api.delete(`/v1/organizations/${organizationId}/services/${serviceId}`);
     state.services = state.services.filter(s => s.id !== serviceId);
-    renderServices();
-    populateServiceSelect();
+    document.dispatchEvent(new CustomEvent('services-updated'));
     showToast('Service deleted successfully', 'success');
   } catch (error: any) {
     showToast(error.message || 'Failed to delete service', 'error');

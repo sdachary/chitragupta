@@ -153,16 +153,41 @@ async function init() {
     initRealtimeSync();
 
     // Subscribe to sync events for auto-refresh
-    bus.on('transactions:updated', () => {
-      fetchTransactionsPage(state.currentPage);
-      loadAllTransactions();
+    bus.on('transactions:updated', async () => {
+      await fetchTransactionsPage(state.pagination.currentPage);
+      await loadAllTransactions();
+      render();
     });
-    bus.on('partners:updated', () => {
-      loadPartners();
-      loadSettlementStatus();
+    bus.on('partners:updated', async () => {
+      await loadPartners();
+      await loadSettlementStatus();
+      render();
     });
-    bus.on('services:updated', () => {
-      loadServices();
+    bus.on('services:updated', async () => {
+      await loadServices();
+      render();
+    });
+
+    // Local event listeners for immediate, premium real-time UI reflection
+    document.addEventListener('transaction-updated', async () => {
+      await fetchTransactionsPage(state.pagination.currentPage);
+      await loadAllTransactions();
+      render();
+    });
+    document.addEventListener('partners-updated', () => {
+      render();
+    });
+    document.addEventListener('services-updated', () => {
+      render();
+    });
+    document.addEventListener('shop-setting-changed', () => {
+      render();
+    });
+    document.addEventListener('gst-settings-changed', () => {
+      render();
+    });
+    document.addEventListener('silent-partner-changed', () => {
+      render();
     });
 
     // Load initial data
