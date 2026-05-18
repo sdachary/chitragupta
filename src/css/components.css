@@ -138,6 +138,10 @@
 .nav-item .material-icons-round {
   flex-shrink: 0;
   transition: transform 0.15s ease;
+  width: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .nav-item span:not(.material-icons-round) {
