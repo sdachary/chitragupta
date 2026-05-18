@@ -266,6 +266,10 @@
   transition: margin-left 0.2s ease;
 }
 
+.sidebar:hover ~ .main-content {
+  margin-left: 260px;
+}
+
 /* === TOP HEADER === */
 .top-header {
   display: flex;
