@@ -706,7 +706,7 @@ export function registerAuthRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const page = Math.max(1, parseInt(c.req.query('page') || '1'));
-    const pageSize = Math.min(100, Math.max(1, parseInt(c.req.query('pageSize') || '15')));
+    const pageSize = Math.min(10000, Math.max(1, parseInt(c.req.query('pageSize') || '15')));
     const search = c.req.query('search') || '';
     const type = c.req.query('type') || '';
     const partner = c.req.query('partner') || '';

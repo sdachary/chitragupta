@@ -102,6 +102,7 @@ function initNavigation() {
       if (target === 'reports') loadReport();
       if (target === 'tax-compliance') { loadTdsEntries(); initScheduledReports(); }
       if (target === 'advanced-analytics') loadAdvancedAnalytics();
+      if (target === 'recurring') loadRecurringTransactions();
       if (target === 'audit-logs') loadAuditLogs();
       if (target === 'budgets') loadBudgets();
       if (target === 'monitoring') loadMonitoring();

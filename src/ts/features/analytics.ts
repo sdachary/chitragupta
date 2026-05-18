@@ -18,12 +18,12 @@ export async function loadAdvancedAnalytics() {
 
   try {
     const [txns, partners] = await Promise.all([
-      api.get(`/v1/organizations/${orgId}/transactions?limit=10000`),
-      api.get(`/v1/organizations/${orgId}/business-members`)
+      api.get(`/v1/organizations/${orgId}/transactions?pageSize=10000`),
+      api.get(`/v1/organizations/${orgId}/members`)
     ]);
 
     const transactions = (txns as any).transactions || [];
-    const members = (partners as any).business_members || [];
+    const members = (partners as any).members || [];
 
     const now = new Date();
     const cutoff = new Date(now.getFullYear(), now.getMonth() - months, 1);

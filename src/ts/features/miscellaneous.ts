@@ -270,7 +270,8 @@ export async function loadRecurringTransactions() {
   if (!organizationId) return;
 
   try {
-    const items: any[] = await api.get(`/v1/organizations/${organizationId}/recurring-transactions`);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/recurring-transactions`);
+    const items: any[] = res.recurringTransactions || [];
     const container = document.getElementById('recurring-list');
     if (!container) return;
 
@@ -286,7 +287,7 @@ export async function loadRecurringTransactions() {
         </div>
         <div class="txn-details">
           <h4>${escHtml(t.description)}</h4>
-          <p>Every ${escHtml(t.frequency)} · Next: ${new Date(t.next_run_at).toLocaleDateString()}</p>
+          <p>Every ${escHtml(t.frequency)} · Next: ${new Date(t.next_occurrence).toLocaleDateString()}</p>
         </div>
         <div class="txn-amount ${escHtml(t.type)}">${formatMoney(t.amount)}</div>
         <div class="txn-actions">
