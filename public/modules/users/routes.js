@@ -615,7 +615,7 @@ export function registerUserRoutes(app) {
 
       // Anonymize transactions
       if (businessIds.length) {
-        await db.from('transactions').update({ partner_id: null }).in('business_id', businessIds).eq('partner_id', user.userId).catch(() => {});
+        await Promise.resolve(db.from('transactions').update({ partner_id: null }).in('business_id', businessIds).eq('partner_id', user.userId)).catch(() => {});
       }
 
       // Remove memberships

@@ -40,14 +40,7 @@ export function registerWebhookRoutes(app) {
       if (error) throw error;
 
       const user = c.get('user');
-      await logAudit(c.env, {
-        organization_id: orgId,
-        user_id: user.userId,
-        action: 'create',
-        entity_type: 'webhook',
-        entity_id: data.id,
-        new_values: { url: data.url, events: data.events }
-      }).catch(() => {});
+      await logAudit(c, 'create', 'webhook', data.id, null, { url: data.url, events: data.events }).catch(() => {});
 
       return c.json({ webhook: data }, 201);
     } catch (e) {
@@ -138,7 +131,7 @@ export async function sendWebhookDelivery(env, webhookId, eventType, payload, ex
 
     const responseText = await response.text().catch(() => '');
 
-    await db.from('webhook_deliveries').upsert({
+    await Promise.resolve(db.from('webhook_deliveries').upsert({
       id: deliveryId,
       webhook_id: webhookId,
       event_type: eventType,
@@ -148,15 +141,15 @@ export async function sendWebhookDelivery(env, webhookId, eventType, payload, ex
       success: response.ok,
       attempt_count: (webhook.last_delivery_attempts || 0) + 1,
       next_retry_at: !response.ok && (webhook.last_delivery_attempts || 0) < 3 ? new Date(Date.now() + 5 * 60 * 1000).toISOString() : null,
-    }, { onConflict: 'id' }).catch(() => {});
+    }, { onConflict: 'id' })).catch(() => {});
 
     if (!existingDeliveryId) {
-      await db.from('webhook_endpoints').update({
+      await Promise.resolve(db.from('webhook_endpoints').update({
         last_triggered_at: new Date().toISOString(),
-      }).eq('id', webhookId).catch(() => {});
+      }).eq('id', webhookId)).catch(() => {});
     }
   } catch (e) {
-    await db.from('webhook_deliveries').upsert({
+    await Promise.resolve(db.from('webhook_deliveries').upsert({
       id: deliveryId,
       webhook_id: webhookId,
       event_type: eventType,
@@ -166,7 +159,7 @@ export async function sendWebhookDelivery(env, webhookId, eventType, payload, ex
       success: false,
       attempt_count: (webhook.last_delivery_attempts || 0) + 1,
       next_retry_at: (webhook.last_delivery_attempts || 0) < 3 ? new Date(Date.now() + 5 * 60 * 1000).toISOString() : null,
-    }, { onConflict: 'id' }).catch(() => {});
+    }, { onConflict: 'id' })).catch(() => {});
   }
 }
 

@@ -642,7 +642,7 @@ export function registerAuthRoutes(app) {
       
       if (error) throw error;
 
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: orgId,
         user_id: user.userId,
         action: 'update',
@@ -650,7 +650,7 @@ export function registerAuthRoutes(app) {
         entity_id: orgId,
         old_values: existing,
         new_values: updates
-      }).catch(() => {});
+      })).catch(() => {});
       
       return c.json({ organization: { id: data.id, name: data.name, status: data.status, subscriptionTier: data.subscription_tier, settings: data.settings, silentPartnerEnabled: data.silent_partner_enabled || false, shopEnabled: data.shop_enabled !== false } });
     } catch (e) {
@@ -666,14 +666,14 @@ export function registerAuthRoutes(app) {
     const { data: existing } = await db.from('businesses').select('name').eq('id', organizationId).single();
     const { error } = await db.from('businesses').delete().eq('id', organizationId);
     if (!error) {
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: organizationId,
         user_id: user.userId,
         action: 'delete',
         entity_type: 'organization',
         entity_id: organizationId,
         old_values: { name: existing?.name }
-      }).catch(() => {});
+      })).catch(() => {});
     }
     return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
   });
@@ -736,14 +736,14 @@ export function registerAuthRoutes(app) {
         await updateDynamicOwnership(orgId, db);
       }
 
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: orgId,
         user_id: user.userId,
         action: 'create',
         entity_type: 'transaction',
         entity_id: data.id,
         new_values: body
-      }).catch(() => {});
+      })).catch(() => {});
 
       const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount || 0, body.partner_id, db);
 
@@ -775,11 +775,11 @@ export function registerAuthRoutes(app) {
         await updateDynamicOwnership(orgId, db);
       }
 
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: orgId, user_id: c.get('user').userId,
         action: 'update', entity_type: 'transaction', entity_id: txnId,
         old_values: existing, new_values: body
-      }).catch(() => {});
+      })).catch(() => {});
 
       return c.json(data);
     } catch (e) {
@@ -806,11 +806,11 @@ export function registerAuthRoutes(app) {
         await updateDynamicOwnership(orgId, db);
       }
 
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: orgId, user_id: user.userId,
         action: 'delete', entity_type: 'transaction', entity_id: txnId,
         old_values: existing, new_values: null
-      }).catch(() => {});
+      })).catch(() => {});
 
       return c.json({ success: true });
     } catch (e) {
@@ -831,11 +831,11 @@ export function registerAuthRoutes(app) {
       const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('business_id', orgId);
       if (error) throw error;
 
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: orgId, user_id: c.get('user').userId,
         action: 'update', entity_type: 'transaction', entity_id: txnId,
         new_values: { restored: true }
-      }).catch(() => {});
+      })).catch(() => {});
 
       return c.json({ success: true });
     } catch (e) {
@@ -872,14 +872,14 @@ export function registerAuthRoutes(app) {
       
       if (error) throw error;
 
-      await db.from('audit_logs').insert({
+      await Promise.resolve(db.from('audit_logs').insert({
         organization_id: orgId,
         user_id: user.userId,
         action: 'create',
         entity_type: 'service',
         entity_id: data.id,
         new_values: body
-      }).catch(() => {});
+      })).catch(() => {});
 
       return c.json({ service: data }, 201);
     } catch (e) {
@@ -1227,11 +1227,11 @@ export function registerAuthRoutes(app) {
       const { data, error } = await db.from('transactions').insert(txns).select();
       if (error) throw error;
       data.forEach(t => insertedIds.push(t.id));
-      await db.rpc('calculate_ownership_percentage', { p_business_id: orgId }).catch(() => {});
+      await Promise.resolve(db.rpc('calculate_ownership_percentage', { p_business_id: orgId })).catch(() => {});
       return c.json({ transactions: data, count: data.length }, 201);
     } catch (e) {
       if (insertedIds.length) {
-        await db.from('transactions').delete().in('id', insertedIds).catch(() => {});
+        await Promise.resolve(db.from('transactions').delete().in('id', insertedIds)).catch(() => {});
       }
       if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
       return c.json({ error: e.message }, 500);
@@ -1371,13 +1371,13 @@ export function registerAuthRoutes(app) {
 
       if (error) throw error
 
-      await db.from('subscription_events').insert({
+      await Promise.resolve(db.from('subscription_events').insert({
         business_id: orgId,
         from_tier: currentTier,
         to_tier: targetTier,
         reason: body.reason || 'manual_upgrade',
         created_by: c.get('user')?.userId,
-      }).catch(() => {})
+      })).catch(() => {})
 
       return c.json({
         message: `Upgraded to ${targetTier}`,

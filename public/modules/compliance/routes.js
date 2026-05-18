@@ -387,13 +387,13 @@ export function registerComplianceRoutes(app) {
 
       if (invoice.error) throw invoice.error;
 
-      await db.from('invoice_audit_log').insert({
+      await Promise.resolve(db.from('invoice_audit_log').insert({
         organization_id: orgId,
         invoice_number: invoiceNumber,
         action: 'created',
         new_values: body,
         performed_by: c.get('user')?.userId
-      }).catch(() => {});
+      })).catch(() => {});
 
       return c.json({ invoice: invoice.data }, 201);
     } catch (e) {
@@ -1164,16 +1164,16 @@ async function generateComplianceReport(env, orgId, reportType, period, schedule
   }
 
   if (scheduledReportId) {
-    await db.from('scheduled_reports').update({ last_generated_at: new Date().toISOString() }).eq('id', scheduledReportId).catch(() => {});
+    await Promise.resolve(db.from('scheduled_reports').update({ last_generated_at: new Date().toISOString() }).eq('id', scheduledReportId)).catch(() => {});
   }
 
-  await db.from('report_history').insert({
+  await Promise.resolve(db.from('report_history').insert({
     organization_id: orgId,
     scheduled_report_id: scheduledReportId,
     report_type: reportType,
     period,
     data,
-  }).catch(() => {});
+  })).catch(() => {});
 
   return data;
 }
