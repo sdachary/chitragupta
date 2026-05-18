@@ -7,7 +7,7 @@ export async function loadServices() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const res = await api.get(`/businesses/${organizationId}/services`);
+    const res = await api.get(`/v1/organizations/${organizationId}/services`);
     state.services = Array.isArray(res) ? res : (res.services || []);
     state.services.sort((a, b) => a.name.localeCompare(b.name));
     document.dispatchEvent(new CustomEvent('services-updated'));
@@ -64,7 +64,7 @@ export async function deleteService(serviceId: string) {
   try {
     setLoading(true);
     const organizationId = localStorage.getItem('organizationId');
-    await api.delete(`/businesses/${organizationId}/services/${serviceId}`);
+    await api.delete(`/v1/organizations/${organizationId}/services/${serviceId}`);
     state.services = state.services.filter(s => s.id !== serviceId);
     renderServices();
     populateServiceSelect();
@@ -96,7 +96,7 @@ export function openEditServiceModal(serviceId: string) {
 }
 
 export function populateServiceSelect() {
-  const serviceSelects = [document.getElementById('txnService'), document.getElementById('editTxnService')];
+  const serviceSelects = [document.getElementById('txnService'), document.getElementById('editTxnService'), document.getElementById('recurring-service')];
   state.services.sort((a, b) => a.name.localeCompare(b.name));
   serviceSelects.forEach(select => {
     if (select) {
@@ -128,7 +128,7 @@ export function initServiceListeners() {
       const editId = form.dataset.editId;
 
       if (editId) {
-        await api.put(`/businesses/${organizationId}/services/${editId}`, {
+        await api.put(`/v1/organizations/${organizationId}/services/${editId}`, {
           name: name.value,
           price_per_unit: Number(price.value),
           unit: unit.value
@@ -140,12 +140,12 @@ export function initServiceListeners() {
         }
         showToast('Service updated successfully', 'success');
       } else {
-        await api.post(`/businesses/${organizationId}/services`, {
+        await api.post(`/v1/organizations/${organizationId}/services`, {
           name: name.value,
           price_per_unit: Number(price.value),
           unit: unit.value
         });
-        const updatedServices = await api.get(`/businesses/${organizationId}/services`);
+        const updatedServices = await api.get(`/v1/organizations/${organizationId}/services`);
         state.services = Array.isArray(updatedServices) ? updatedServices : (updatedServices.services || []);
         state.services.sort((a, b) => a.name.localeCompare(b.name));
         showToast('Service added successfully', 'success');

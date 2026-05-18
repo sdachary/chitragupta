@@ -122,24 +122,25 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 | GET/POST | `/api/v1/organizations` | Auth | List/Create |
 | GET/PUT/DELETE | `/api/v1/organizations/:org_id` | Auth+Org | CRUD |
 | GET | `/api/v1/organizations/:org_id/members` | Auth+Org | List members |
-| PATCH | `/api/v1/organizations/:org_id/members/:memberId/ownership` | Auth+Org+RBAC | Update ownership % |
+| PATCH | `/api/v1/organizations/:org_id/members/:memberId` | Auth+Org+RBAC | Update member (name, role, ownership) |
+| PATCH | `/api/v1/organizations/:org_id/members/:memberId/ownership` | Auth+Org+RBAC | Update ownership % only |
+| POST | `/api/v1/organizations/:org_id/invite-partner` | Auth+Org | Invite partner (email or silent) |
 
 ### Transactions
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/api/v1/organizations/:org_id/transactions` | Auth+Org | List (paginated, filtered) |
 | POST | `/api/v1/organizations/:org_id/transactions` | Auth+Org+SubCheck+RBAC | Create |
+| PATCH | `/api/v1/organizations/:org_id/transactions/:txnId` | Auth+Org+RBAC | Update |
+| DELETE | `/api/v1/organizations/:org_id/transactions/:txnId` | Auth+Org+RBAC | Soft-delete |
+| PATCH | `/api/v1/organizations/:org_id/transactions/:txnId/restore` | Auth+Org+RBAC | Restore |
 | POST | `/api/v1/organizations/:org_id/transactions/batch` | Auth+Org+RBAC | Batch create (up to 100) |
-| GET | `/api/businesses/:businessId/transactions` | Auth+Org | Same as v1 (deprecated) |
-| POST | `/api/businesses/:businessId/transactions` | Auth+Org | Create with enhanced income (deprecated) |
-| PATCH | `/api/businesses/:businessId/transactions/:txnId` | Auth+Org+RBAC | Update (deprecated) |
-| DELETE | `/api/businesses/:businessId/transactions/:txnId` | Auth+Org+RBAC | Soft-delete (deprecated) |
-| PATCH | `/api/businesses/:businessId/transactions/:txnId/restore` | Auth+Org+RBAC | Restore (deprecated) |
 
 ### Services
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET/POST | `/api/v1/organizations/:org_id/services` | Auth+Org | List/Create |
+| PUT | `/api/v1/organizations/:org_id/services/:serviceId` | Auth+Org+RBAC | Update service |
 | DELETE | `/api/v1/organizations/:org_id/services/:serviceId` | Auth+Org+RBAC | Soft-delete |
 | POST | `/api/v1/organizations/:org_id/services/:serviceId/gst-config` | Auth+Org+RBAC | Configure GST |
 | GET | `/api/v1/organizations/:org_id/services/:serviceId/gst-config` | Auth+Org | Get GST config |
@@ -176,6 +177,7 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 ### Settlements & Approvals
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
+| GET | `/api/v1/organizations/:org_id/settlements/calculate` | Auth+Org | Calculate settlement balances |
 | POST | `/api/v1/organizations/:org_id/settlements/run` | Auth+Org+RBAC | Execute settlement |
 | POST | `/api/v1/organizations/:org_id/settlement-schedules` | Auth+Org+RBAC | Create schedule |
 | GET/PUT/DELETE | `/api/v1/organizations/:org_id/settlement-schedules/:id` | Auth+Org | Manage schedule |

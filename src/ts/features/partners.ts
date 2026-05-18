@@ -7,8 +7,8 @@ export async function loadPartners() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const members = await api.get(`/businesses/${organizationId}/members`);
-    state.members = members;
+    const res = await api.get(`/v1/organizations/${organizationId}/members`);
+    state.members = res.members || [];
     document.dispatchEvent(new CustomEvent('partners-updated'));
   } catch (err) {
     console.error('Failed to load partners', err);
@@ -97,6 +97,7 @@ export function initPartnerListeners() {
   document.addEventListener('partners-updated', () => {
     populatePartnerSelect();
     populateEditPartnerSelect();
+    populateRecurringPartnerSelect();
     populateEnhancedIncomeSelects();
     renderPartners();
     loadSettlementStatus();
@@ -105,6 +106,7 @@ export function initPartnerListeners() {
   document.addEventListener('shop-setting-changed', () => {
     populatePartnerSelect();
     populateEditPartnerSelect();
+    populateRecurringPartnerSelect();
     populateEnhancedIncomeSelects();
   });
 
@@ -127,7 +129,7 @@ export function initPartnerListeners() {
         payload.email = email.value;
       }
 
-      const res = await api.post(`/businesses/${organizationId}/invite-partner`, payload);
+      const res = await api.post(`/v1/organizations/${organizationId}/invite-partner`, payload);
 
       showToast(res.message || 'Partner added successfully', 'success');
       if (res.id || res.member) {
@@ -154,15 +156,15 @@ export function initPartnerListeners() {
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
-      await api.patch(`/businesses/${organizationId}/partners/${partnerId}`, {
+      await api.patch(`/v1/organizations/${organizationId}/members/${partnerId}`, {
         member_name: name.value,
         ownership_percentage: Number(ownership.value),
         role: role.value
       });
 
       showToast('Partner updated successfully', 'success');
-      const updatedMembers = await api.get(`/businesses/${organizationId}/members`);
-      state.members = updatedMembers;
+      const updatedMembers = await api.get(`/v1/organizations/${organizationId}/members`);
+      state.members = updatedMembers.members || [];
       document.dispatchEvent(new CustomEvent('partners-updated'));
       
       closeModal(form.closest('.modal-overlay') as HTMLElement);
@@ -220,7 +222,7 @@ export async function loadSettlementStatus() {
 
   setSettlementVisible(true);
   try {
-    const res: any = await api.get(`/businesses/${organizationId}/settlements/calculate`);
+    const res: any = await api.get(`/v1/organizations/${organizationId}/settlements/calculate`);
     const incomeEl = document.getElementById('settlement-income');
     const expenseEl = document.getElementById('settlement-expense');
     const profitEl = document.getElementById('settlement-profit');
@@ -304,7 +306,7 @@ export function initSettlementFlow() {
         payload.amount_received_by = null; // To business
       }
 
-      await api.post(`/businesses/${organizationId}/transactions`, payload);
+      await api.post(`/v1/organizations/${organizationId}/transactions`, payload);
       
       showToast('Settlement recorded successfully', 'success');
       closeModal(form.closest('.modal-overlay') as HTMLElement);
@@ -613,18 +615,25 @@ export async function loadSettlementSchedules() {
   }
 }
 
-export function populateEditPartnerSelect() {
-  const partnerSelect = document.getElementById('editTxnPartner') as HTMLSelectElement;
-  if (partnerSelect) {
-    let options = '';
-    if (state.members.length > 1 && state.shopEnabled) {
-      options = '<option value="shop">Shop / Both</option>';
-    }
-    state.members.forEach(m => {
-      options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
-    });
-    partnerSelect.innerHTML = options;
+function populateSelect(id: string) {
+  const select = document.getElementById(id) as HTMLSelectElement;
+  if (!select) return;
+  let options = '';
+  if (state.members.length > 1 && state.shopEnabled) {
+    options = '<option value="shop">Shop / Both</option>';
   }
+  state.members.forEach(m => {
+    options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
+  });
+  select.innerHTML = options;
+}
+
+export function populateEditPartnerSelect() {
+  populateSelect('editTxnPartner');
+}
+
+export function populateRecurringPartnerSelect() {
+  populateSelect('recurring-partner');
 }
 
 export function populatePartnerSelect() {

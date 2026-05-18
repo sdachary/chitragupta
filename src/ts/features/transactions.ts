@@ -23,7 +23,7 @@ export async function fetchTransactionsPage(page?: number) {
   if (state.filters.dateTo) params.set('dateTo', state.filters.dateTo);
   try {
     setLoading(true);
-    const res: PaginatedResponse = await api.get(`/businesses/${organizationId}/transactions?${params}`);
+    const res: PaginatedResponse = await api.get(`/v1/organizations/${organizationId}/transactions?${params}`);
     state.paginatedData = res;
     state.pagination.currentPage = res.page || p;
     
@@ -43,7 +43,7 @@ export async function loadAllTransactions() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const res = await api.get(`/businesses/${organizationId}/transactions`);
+    const res = await api.get(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
     state.transactions = res.transactions || [];
   } catch (err) {
     console.error('Failed to load all transactions', err);
@@ -197,7 +197,7 @@ export async function deleteTransaction(txnId: string) {
   try {
     setLoading(true);
     const organizationId = localStorage.getItem('organizationId');
-    await api.delete(`/businesses/${organizationId}/transactions/${txnId}`);
+    await api.delete(`/v1/organizations/${organizationId}/transactions/${txnId}`);
     
     await fetchTransactionsPage(state.pagination.currentPage);
     document.dispatchEvent(new CustomEvent('transaction-updated'));
@@ -207,7 +207,7 @@ export async function deleteTransaction(txnId: string) {
       timeout: 6000,
       onClick: async () => {
         try {
-          await api.patch(`/businesses/${organizationId}/transactions/${txnId}/restore`, {});
+          await api.patch(`/v1/organizations/${organizationId}/transactions/${txnId}/restore`, {});
           await fetchTransactionsPage(state.pagination.currentPage);
           document.dispatchEvent(new CustomEvent('transaction-updated'));
           showToast('Transaction restored', 'success');
@@ -456,7 +456,7 @@ export function initTransactionForms() {
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         };
 
-        const res = await api.post(`/businesses/${organizationId}/transactions`, payload);
+        const res = await api.post(`/v1/organizations/${organizationId}/transactions`, payload);
         if (res.skipped) {
           showToast('No transaction created (zero values).', 'info');
         } else {
@@ -483,7 +483,7 @@ export function initTransactionForms() {
         const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement).value;
         const status = (document.getElementById('txnStatus') as HTMLSelectElement).value as 'settled' | 'pending';
 
-        await api.post(`/businesses/${organizationId}/transactions`, {
+        await api.post(`/v1/organizations/${organizationId}/transactions`, {
           type: type.value,
           amount: Number(amount.value),
           description: finalDesc,
@@ -579,7 +579,7 @@ export function initTransactionForms() {
         payload.status = (document.getElementById('editTxnStatus') as HTMLSelectElement).value || 'settled';
       }
 
-      await api.patch(`/businesses/${organizationId}/transactions/${txnId}`, payload);
+      await api.patch(`/v1/organizations/${organizationId}/transactions/${txnId}`, payload);
       showToast('Transaction updated', 'success');
       
       await fetchTransactionsPage(state.pagination.currentPage);

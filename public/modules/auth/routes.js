@@ -4,7 +4,7 @@ import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { CacheService } from '../utils/cache-service.js';
 import { errorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { LoginSchema, SignupSchema, ForgotPasswordSchema, ResetPasswordSchema, SyncPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationSchema, OrganizationUpdateSchema, TransactionSchema, RegisterSchema, ServiceSchema } from '../utils/schemas.js';
+import { LoginSchema, SignupSchema, ForgotPasswordSchema, ResetPasswordSchema, SyncPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationSchema, OrganizationUpdateSchema, TransactionSchema, BaseTransactionSchema, RegisterSchema, ServiceSchema, InvitePartnerSchema } from '../utils/schemas.js';
 import { KeyManager, authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { toPaise } from '../utils/crypto.js';
@@ -764,6 +764,95 @@ export function registerAuthRoutes(app) {
     }
   });
 
+  app.patch('/api/v1/organizations/:org_id/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('txnId');
+      const body = BaseTransactionSchema.partial().parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+
+      if (existing.needs_refinement && body.revenue_amount !== undefined && body.amount_received_by && body.amount_received_by !== 'pending') {
+        body.needs_refinement = false;
+      }
+
+      const { data, error } = await db.from('transactions').update(body).eq('id', txnId).eq('business_id', orgId).select().single();
+      if (error) throw error;
+
+      if (existing.type === 'investment' || existing.type === 'withdrawal' || body.type === 'investment' || body.type === 'withdrawal') {
+        await updateDynamicOwnership(orgId, db);
+      }
+
+      await db.from('audit_logs').insert({
+        organization_id: orgId, user_id: c.get('user').userId,
+        action: 'update', entity_type: 'transaction', entity_id: txnId,
+        old_values: existing, new_values: body
+      }).catch(() => {});
+
+      return c.json(data);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.delete('/api/v1/organizations/:org_id/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('txnId');
+      const user = c.get('user');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+      if (existing.deleted_at) return c.json({ error: 'Transaction already deleted' }, 400);
+
+      const { error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: user.userId }).eq('id', txnId).eq('business_id', orgId);
+      if (error) throw error;
+
+      if (existing.type === 'investment' || existing.type === 'withdrawal') {
+        await updateDynamicOwnership(orgId, db);
+      }
+
+      await db.from('audit_logs').insert({
+        organization_id: orgId, user_id: user.userId,
+        action: 'delete', entity_type: 'transaction', entity_id: txnId,
+        old_values: existing, new_values: null
+      }).catch(() => {});
+
+      return c.json({ success: true });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.patch('/api/v1/organizations/:org_id/transactions/:txnId/restore', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const txnId = c.req.param('txnId');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+      if (!existing.deleted_at) return c.json({ error: 'Transaction is not deleted' }, 400);
+
+      const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('business_id', orgId);
+      if (error) throw error;
+
+      await db.from('audit_logs').insert({
+        organization_id: orgId, user_id: c.get('user').userId,
+        action: 'update', entity_type: 'transaction', entity_id: txnId,
+        new_values: { restored: true }
+      }).catch(() => {});
+
+      return c.json({ success: true });
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
   app.get('/api/v1/organizations/:org_id/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -824,6 +913,83 @@ export function registerAuthRoutes(app) {
     
     if (error) return c.json({ error: error.message }, 500);
     return c.json({ success: true });
+  });
+
+  app.put('/api/v1/organizations/:org_id/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
+    const serviceId = c.req.param('serviceId');
+    const orgId = c.get('organizationId');
+    const body = ServiceSchema.parse(await c.req.json());
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
+    return error ? c.json({ error: error.message }, 500) : c.json(data);
+  });
+
+  app.get('/api/v1/organizations/:org_id/settlements/calculate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
+    const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').is('deleted_at', null);
+
+    let income = 0, expense = 0;
+    const balances = {};
+    members?.forEach(m => { balances[m.id] = 0; });
+    txns?.forEach(t => {
+      const val = Number(t.amount);
+      if (t.type === 'income') { income += val; members?.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100)); }
+      else if (t.type === 'expense') { expense += val; members?.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100)); }
+      else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
+      else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+    });
+
+    return c.json({ income, expense, netProfit: income - expense, balances });
+  });
+
+  app.patch('/api/v1/organizations/:org_id/members/:memberId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const memberId = c.req.param('memberId');
+      const body = await c.req.json();
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data, error } = await db.from('business_members').update(body).eq('id', memberId).eq('business_id', orgId).select().single();
+      if (error) throw error;
+      return c.json(data);
+    } catch (e) {
+      return c.json({ error: e.message }, 500);
+    }
+  });
+
+  app.post('/api/v1/organizations/:org_id/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const body = InvitePartnerSchema.parse(await c.req.json());
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      let userId = null;
+      if (!body.is_silent) {
+        if (!body.email) return c.json({ error: 'Email is required for non-silent partners' }, 400);
+        const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
+        if (!userRecord) return c.json({ error: 'User not found. The partner must have a Chitragupta account.' }, 404);
+        userId = userRecord.id;
+      }
+
+      const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
+      const currentTotal = existingMembers?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
+      if (currentTotal + Number(body.ownership) > 100) {
+        return c.json({ error: `Adding this partner would make total ownership ${currentTotal + Number(body.ownership)}% (currently ${currentTotal}%). Maximum allowed is 100%.` }, 400);
+      }
+
+      const { data, error } = await db.from('business_members').insert({
+        business_id: orgId, user_id: userId,
+        member_name: body.partnerName, role: body.role || 'MEMBER',
+        ownership_percentage: body.ownership, is_silent: body.is_silent || false
+      }).select().single();
+
+      return error ? c.json({ error: error.message }, 500) : c.json(data);
+    } catch (e) {
+      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      return c.json({ error: e.message }, 500);
+    }
   });
 
   // --- Partner Summary Report ---
