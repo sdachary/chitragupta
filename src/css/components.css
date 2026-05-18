@@ -154,11 +154,21 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem 0.5rem;
+  overflow: hidden;
 }
 
 .user-info {
   display: flex;
   flex-direction: column;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+  min-width: 0;
+}
+
+.sidebar:hover .user-info {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .user-name {
@@ -180,6 +190,9 @@
   cursor: pointer;
   padding: 0.5rem;
   transition: color 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .logout-btn:hover {
@@ -203,6 +216,7 @@
 .theme-toggle {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   padding: 10px 12px;
   background: transparent;
@@ -219,20 +233,27 @@
   border-radius: 0;
 }
 
+.sidebar:hover .theme-toggle {
+  justify-content: flex-start;
+}
+
+.theme-toggle .toggle-label {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.sidebar:hover .theme-toggle .toggle-label {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .theme-toggle:hover {
   color: var(--foreground);
 }
 
 .theme-toggle .material-icons-round {
   font-size: 1.25rem;
-}
-
-/* === MAIN CONTENT === */
-.main-content {
-  flex: 1;
-  margin-left: 260px;
-  padding: 2rem;
-  min-height: 100vh;
 }
 
 /* === MAIN CONTENT === */
