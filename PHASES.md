@@ -37,9 +37,9 @@
 | Dynamic settings toggle for "Shop" option | ✅ | Persistence in Supabase, reactive UI hiding/showing the Shop choice across select elements |
 | Frontend code quality (TypeScript strict mode) | ✅ | TypeScript typings strictly checked and fully clean of any syntax compile issues |
 | Bug fixes from launch (Transaction Editing) | ✅ | Fixed schema and backend validation for "shop" and "pending" entries |
-| Monitoring dashboard | ⏳ | Under planning |
-| GDPR/CCPA compliance | ⏳ | Under planning |
-| User documentation | ⏳ | Under planning |
+| Monitoring dashboard | ✅ | System status view with API health, usage stats, error log viewer from error_logs table |
+| GDPR/CCPA compliance | ✅ | Data export endpoint, account deletion, privacy policy page, consent banner, Privacy & Data settings |
+| User documentation | ✅ | In-app help modal with 7 sections, README onboarding guide, Ctrl+N/F/Escape shortcuts |
 
 ---
 
