@@ -66,6 +66,8 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 - **Hover-Expand Sidebar Navigation**: Minimized by default to show clean, centered icons. Smoothly slides open on hover to reveal descriptive navigation labels without shifting or overlapping the main content layout.
 - **Perfect Icon Footprint & Centering**: Utilizes a strict flex-centered model with a predictable 24px icon layout footprint, eliminating any shifts or fallback text rendering misalignment.
 - **Green Accent "HELP" Action**: Replaced the default question-mark button in the top header with a prominent, high-fidelity green action button labelled `HELP`, styled to align perfectly with the shape, font-weight, and hover-underline transition of the primary `+ New Transaction` action.
+- **Header-Integrated Theme Toggle**: Moved the theme toggle button from the bottom of the sidebar to the top-header actions panel, placing it elegantly alongside the new HELP button. Declutters the sidebar navigation and leverages standard ghost button formatting for symmetrical, balanced visual aesthetics.
+- **Isolated User Profile Card**: Refined the user profile section to be beautifully bordered and isolated, avoiding visual overlap with the brand header or navigation links. The logout icon centers perfectly in a clean 24px icon footprint when minimized and spaces out elegantly when hovered.
 
 ### Subscription Plans
 | Tier | Monthly | Annual | Transactions | Members | Features |
