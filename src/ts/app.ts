@@ -196,6 +196,26 @@ window.addEventListener('click', (e) => {
 // Logout button
 document.getElementById('logout-btn')?.addEventListener('click', () => auth.logout());
 
+// Theme toggle
+function applyTheme(theme: 'dark' | 'light') {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('chitragupta-theme', theme);
+  const icon = document.getElementById('dashboard-theme-icon');
+  const text = document.getElementById('dashboard-theme-text');
+  if (icon) icon.textContent = theme === 'dark' ? 'dark_mode' : 'light_mode';
+  if (text) text.textContent = theme === 'dark' ? 'Dark Mode' : 'Light Mode';
+}
+
+(function initDashboardTheme() {
+  const saved = localStorage.getItem('chitragupta-theme') || 'dark';
+  applyTheme(saved as 'dark' | 'light');
+})();
+
+document.getElementById('dashboard-theme-toggle')?.addEventListener('click', () => {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+});
+
 // Help button
 document.getElementById('help-btn')?.addEventListener('click', () => {
   const modal = document.getElementById('modal-help');

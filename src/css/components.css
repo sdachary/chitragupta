@@ -190,6 +190,15 @@
   min-height: 100vh;
 }
 
+/* === MAIN CONTENT === */
+.main-content {
+  flex: 1;
+  padding: 2rem;
+  margin-left: 260px;
+  min-height: 100vh;
+  overflow-y: auto;
+}
+
 /* === TOP HEADER === */
 .top-header {
   display: flex;
@@ -1417,6 +1426,11 @@ select {
     padding: 1rem;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+
+  .main-content {
+    margin-left: 0;
+    padding: 1rem;
   }
 
   .nav-links {
