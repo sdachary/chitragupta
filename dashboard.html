@@ -80,6 +80,9 @@
         <a href="#" class="nav-item" data-target="settings">
           <span class="material-icons-round">settings</span> Settings
         </a>
+        <a href="#" class="nav-item" data-target="monitoring">
+          <span class="material-icons-round">monitoring</span> System
+        </a>
       </div>
 
       <div class="sidebar-bottom">
@@ -888,6 +891,53 @@
                   <button class="btn btn-primary" id="tfa-verify-btn">Verify & Enable</button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Monitoring View -->
+      <div class="view-container" id="view-monitoring" style="max-width:800px;">
+        <div class="section-container">
+          <div class="section-header">
+            <h3><span class="material-icons-round" style="vertical-align:middle;margin-right:8px;">monitoring</span> System Status</h3>
+          </div>
+          <div class="stat-card" style="padding:1.25rem;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;" id="monitoring-stats">
+              <div style="text-align:center;padding:1rem;">
+                <div style="font-size:0.75rem;color:var(--mutedForeground);">API Status</div>
+                <div id="mon-api-status" style="font-size:1.25rem;font-weight:700;">Checking...</div>
+              </div>
+              <div style="text-align:center;padding:1rem;">
+                <div style="font-size:0.75rem;color:var(--mutedForeground);">Total Transactions</div>
+                <div id="mon-txn-count" style="font-size:1.25rem;font-weight:700;">-</div>
+              </div>
+              <div style="text-align:center;padding:1rem;">
+                <div style="font-size:0.75rem;color:var(--mutedForeground);">Members</div>
+                <div id="mon-member-count" style="font-size:1.25rem;font-weight:700;">-</div>
+              </div>
+              <div style="text-align:center;padding:1rem;">
+                <div style="font-size:0.75rem;color:var(--mutedForeground);">Plan Usage</div>
+                <div id="mon-plan-usage" style="font-size:1.25rem;font-weight:700;">-</div>
+              </div>
+              <div style="text-align:center;padding:1rem;">
+                <div style="font-size:0.75rem;color:var(--mutedForeground);">Recent Errors (24h)</div>
+                <div id="mon-error-count" style="font-size:1.25rem;font-weight:700;">-</div>
+              </div>
+              <div style="text-align:center;padding:1rem;">
+                <div style="font-size:0.75rem;color:var(--mutedForeground);">Worker Uptime</div>
+                <div id="mon-uptime" style="font-size:1.25rem;font-weight:700;">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="section-container">
+          <div class="section-header">
+            <h3>Recent Errors</h3>
+          </div>
+          <div class="stat-card" style="padding:1.25rem;">
+            <div id="mon-error-list" style="font-size:0.8125rem;">
+              <p style="color:var(--mutedForeground);">Loading...</p>
             </div>
           </div>
         </div>

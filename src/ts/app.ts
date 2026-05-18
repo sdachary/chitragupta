@@ -32,6 +32,7 @@ import {
   loadSubscriptionInfo,
   initSubscriptionListeners 
 } from './features/settings';
+import { loadMonitoring } from './features/monitoring';
 import { 
   initComplianceListeners, 
   applyGstSettings, 
@@ -99,6 +100,7 @@ function initNavigation() {
       if (target === 'tax-compliance') loadTdsEntries();
       if (target === 'audit-logs') loadAuditLogs();
       if (target === 'budgets') loadBudgets();
+      if (target === 'monitoring') loadMonitoring();
     });
   });
 }

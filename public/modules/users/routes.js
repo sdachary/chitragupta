@@ -647,6 +647,24 @@ export function registerUserRoutes(app) {
     }
   });
 
+  // ────────────────────────────────────────────────────────────────
+  // Monitoring Endpoints
+  // ────────────────────────────────────────────────────────────────
+
+  // Recent errors for monitoring view
+  app.get('/api/v1/organizations/:org_id/monitoring/errors', authMiddleware, organizationContextMiddleware, async (c) => {
+    try {
+      const orgId = c.get('organizationId');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await db.from('error_logs').select('*').eq('organization_id', orgId).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
+      if (error) return c.json({ count: 0, errors: [] });
+      return c.json({ count: data?.length || 0, errors: data || [] });
+    } catch (e) {
+      return c.json({ count: 0, errors: [] });
+    }
+  });
+
   // Deactivate user
   app.delete('/api/v1/users/:userId', authMiddleware, async (c) => {
     const userId = c.req.param('userId');
