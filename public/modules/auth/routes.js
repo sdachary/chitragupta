@@ -689,17 +689,7 @@ export function registerAuthRoutes(app) {
     
     if (error) return c.json({ error: error.message }, 500);
     
-    const members = data.map(m => ({
-      id: m.id,
-      userId: m.user_id,
-      email: m.user?.email,
-      name: m.member_name,
-      role: m.role,
-      ownershipPercentage: m.ownership_percentage,
-      joinedAt: m.created_at
-    }));
-    
-    return c.json({ members, total: members.length });
+    return c.json({ members: data, total: data?.length || 0 });
   });
 
   app.get('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -928,20 +918,77 @@ export function registerAuthRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
-    const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).neq('type', 'settlement').is('deleted_at', null);
+    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
 
-    let income = 0, expense = 0;
-    const balances = {};
-    members?.forEach(m => { balances[m.id] = 0; });
-    txns?.forEach(t => {
-      const val = Number(t.amount);
-      if (t.type === 'income') { income += val; members?.forEach(m => balances[m.id] += val * (m.ownership_percentage / 100)); }
-      else if (t.type === 'expense') { expense += val; members?.forEach(m => balances[m.id] -= val * (m.ownership_percentage / 100)); }
-      else if (t.type === 'investment' && t.partner_id) balances[t.partner_id] += val;
-      else if (t.type === 'withdrawal' && t.partner_id) balances[t.partner_id] -= val;
+    let totalIncome = 0, totalExpense = 0;
+    const expensesPaid = {}, revenueReceived = {}, profitShares = {};
+    const withdrawals = {}, investments = {}, settlementAdjustments = {};
+
+    (members || []).forEach(m => {
+      expensesPaid[m.id] = 0; revenueReceived[m.id] = 0; profitShares[m.id] = 0;
+      withdrawals[m.id] = 0; investments[m.id] = 0; settlementAdjustments[m.id] = 0;
     });
 
-    return c.json({ income, expense, netProfit: income - expense, balances });
+    (txns || []).forEach(t => {
+      const amount = Number(t.amount || 0);
+      if (t.type === 'income') {
+        const revenue = Number(t.revenue_amount || amount || 0);
+        const cost = Number(t.cost_amount || 0);
+        const profit = revenue - cost;
+        totalIncome += revenue;
+        totalExpense += cost;
+        (members || []).forEach(m => { profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100); });
+        if (t.expense_borne_by && expensesPaid[t.expense_borne_by] !== undefined) expensesPaid[t.expense_borne_by] += cost;
+        if (t.amount_received_by && revenueReceived[t.amount_received_by] !== undefined) revenueReceived[t.amount_received_by] += revenue;
+      } else if (t.type === 'expense') {
+        totalExpense += amount;
+        (members || []).forEach(m => { profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100); });
+        const payerId = t.expense_borne_by || t.partner_id;
+        if (payerId && expensesPaid[payerId] !== undefined) expensesPaid[payerId] += amount;
+      } else if (t.type === 'investment' && t.partner_id) {
+        if (investments[t.partner_id] !== undefined) investments[t.partner_id] += amount;
+      } else if (t.type === 'withdrawal' && t.partner_id) {
+        if (withdrawals[t.partner_id] !== undefined) withdrawals[t.partner_id] += amount;
+      } else if (t.type === 'settlement') {
+        if (t.partner_id && settlementAdjustments[t.partner_id] !== undefined) settlementAdjustments[t.partner_id] += amount;
+        if (t.amount_received_by && settlementAdjustments[t.amount_received_by] !== undefined) settlementAdjustments[t.amount_received_by] -= amount;
+      }
+    });
+
+    const expectedExpenseShare = {}, operationalBalances = {}, profitBalances = {}, balances = {};
+    (members || []).forEach(m => {
+      const sharePct = Number(m.ownership_percentage) / 100;
+      expectedExpenseShare[m.id] = totalExpense * sharePct;
+      operationalBalances[m.id] = expensesPaid[m.id] - expectedExpenseShare[m.id] + settlementAdjustments[m.id];
+      profitBalances[m.id] = profitShares[m.id] - withdrawals[m.id] + investments[m.id];
+      balances[m.id] = operationalBalances[m.id];
+    });
+
+    const p2pSettlements = [];
+    const debtors = [], creditors = [];
+    Object.entries(operationalBalances).forEach(([id, balance]) => {
+      if (balance < -0.01) debtors.push({ id, amount: Math.abs(balance) });
+      else if (balance > 0.01) creditors.push({ id, amount: balance });
+    });
+    let dIdx = 0, cIdx = 0;
+    while (dIdx < debtors.length && cIdx < creditors.length) {
+      const d = debtors[dIdx], c = creditors[cIdx];
+      const settlementAmount = Math.min(d.amount, c.amount);
+      p2pSettlements.push({
+        from: d.id, to: c.id, amount: settlementAmount,
+        fromName: (members || []).find(m => m.id === d.id)?.member_name || 'Partner',
+        toName: (members || []).find(m => m.id === c.id)?.member_name || 'Partner'
+      });
+      d.amount -= settlementAmount; c.amount -= settlementAmount;
+      if (d.amount < 0.01) dIdx++;
+      if (c.amount < 0.01) cIdx++;
+    }
+
+    return c.json({
+      income: totalIncome, expense: totalExpense, netProfit: totalIncome - totalExpense,
+      balances, operationalBalances, expectedExpenseShare, expensesPaid,
+      profitShares, withdrawals, profitBalances, p2pSettlements
+    });
   });
 
   app.patch('/api/v1/organizations/:org_id/members/:memberId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
