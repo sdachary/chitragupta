@@ -214,8 +214,9 @@ export async function loadSettlementStatus() {
     if (viewSettlements) viewSettlements.style.display = visible ? '' : 'none';
   };
 
+  const activeMembers = state.members.filter(m => !m.is_silent);
   // Single-owner orgs have no partners to settle with
-  if (state.members.length <= 1) {
+  if (activeMembers.length <= 1) {
     setSettlementVisible(false);
     return;
   }
@@ -241,8 +242,9 @@ export async function loadSettlementStatus() {
 }
 
 export function initSettlementFlow() {
+  const activeMembers = state.members.filter(m => !m.is_silent);
   // Single-owner orgs don't need settlement flows
-  if (state.members.length <= 1) return;
+  if (activeMembers.length <= 1) return;
 
   const form = document.getElementById('form-settle-p2p') as HTMLFormElement;
   if (!form) return;
@@ -256,7 +258,7 @@ export function initSettlementFlow() {
     let fromOptions = '';
     let toOptions = '';
 
-    state.members.forEach(m => {
+    activeMembers.forEach(m => {
       fromOptions += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
       toOptions += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
     });
@@ -339,9 +341,10 @@ export function openQuickSettleModal(txnId: string) {
   const toSelect = form.querySelector('#settleToPartner') as HTMLSelectElement;
   const flowTypeP2P = form.querySelector('input[value="p2p"]') as HTMLInputElement;
 
-  // Auto-detect split amount (50/50 logic for quick settle)
+  // Auto-detect split amount (equal split logic for quick settle)
+  const activeMembers = state.members.filter(m => !m.is_silent);
   const amount = Number(txn.amount);
-  const share = amount / (state.members.length || 2);
+  const share = amount / Math.max(activeMembers.length, 2);
   
   if (amountInput) amountInput.value = share.toFixed(2);
   

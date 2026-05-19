@@ -466,9 +466,6 @@ export function initTransactionForms() {
         if (!amount.value || Number(amount.value) <= 0) {
           throw new Error('Please enter a valid amount');
         }
-        if (!desc.value.trim()) {
-          throw new Error('Please enter a description');
-        }
 
         const useQty = (document.getElementById('txnUseQty') as HTMLInputElement)?.checked;
         const qty = (document.getElementById('txnQty') as HTMLInputElement)?.value;
@@ -480,8 +477,8 @@ export function initTransactionForms() {
           finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
         }
 
-        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement).value;
-        const status = (document.getElementById('txnStatus') as HTMLSelectElement).value as 'settled' | 'pending';
+        const customerName = (document.getElementById('txnCustomerName') as HTMLInputElement)?.value;
+        const status = (document.getElementById('txnStatus') as HTMLSelectElement)?.value as 'settled' | 'pending' | undefined;
 
         await api.post(`/v1/organizations/${organizationId}/transactions`, {
           type: type.value,
@@ -545,7 +542,7 @@ export function initTransactionForms() {
 
       let payload: any = {
         type: type.value,
-        amount: Number(amount.value),
+        ...(Number(amount.value) > 0 && { amount: Number(amount.value) }),
         partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
         service_id: serviceId.value || null,
         created_at: txnDate ? new Date(txnDate).toISOString() : new Date().toISOString(),

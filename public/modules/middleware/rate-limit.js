@@ -6,8 +6,13 @@ export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
     const now = Math.floor(Date.now() / 1000);
     const windowKey = `ratelimit:${key}:${Math.floor(now / windowSeconds)}`;
     
-    const current = await c.env.CACHE.get(windowKey);
-    const count = current ? parseInt(current) : 0;
+    let count = 0;
+    try {
+      const current = await c.env.CACHE.get(windowKey);
+      count = current ? parseInt(current) : 0;
+    } catch {
+      return next();
+    }
     
     if (count >= maxRequests) {
       return c.json({ 
@@ -16,7 +21,11 @@ export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
       }, 429);
     }
     
-    await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    try {
+      await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    } catch {
+      // Rate limit tracking unavailable — allow request
+    }
     
     c.header('X-RateLimit-Limit', String(maxRequests));
     c.header('X-RateLimit-Remaining', String(maxRequests - count - 1));
@@ -39,12 +48,21 @@ export const orgRateLimitMiddleware = (windowSeconds = 60) => {
 
     const now = Math.floor(Date.now() / 1000);
     const windowKey = `ratelimit:org:${orgId}:${Math.floor(now / windowSeconds)}`;
-    const current = await c.env.CACHE.get(windowKey);
-    const count = current ? parseInt(current) : 0;
+    
+    let count = 0;
+    try {
+      const current = await c.env.CACHE.get(windowKey);
+      count = current ? parseInt(current) : 0;
+    } catch {
+      return next();
+    }
+    
     if (count >= orgMaxRequests) {
       return c.json({ error: 'Organization rate limit exceeded', retryAfter: windowSeconds - (now % windowSeconds), code: 'ORG_RATE_LIMIT', tier, limit: orgMaxRequests }, 429);
     }
-    await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    try {
+      await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    } catch {}
     c.header('X-Org-RateLimit-Limit', String(orgMaxRequests));
     c.header('X-Org-RateLimit-Remaining', String(orgMaxRequests - count - 1));
     return next();

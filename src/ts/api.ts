@@ -10,7 +10,7 @@ function checkSession() {
   if (!lastStr) return
   const elapsed = Date.now() - parseInt(lastStr)
   if (elapsed > SESSION_TIMEOUT_MS) {
-    localStorage.clear()
+    ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity'].forEach(k => localStorage.removeItem(k))
     window.location.href = '/login.html'
     throw new Error('Session expired')
   }
@@ -70,7 +70,7 @@ async function handleResponse(res: Response, endpoint: string, options: RequestI
         return options.method === 'DELETE' ? retryRes : retryRes.json();
       }
     }
-    localStorage.clear();
+    ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity'].forEach(k => localStorage.removeItem(k));
     window.location.href = '/login.html';
     throw new Error('Session expired');
   }
