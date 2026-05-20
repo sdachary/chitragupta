@@ -961,20 +961,24 @@ export function registerAuthRoutes(app) {
         }
       });
 
-      const expectedExpenseShare = {}, operationalBalances = {}, profitBalances = {}, balances = {};
+      const expectedExpenseShare = {}, operationalBalances = {}, profitBalances = {}, balances = {}, combinedBalances = {};
       (members || []).forEach(m => {
         const sharePct = Number(m.ownership_percentage) / 100;
         expectedExpenseShare[m.id] = totalExpense * sharePct;
         operationalBalances[m.id] = m.is_silent ? 0 : expensesPaid[m.id] - expectedExpenseShare[m.id] + settlementAdjustments[m.id];
         profitBalances[m.id] = profitShares[m.id] - withdrawals[m.id] + investments[m.id];
-        balances[m.id] = operationalBalances[m.id];
+        // Combined balance = operational imbalance + profit owed - profit paid out
+        // Positive = business/partner-owes-this-member; Negative = this-member-owes-business/others
+        combinedBalances[m.id] = m.is_silent ? profitBalances[m.id] : operationalBalances[m.id] + profitBalances[m.id];
+        balances[m.id] = combinedBalances[m.id];
       });
 
       const p2pSettlements = [];
       const debtors = [], creditors = [];
+      // Use combinedBalances for P2P so withdrawals + profit imbalance are factored in
       activeMembers.forEach(m => {
         const id = m.id;
-        const balance = operationalBalances[id];
+        const balance = combinedBalances[id];
         if (balance < -0.01) debtors.push({ id, amount: Math.abs(balance) });
         else if (balance > 0.01) creditors.push({ id, amount: balance });
       });
@@ -983,7 +987,7 @@ export function registerAuthRoutes(app) {
         const d = debtors[dIdx], c = creditors[cIdx];
         const settlementAmount = Math.min(d.amount, c.amount);
         p2pSettlements.push({
-          from: d.id, to: c.id, amount: settlementAmount,
+          from: d.id, to: c.id, amount: Math.round(settlementAmount * 100) / 100,
           fromName: (members || []).find(m => m.id === d.id)?.member_name || 'Partner',
           toName: (members || []).find(m => m.id === c.id)?.member_name || 'Partner'
         });
@@ -995,7 +999,7 @@ export function registerAuthRoutes(app) {
       return c.json({
         income: totalIncome, expense: totalExpense, netProfit: totalIncome - totalExpense,
         balances, operationalBalances, expectedExpenseShare, expensesPaid,
-        profitShares, withdrawals, profitBalances, p2pSettlements
+        profitShares, withdrawals, investments, profitBalances, combinedBalances, p2pSettlements
       });
     } catch (err) {
       console.error(`[${c.get('requestId')}] Settlement calculation error:`, err);

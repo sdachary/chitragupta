@@ -385,48 +385,63 @@ function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
   const members = state.members;
   let html = '';
 
-  // 1. Operational Settlement Card
+  // 1. Operational Settlement Card — shows expense-sharing balance
   html += `
     <div id="operational-settlement-card" class="stat-card" style="padding:1.5rem;margin-bottom:1.5rem;border:1px solid var(--border);border-radius:16px;">
       <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;">
         <span class="material-icons-round" style="color:var(--info);">account_balance_wallet</span>
-        Operational Settlement Ledger
+        Net Settlement Position
       </h3>
       <p style="font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;">
-        Balances daily cash flows. Compares operational expenses paid vs. expected expense shares based on equity ratio.
+        Combined balance: expense-sharing imbalance + profit earned vs withdrawals taken.
+        Positive = owed by business; Negative = owes others.
       </p>
       
       <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:1.25rem;">
   `;
 
-  for (const [memberId, balance] of Object.entries(res.operationalBalances || {})) {
+  for (const [memberId, balance] of Object.entries(res.combinedBalances || res.operationalBalances || {})) {
     const member = members.find(m => m.id === memberId);
     const name = member?.member_name || memberId.substring(0, 8);
     const ownership = member?.ownership_percentage || 0;
     const bal = balance as number;
     const paid = (res.expensesPaid?.[memberId] || 0) as number;
     const share = (res.expectedExpenseShare?.[memberId] || 0) as number;
+    const opBal = (res.operationalBalances?.[memberId] || 0) as number;
+    const profitBal = (res.profitBalances?.[memberId] || 0) as number;
     
-    const actionText = bal > 0.01 ? 'To Receive (Excess Paid)' : bal < -0.01 ? 'Owes (Underpaid)' : 'Fully Settled';
+    const actionText = bal > 0.01 ? 'Net Creditor — To Receive' : bal < -0.01 ? 'Net Debtor — Owes Settlement' : 'Fully Settled';
     const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';
     const balanceSign = bal > 0.01 ? '+' : '';
 
     html += `
       <div style="padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);">
-        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:6px;font-weight:700;">
+        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:8px;font-weight:700;">
           <span>${escHtml(name)} <span style="font-weight:400;font-size:0.75rem;color:var(--mutedForeground);">(${ownership}%)</span></span>
-          <span style="font-family:var(--font-mono);font-weight:800;color:${actionColor}">
+          <span style="font-family:var(--font-mono);font-weight:800;font-size:1.1rem;color:${actionColor}">
             ${balanceSign}${formatMoney(bal)}
           </span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;opacity:0.85;margin-bottom:6px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;opacity:0.85;margin-bottom:8px;">
           <div style="font-size:0.7rem;">
             <span style="color:var(--mutedForeground);">Expenses Paid:</span><br>
             <b style="color:var(--foreground);">${formatMoney(paid)}</b>
           </div>
           <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Expected Expense Share:</span><br>
+            <span style="color:var(--mutedForeground);">Expected Share:</span><br>
             <b style="color:var(--foreground);">${formatMoney(share)}</b>
+          </div>
+          <div style="font-size:0.7rem;">
+            <span style="color:var(--mutedForeground);">Expense Δ:</span><br>
+            <b style="color:${opBal >= 0 ? 'var(--success)' : 'var(--error)'};">${opBal >= 0 ? '+' : ''}${formatMoney(opBal)}</b>
+          </div>
+          <div style="font-size:0.7rem;">
+            <span style="color:var(--mutedForeground);">Profit Balance:</span><br>
+            <b style="color:${profitBal >= 0 ? 'var(--success)' : 'var(--error)'};">${profitBal >= 0 ? '+' : ''}${formatMoney(profitBal)}</b>
+          </div>
+          <div style="font-size:0.7rem;grid-column:span 2;">
+            <span style="color:var(--mutedForeground);">Net (Combined):</span><br>
+            <b style="color:${actionColor};">${balanceSign}${formatMoney(bal)}</b>
           </div>
         </div>
         <div style="font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);">

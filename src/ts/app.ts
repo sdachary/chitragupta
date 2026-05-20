@@ -81,6 +81,22 @@ function initNavigation() {
   const navItems = document.querySelectorAll('.nav-item');
   const views = document.querySelectorAll('.view-container');
 
+  const titleMap: Record<string, string> = {
+    'dashboard': 'Dashboard',
+    'transactions': 'All Transactions',
+    'partners': 'Partners & Split',
+    'reports': 'Reports',
+    'advanced-analytics': 'Advanced Analytics',
+    'audit-logs': 'Audit Log',
+    'budgets': 'Budget Limits',
+    'recurring': 'Recurring',
+    'settlements': 'Settlements',
+    'approvals': 'Approvals',
+    'tax-compliance': 'Tax & Compliance',
+    'settings': 'Settings',
+    'monitoring': 'System',
+  };
+
   navItems.forEach(item => {
     item.addEventListener('click', () => {
       const target = item.getAttribute('data-target');
@@ -89,16 +105,23 @@ function initNavigation() {
       navItems.forEach(ni => ni.classList.remove('active'));
       item.classList.add('active');
 
+      // Use class toggle for reliable display management (not inline style that can be overridden)
       views.forEach(view => {
         const v = view as HTMLElement;
         if (v.id === `view-${target}`) {
-          v.style.display = 'block';
+          v.classList.add('active');
+          v.style.removeProperty('display');
         } else {
-          v.style.display = 'none';
+          v.classList.remove('active');
+          v.style.removeProperty('display');
         }
       });
 
-      // Special handling for reports and compliance
+      // Update page title
+      const pageTitle = document.getElementById('page-title');
+      if (pageTitle && titleMap[target]) pageTitle.textContent = titleMap[target];
+
+      // Special handling for data-loading views
       if (target === 'reports') loadReport();
       if (target === 'tax-compliance') { loadTdsEntries(); initScheduledReports(); }
       if (target === 'advanced-analytics') loadAdvancedAnalytics();
@@ -106,6 +129,7 @@ function initNavigation() {
       if (target === 'audit-logs') loadAuditLogs();
       if (target === 'budgets') loadBudgets();
       if (target === 'monitoring') loadMonitoring();
+      if (target === 'settlements') loadSettlementStatus();
     });
   });
 }

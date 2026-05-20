@@ -388,12 +388,13 @@ export function exportTransactionsCSV() {
 }
 
 export function initTransactionForms() {
-  let isSubmitting = false;
+  let isSubmittingCreate = false;
+  let isSubmittingEdit = false;
 
   document.getElementById('form-transaction')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
-    isSubmitting = true;
+    if (isSubmittingCreate) return;
+    isSubmittingCreate = true;
     const form = e.target as HTMLFormElement;
     const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
@@ -506,16 +507,19 @@ export function initTransactionForms() {
     } catch (error: any) {
       showToast('Save failed: ' + (error.message || error), 'error');
     } finally {
-      isSubmitting = false;
+      isSubmittingCreate = false;
       if (submitBtn) submitBtn.disabled = false;
       setLoading(false);
+      // Re-fire change event on checked type radio so form UI is correct for next use
+      const checkedType = document.querySelector<HTMLInputElement>('input[name="txnType"]:checked');
+      if (checkedType) checkedType.dispatchEvent(new Event('change', { bubbles: true }));
     }
   });
 
   document.getElementById('form-edit-transaction')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
-    isSubmitting = true;
+    if (isSubmittingEdit) return;
+    isSubmittingEdit = true;
     const form = e.target as HTMLFormElement;
     const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
@@ -587,7 +591,7 @@ export function initTransactionForms() {
     } catch (error: any) {
       showToast('Update failed: ' + (error.message || error), 'error');
     } finally {
-      isSubmitting = false;
+      isSubmittingEdit = false;
       if (submitBtn) submitBtn.disabled = false;
       setLoading(false);
     }
