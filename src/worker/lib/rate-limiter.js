@@ -16,7 +16,9 @@ const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
       }, 429);
     }
     
-    await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    if (count === 0 || count >= maxRequests - 5 || count % 10 === 0) {
+      await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    }
     
     c.res.headers.set('X-RateLimit-Limit', String(maxRequests));
     c.res.headers.set('X-RateLimit-Remaining', String(maxRequests - count - 1));
@@ -37,7 +39,9 @@ const orgRateLimitMiddleware = (orgMaxRequests = 500, windowSeconds = 60) => {
     if (count >= orgMaxRequests) {
       return c.json({ error: 'Organization rate limit exceeded', retryAfter: windowSeconds - (now % windowSeconds), code: 'ORG_RATE_LIMIT' }, 429);
     }
-    await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    if (count === 0 || count >= orgMaxRequests - 5 || count % 10 === 0) {
+      await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+    }
     c.res.headers.set('X-Org-RateLimit-Limit', String(orgMaxRequests));
     c.res.headers.set('X-Org-RateLimit-Remaining', String(orgMaxRequests - count - 1));
     return next();

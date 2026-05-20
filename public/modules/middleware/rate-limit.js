@@ -21,10 +21,15 @@ export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
       }, 429);
     }
     
-    try {
-      await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
-    } catch {
-      // Rate limit tracking unavailable — allow request
+    // Lazy-write: batch KV writes to avoid exhausting free-tier PUT quota (1000/day).
+    // Write on first request (initialize), every 10th request (periodic sync),
+    // and when within 5 of the limit (accuracy near threshold).
+    if (count === 0 || count >= maxRequests - 5 || count % 10 === 0) {
+      try {
+        await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+      } catch {
+        // Rate limit tracking unavailable — allow request
+      }
     }
     
     c.header('X-RateLimit-Limit', String(maxRequests));
@@ -60,9 +65,11 @@ export const orgRateLimitMiddleware = (windowSeconds = 60) => {
     if (count >= orgMaxRequests) {
       return c.json({ error: 'Organization rate limit exceeded', retryAfter: windowSeconds - (now % windowSeconds), code: 'ORG_RATE_LIMIT', tier, limit: orgMaxRequests }, 429);
     }
-    try {
-      await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
-    } catch {}
+    if (count === 0 || count >= orgMaxRequests - 5 || count % 10 === 0) {
+      try {
+        await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
+      } catch {}
+    }
     c.header('X-Org-RateLimit-Limit', String(orgMaxRequests));
     c.header('X-Org-RateLimit-Remaining', String(orgMaxRequests - count - 1));
     return next();
