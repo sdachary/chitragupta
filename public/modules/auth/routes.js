@@ -989,21 +989,14 @@ export function registerAuthRoutes(app) {
           } else if (expensePartner && !revenuePartner) {
             // Conditions 5/6: Someone paid cost, nobody received revenue
             const expenseVal = cost > 0 ? cost : amount;
-            if (expensePartner.is_silent) {
-              // Condition 6: Silent paid, no revenue recipient
-              activeMembers.forEach(am => { balances[am.id] -= expenseVal * activeWeight(am); });
-              balances[expensePartner.id] += expenseVal;
-            } else {
-              // Condition 5: Active paid, no revenue recipient — split by ownership
-              activeMembers.forEach(am => {
-                const share = expenseVal * activeWeight(am);
-                if (am.id === expensePartner.id) {
-                  balances[am.id] += expenseVal - share;
-                } else {
-                  balances[am.id] -= share;
-                }
-              });
-            }
+            members.forEach(m => {
+              const share = expenseVal * (Number(m.ownership_percentage || 0) / 100);
+              if (m.id === expensePartner.id) {
+                balances[m.id] += expenseVal - share;
+              } else {
+                balances[m.id] -= share;
+              }
+            });
           } else if (!expensePartner && revenuePartner) {
             // Revenue received but no cost explicitly borne
             const revSilent = !!revenuePartner.is_silent;
@@ -1023,21 +1016,14 @@ export function registerAuthRoutes(app) {
 
           const payer = payerId ? members.find(m => m.id === payerId) : null;
           if (payer) {
-            if (payer.is_silent) {
-              // Silent paid expense — active partners share by ownership
-              activeMembers.forEach(am => { balances[am.id] -= amount * activeWeight(am); });
-              balances[payer.id] += amount;
-            } else {
-              // Active paid expense — split by ownership among active partners
-              activeMembers.forEach(am => {
-                const share = amount * activeWeight(am);
-                if (am.id === payer.id) {
-                  balances[am.id] += amount - share;
-                } else {
-                  balances[am.id] -= share;
-                }
-              });
-            }
+            members.forEach(m => {
+              const share = amount * (Number(m.ownership_percentage || 0) / 100);
+              if (m.id === payer.id) {
+                balances[m.id] += amount - share;
+              } else {
+                balances[m.id] -= share;
+              }
+            });
           }
         } else if (t.type === 'investment' && t.partner_id) {
           if (investments[t.partner_id] !== undefined) investments[t.partner_id] += amount;

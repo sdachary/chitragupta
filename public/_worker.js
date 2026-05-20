@@ -180,19 +180,14 @@ export default {
                   }
                 } else if (expensePartner && !revenuePartner) {
                   const expenseVal = cost > 0 ? cost : amount;
-                  if (expensePartner.is_silent) {
-                    activeMembers.forEach(am => { balances[am.id] -= expenseVal * activeWeight(am); });
-                    balances[expensePartner.id] += expenseVal;
-                  } else {
-                    activeMembers.forEach(am => {
-                      const share = expenseVal * activeWeight(am);
-                      if (am.id === expensePartner.id) {
-                        balances[am.id] += expenseVal - share;
-                      } else {
-                        balances[am.id] -= share;
-                      }
-                    });
-                  }
+                  members.forEach(m => {
+                    const share = expenseVal * (Number(m.ownership_percentage || 0) / 100);
+                    if (m.id === expensePartner.id) {
+                      balances[m.id] += expenseVal - share;
+                    } else {
+                      balances[m.id] -= share;
+                    }
+                  });
                 } else if (!expensePartner && revenuePartner) {
                   if (revenuePartner.is_silent) {
                     activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
@@ -206,19 +201,14 @@ export default {
                 const payer = payerId ? members.find(m => m.id === payerId) : null;
 
                 if (payer) {
-                  if (payer.is_silent) {
-                    activeMembers.forEach(am => { balances[am.id] -= amount * activeWeight(am); });
-                    balances[payer.id] += amount;
-                  } else {
-                    activeMembers.forEach(am => {
-                      const share = amount * activeWeight(am);
-                      if (am.id === payer.id) {
-                        balances[am.id] += amount - share;
-                      } else {
-                        balances[am.id] -= share;
-                      }
-                    });
-                  }
+                  members.forEach(m => {
+                    const share = amount * (Number(m.ownership_percentage || 0) / 100);
+                    if (m.id === payer.id) {
+                      balances[m.id] += amount - share;
+                    } else {
+                      balances[m.id] -= share;
+                    }
+                  });
                 }
               } else if (t.type === 'investment' && t.partner_id) {
                 if (balances[t.partner_id] !== undefined) balances[t.partner_id] += amount;
