@@ -820,6 +820,15 @@ export function initTransactionListeners() {
   }
   
   document.getElementById('new-txn-btn')?.addEventListener('click', () => {
+    const form = document.getElementById('form-transaction') as HTMLFormElement;
+    if (form) {
+      form.reset();
+      // Re-fire change event to sync visible fields with default type (income)
+      const defaultRadio = form.querySelector('input[name="txnType"]:checked') as HTMLInputElement;
+      if (defaultRadio) {
+        defaultRadio.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
     const modal = document.getElementById('modal-transaction');
     if (modal) modal.classList.add('active');
     

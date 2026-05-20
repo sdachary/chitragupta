@@ -94,5 +94,4 @@ export function initRealtimeSync() {
 
   // Resume on focus
   window.addEventListener('focus', startSync);
-  window.addEventListener('blur', stopSync);
 }

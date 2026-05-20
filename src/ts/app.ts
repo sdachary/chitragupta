@@ -178,18 +178,30 @@ async function init() {
 
     // Subscribe to sync events for auto-refresh
     bus.on('transactions:updated', async () => {
-      await fetchTransactionsPage(state.pagination.currentPage);
-      await loadAllTransactions();
-      render();
+      try {
+        await fetchTransactionsPage(state.pagination.currentPage);
+        await loadAllTransactions();
+        render();
+      } catch (e) {
+        console.error('Sync handler error (transactions):', e);
+      }
     });
     bus.on('partners:updated', async () => {
-      await loadPartners();
-      await loadSettlementStatus();
-      render();
+      try {
+        await loadPartners();
+        await loadSettlementStatus();
+        render();
+      } catch (e) {
+        console.error('Sync handler error (partners):', e);
+      }
     });
     bus.on('services:updated', async () => {
-      await loadServices();
-      render();
+      try {
+        await loadServices();
+        render();
+      } catch (e) {
+        console.error('Sync handler error (services):', e);
+      }
     });
 
     // Local event listeners for immediate, premium real-time UI reflection

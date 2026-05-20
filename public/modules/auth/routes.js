@@ -928,12 +928,29 @@ export function registerAuthRoutes(app) {
       const expensesPaid = {}, revenueReceived = {}, profitShares = {};
       const withdrawals = {}, investments = {}, settlementAdjustments = {};
 
-      const activeMembers = (members || []).filter(m => !m.is_silent);
+      const allMembers = members || [];
+      const activeMembers = allMembers.filter(m => !m.is_silent);
+
+      if (activeMembers.length === 0) {
+        return c.json({
+          income: 0, expense: 0, netProfit: 0,
+          balances: {}, operationalBalances: {}, expectedExpenseShare: {}, expensesPaid: {},
+          profitShares: {}, withdrawals: {}, investments: {}, profitBalances: {}, combinedBalances: {}, p2pSettlements: []
+        });
+      }
+
+      // Normalize ownership among active members only (strips silent partner ownership)
+      const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
+      const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
 
       (members || []).forEach(m => {
         expensesPaid[m.id] = 0; revenueReceived[m.id] = 0; profitShares[m.id] = 0;
         withdrawals[m.id] = 0; investments[m.id] = 0; settlementAdjustments[m.id] = 0;
       });
+
+      // Condition-based balances per partner
+      const balances = {};
+      (members || []).forEach(m => { balances[m.id] = 0; });
 
       (txns || []).forEach(t => {
         const amount = Number(t.amount || 0);
@@ -943,39 +960,128 @@ export function registerAuthRoutes(app) {
           const profit = revenue - cost;
           totalIncome += revenue;
           totalExpense += cost;
-          (members || []).forEach(m => { profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100); });
+
           if (t.expense_borne_by && expensesPaid[t.expense_borne_by] !== undefined) expensesPaid[t.expense_borne_by] += cost;
           if (t.amount_received_by && revenueReceived[t.amount_received_by] !== undefined) revenueReceived[t.amount_received_by] += revenue;
+
+          const expensePartner = t.expense_borne_by ? members.find(m => m.id === t.expense_borne_by) : null;
+          const revenuePartner = t.amount_received_by ? members.find(m => m.id === t.amount_received_by) : null;
+
+          if (expensePartner && revenuePartner) {
+            const expSilent = !!expensePartner.is_silent;
+            const revSilent = !!revenuePartner.is_silent;
+
+            if (!expSilent && revSilent) {
+              // Condition 1: Active paid cost, Silent received revenue
+              activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+              balances[revenuePartner.id] -= revenue;
+            } else if (expSilent && revSilent) {
+              // Condition 2: Silent paid cost, Silent received revenue
+              activeMembers.forEach(am => { balances[am.id] += profit * activeWeight(am); });
+              balances[revenuePartner.id] -= profit;
+            } else if (!expSilent && !revSilent) {
+              // Condition 3: Both active — no external settlement needed
+            } else if (expSilent && !revSilent) {
+              // Condition 4: Silent paid cost, Active received revenue
+              activeMembers.forEach(am => { balances[am.id] -= cost * activeWeight(am); });
+              balances[expensePartner.id] += cost;
+            }
+          } else if (expensePartner && !revenuePartner) {
+            // Conditions 5/6: Someone paid cost, nobody received revenue
+            const expenseVal = cost > 0 ? cost : amount;
+            if (expensePartner.is_silent) {
+              // Condition 6: Silent paid, no revenue recipient
+              activeMembers.forEach(am => { balances[am.id] -= expenseVal * activeWeight(am); });
+              balances[expensePartner.id] += expenseVal;
+            } else {
+              // Condition 5: Active paid, no revenue recipient — split by ownership
+              activeMembers.forEach(am => {
+                const share = expenseVal * activeWeight(am);
+                if (am.id === expensePartner.id) {
+                  balances[am.id] += expenseVal - share;
+                } else {
+                  balances[am.id] -= share;
+                }
+              });
+            }
+          } else if (!expensePartner && revenuePartner) {
+            // Revenue received but no cost explicitly borne
+            const revSilent = !!revenuePartner.is_silent;
+            if (revSilent) {
+              // Silent received revenue — active partners are owed by ownership
+              activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+              balances[revenuePartner.id] -= revenue;
+            } else {
+              // Active received revenue — distribute by ownership
+              activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+            }
+          }
         } else if (t.type === 'expense') {
           totalExpense += amount;
-          (members || []).forEach(m => { profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100); });
           const payerId = t.expense_borne_by || t.partner_id;
           if (payerId && expensesPaid[payerId] !== undefined) expensesPaid[payerId] += amount;
+
+          const payer = payerId ? members.find(m => m.id === payerId) : null;
+          if (payer) {
+            if (payer.is_silent) {
+              // Silent paid expense — active partners share by ownership
+              activeMembers.forEach(am => { balances[am.id] -= amount * activeWeight(am); });
+              balances[payer.id] += amount;
+            } else {
+              // Active paid expense — split by ownership among active partners
+              activeMembers.forEach(am => {
+                const share = amount * activeWeight(am);
+                if (am.id === payer.id) {
+                  balances[am.id] += amount - share;
+                } else {
+                  balances[am.id] -= share;
+                }
+              });
+            }
+          }
         } else if (t.type === 'investment' && t.partner_id) {
           if (investments[t.partner_id] !== undefined) investments[t.partner_id] += amount;
+          balances[t.partner_id] += amount;
         } else if (t.type === 'withdrawal' && t.partner_id) {
           if (withdrawals[t.partner_id] !== undefined) withdrawals[t.partner_id] += amount;
+          balances[t.partner_id] -= amount;
         } else if (t.type === 'settlement') {
-          if (t.partner_id && settlementAdjustments[t.partner_id] !== undefined) settlementAdjustments[t.partner_id] += amount;
-          if (t.amount_received_by && settlementAdjustments[t.amount_received_by] !== undefined) settlementAdjustments[t.amount_received_by] -= amount;
+          if (t.partner_id && balances[t.partner_id] !== undefined) {
+            settlementAdjustments[t.partner_id] += amount;
+            balances[t.partner_id] += amount;
+          }
+          if (t.amount_received_by && balances[t.amount_received_by] !== undefined) {
+            settlementAdjustments[t.amount_received_by] -= amount;
+            balances[t.amount_received_by] -= amount;
+          }
         }
       });
 
-      const expectedExpenseShare = {}, operationalBalances = {}, profitBalances = {}, balances = {}, combinedBalances = {};
+      // For informational display: keep ownership-based profit shares computation
+      (txns || []).forEach(t => {
+        const amount = Number(t.amount || 0);
+        if (t.type === 'income') {
+          const revenue = Number(t.revenue_amount || amount || 0);
+          const cost = Number(t.cost_amount || 0);
+          const profit = revenue - cost;
+          (members || []).forEach(m => { profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100); });
+        } else if (t.type === 'expense') {
+          (members || []).forEach(m => { profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100); });
+        }
+      });
+
+      const expectedExpenseShare = {}, operationalBalances = {}, profitBalances = {}, combinedBalances = {};
       (members || []).forEach(m => {
         const sharePct = Number(m.ownership_percentage) / 100;
         expectedExpenseShare[m.id] = totalExpense * sharePct;
         operationalBalances[m.id] = m.is_silent ? 0 : expensesPaid[m.id] - expectedExpenseShare[m.id] + settlementAdjustments[m.id];
         profitBalances[m.id] = profitShares[m.id] - withdrawals[m.id] + investments[m.id];
-        // Combined balance = operational imbalance + profit owed - profit paid out
-        // Positive = business/partner-owes-this-member; Negative = this-member-owes-business/others
-        combinedBalances[m.id] = m.is_silent ? profitBalances[m.id] : operationalBalances[m.id] + profitBalances[m.id];
-        balances[m.id] = combinedBalances[m.id];
+        // combinedBalances now uses condition-based per-transaction rules
+        combinedBalances[m.id] = balances[m.id];
       });
 
       const p2pSettlements = [];
       const debtors = [], creditors = [];
-      // Use combinedBalances for P2P so withdrawals + profit imbalance are factored in
       activeMembers.forEach(m => {
         const id = m.id;
         const balance = combinedBalances[id];
@@ -998,7 +1104,7 @@ export function registerAuthRoutes(app) {
 
       return c.json({
         income: totalIncome, expense: totalExpense, netProfit: totalIncome - totalExpense,
-        balances, operationalBalances, expectedExpenseShare, expensesPaid,
+        balances: combinedBalances, operationalBalances, expectedExpenseShare, expensesPaid,
         profitShares, withdrawals, investments, profitBalances, combinedBalances, p2pSettlements
       });
     } catch (err) {
