@@ -13,10 +13,10 @@ export const webhookSignatureMiddleware = async (c, next) => {
   const secret = c.env.WEBHOOK_SECRET;
   if (!secret) return next();
   const signature = c.req.header('X-Webhook-Signature');
-  if (!signature) return c.json(errorResponse(c, 'INVALID_INPUT', { message: 'Missing X-Webhook-Signature header' }), 401);
+  if (!signature) return errorResponse(c, 'INVALID_INPUT', { message: 'Missing X-Webhook-Signature header' });
   const rawBody = await c.req.text();
   const valid = await verifyWebhookSignature(signature, rawBody, secret);
-  if (!valid) return c.json({ error: 'Invalid webhook signature', code: 'INVALID_SIGNATURE' }, 401);
+  if (!valid) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid webhook signature' });
   c.set('rawBody', rawBody);
   await next();
 };

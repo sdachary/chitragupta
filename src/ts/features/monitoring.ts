@@ -1,5 +1,4 @@
 import { api } from '../api';
-import { state } from '../state';
 
 export async function loadMonitoring() {
   try {
@@ -9,7 +8,7 @@ export async function loadMonitoring() {
     // API health
     const healthEl = document.getElementById('mon-api-status');
     try {
-      const health: any = await api.get('/health');
+      await api.get('/health');
       if (healthEl) {
         healthEl.textContent = 'Healthy';
         healthEl.style.color = 'var(--success)';
@@ -33,12 +32,8 @@ export async function loadMonitoring() {
     const planEl = document.getElementById('mon-plan-usage');
     if (planEl) {
       const txLimit = sub.limits?.transactions === -1 ? '∞' : sub.limits?.transactions;
-      const memLimit = sub.limits?.members === -1 ? '∞' : sub.limits?.members;
       planEl.textContent = `${sub.tier} (${sub.usage?.transactions || 0}/${txLimit} txns)`;
     }
-
-    // Transaction count from state
-    const totalTxns = state.transactions?.length || 0;
 
     // Recent errors from error_logs
     const errorEl = document.getElementById('mon-error-count');

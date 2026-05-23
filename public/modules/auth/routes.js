@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SignJWT, jwtVerify } from 'jose';
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { CacheService } from '../utils/cache-service.js';
-import { errorResponse } from '../utils/errors.js';
+import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
 import { LoginSchema, SignupSchema, ForgotPasswordSchema, ResetPasswordSchema, SyncPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationSchema, OrganizationUpdateSchema, TransactionSchema, BaseTransactionSchema, RegisterSchema, ServiceSchema, InvitePartnerSchema } from '../utils/schemas.js';
 import { KeyManager, authMiddleware, rbacMiddleware } from '../middleware/auth.js';
@@ -130,7 +130,7 @@ export function registerAuthRoutes(app) {
         checks: { database: error ? 'error' : 'ok' }
       });
     } catch (e) {
-      return c.json({ status: 'error', service: 'chitragupta', error: e.message }, 503);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -158,7 +158,7 @@ export function registerAuthRoutes(app) {
       const passwordHash = await hashPassword(password);
       const db = getSupabaseAdmin(c.env);
       if (!db) {
-        return c.json({ error: 'SERVER_CONFIG_ERROR: SUPABASE_SERVICE_ROLE_KEY is missing.' }, 500);
+        return errorResponse(c, 'INTERNAL_ERROR', { message: 'SUPABASE_SERVICE_ROLE_KEY is missing.' });
       }
       
       let userData;
@@ -167,7 +167,7 @@ export function registerAuthRoutes(app) {
       if (existingUser) {
         const { data: memberData } = await db.from('business_members').select('id').eq('user_id', existingUser.id).limit(1);
         if (memberData && memberData.length > 0) {
-          return c.json({ error: 'Email already registered. Please login.' }, 409);
+          return errorResponse(c, 'DUPLICATE_ENTRY', { message: 'Email already registered. Please login.' });
         }
         userData = existingUser;
       } else {
@@ -198,8 +198,8 @@ export function registerAuthRoutes(app) {
 
       if (inviteCode) {
         const { data: invite } = await db.from('organization_invites').select('*, organization:businesses(*)').eq('code', inviteCode).single();
-        if (!invite) return c.json({ error: 'Invalid invite code' }, 400);
-        if (invite.expires_at && new Date(invite.expires_at) < new Date()) return c.json({ error: 'Invite code expired' }, 400);
+        if (!invite) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid invite code' });
+        if (invite.expires_at && new Date(invite.expires_at) < new Date()) return errorResponse(c, 'INVALID_INPUT', { message: 'Invite code expired' });
         
         organizationId = invite.business_id || invite.organization_id;
         
@@ -218,7 +218,7 @@ export function registerAuthRoutes(app) {
         role = 'OWNER';
         organizations = [{ id: businessData.id, role: 'OWNER' }];
       } else {
-        return c.json({ error: 'Business name or invite code required' }, 400);
+        return errorResponse(c, 'INVALID_INPUT', { message: 'Business name or invite code required' });
       }
 
       const { token, refreshToken } = await generateTokens(userData.id, organizationId, organizations, role, c.env);
@@ -232,8 +232,8 @@ export function registerAuthRoutes(app) {
         refreshToken 
       }, 201);
     } catch (e) { 
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message, stack: e.stack?.split('\n').slice(0,5).join(' ') }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -244,14 +244,14 @@ export function registerAuthRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       
       const { data: userData, error: userError } = await db.from('users').select('*').eq('email', email).single();
-      if (userError || !userData) return c.json({ error: 'Invalid email or password' }, 401);
+      if (userError || !userData) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid email or password' });
 
       const isMatch = await verifyPassword(password, userData.password_hash);
-      if (!isMatch) return c.json({ error: 'Invalid email or password' }, 401);
+      if (!isMatch) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid email or password' });
 
       const { data: memberData, error: memberError } = await db.from('business_members').select('business_id, role').eq('user_id', userData.id);
       if (memberError) throw memberError;
-      if (!memberData || memberData.length === 0) return c.json({ error: 'User has no organization access' }, 401);
+      if (!memberData || memberData.length === 0) return errorResponse(c, 'UNAUTHORIZED', { message: 'User has no organization access' });
 
       const organizations = memberData.map(m => ({ id: m.business_id, role: m.role }));
       const defaultOrg = organizations[0];
@@ -280,18 +280,18 @@ export function registerAuthRoutes(app) {
         refreshToken 
       });
     } catch (e) { 
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      if (e.message.includes('EDGE_RESOURCE_LIMIT')) return c.json({ error: e.message, code: 'UPGRADE_REQUIRED' }, 429);
-      if (e.message.includes('CONFIG_ERROR')) return c.json({ error: e.message }, 500);
-      if (e.message.includes('IMPORT_ERROR') || e.message.includes('RUNTIME_ERROR')) return c.json({ error: e.message }, 500);
-      return c.json({ error: e.message || "Unknown authentication error" }, 401); 
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      if (e.message.includes('EDGE_RESOURCE_LIMIT')) return errorResponse(c, 'UPGRADE_REQUIRED', { message: e.message });
+      if (e.message.includes('CONFIG_ERROR')) return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+      if (e.message.includes('IMPORT_ERROR') || e.message.includes('RUNTIME_ERROR')) return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+      return errorResponse(c, 'UNAUTHORIZED', { message: e.message || "Unknown authentication error" });
     }
   });
 
   app.post('/api/auth/refresh', async (c) => {
     try {
       const { refreshToken } = await c.req.json();
-      if (!refreshToken) return c.json({ error: 'Refresh token required' }, 400);
+      if (!refreshToken) return errorResponse(c, 'INVALID_INPUT', { message: 'Refresh token required' });
 
       const keys = await KeyManager.getKeys(c.env);
       let payload;
@@ -320,16 +320,16 @@ export function registerAuthRoutes(app) {
           const result = await jwtVerify(refreshToken, hmacKey);
           payload = result.payload;
         } catch {
-          return c.json({ error: 'Invalid or expired refresh token' }, 401);
+          return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired refresh token' });
         }
       }
 
       const userId = payload.userId || payload.sub;
-      if (!userId) return c.json({ error: 'Invalid token payload' }, 401);
+      if (!userId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token payload' });
 
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data: memberData } = await db.from('business_members').select('business_id, role').eq('user_id', userId);
-      if (!memberData || memberData.length === 0) return c.json({ error: 'No organization access' }, 401);
+      if (!memberData || memberData.length === 0) return errorResponse(c, 'UNAUTHORIZED', { message: 'No organization access' });
 
       const organizations = memberData.map(m => ({ id: m.business_id, role: m.role }));
       const defaultOrg = organizations[0];
@@ -337,7 +337,7 @@ export function registerAuthRoutes(app) {
       const tokens = await generateTokens(userId, defaultOrg.id, organizations, defaultOrg.role, c.env);
       return c.json({ token: tokens.token, refreshToken: tokens.refreshToken });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -369,8 +369,8 @@ export function registerAuthRoutes(app) {
 
       return c.json({ success: true });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -384,10 +384,10 @@ export function registerAuthRoutes(app) {
           'Authorization': `Bearer ${accessToken}`,
         },
       });
-      if (!userRes.ok) return c.json({ error: 'Invalid or expired access token' }, 401);
+      if (!userRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired access token' });
       const userData = await userRes.json();
       const email = userData?.email;
-      if (!email) return c.json({ error: 'Could not resolve email from token' }, 400);
+      if (!email) return errorResponse(c, 'INVALID_INPUT', { message: 'Could not resolve email from token' });
 
       const passwordHash = await hashPassword(password);
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -395,25 +395,25 @@ export function registerAuthRoutes(app) {
       if (error) throw error;
       return c.json({ message: 'Password synced successfully', email });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
   app.post('/api/auth/force-update-password', async (c) => {
     const authHeader = c.req.header('Authorization');
-    if (authHeader !== 'Bearer chitragupta-dev-key') return c.json({ error: 'Unauthorized' }, 401);
+    if (authHeader !== 'Bearer chitragupta-dev-key') return errorResponse(c, 'UNAUTHORIZED', { message: 'Unauthorized' });
     try {
       const { email, password } = await c.req.json();
-      if (!email || !password || password.length < 8) return c.json({ error: 'Invalid input' }, 400);
+      if (!email || !password || password.length < 8) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid input' });
       const passwordHash = await hashPassword(password);
       const db = getSupabaseAdmin(c.env);
-      if (!db) return c.json({ error: 'No service role key configured' }, 500);
+      if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'No service role key configured' });
       const { data, error } = await db.from('users').update({ password_hash: passwordHash }).eq('email', email).select().single();
       if (error) throw error;
       return c.json({ message: 'Password updated', email, hash_prefix: passwordHash.substring(0, 25) });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -426,10 +426,10 @@ export function registerAuthRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const hasAccess = user.organizations.some(o => o.id === organizationId);
-      if (!hasAccess) return c.json({ error: 'Access denied to this organization' }, 403);
+      if (!hasAccess) return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Access denied to this organization' });
 
       const { data: member } = await db.from('business_members').select('role').eq('business_id', organizationId).eq('user_id', user.userId).single();
-      if (!member) return c.json({ error: 'Not a member of this organization' }, 403);
+      if (!member) return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Not a member of this organization' });
 
       const { token, refreshToken } = await generateTokens(user.userId, organizationId, user.organizations, member.role, c.env);
 
@@ -444,8 +444,8 @@ export function registerAuthRoutes(app) {
 
       return c.json({ organizationId, role: member.role, token, refreshToken });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -509,8 +509,8 @@ export function registerAuthRoutes(app) {
 
       return c.json({ inviteCode: data.code, expiresAt: data.expires_at, email }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -519,7 +519,7 @@ export function registerAuthRoutes(app) {
       await logAudit(c, 'logout', 'user', c.get('user').userId);
       return c.json({ success: true });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -534,7 +534,7 @@ export function registerAuthRoutes(app) {
       .select('*, business:business_id(id, name, status, subscription_tier, created_at, silent_partner_enabled, shop_enabled)')
       .eq('user_id', user.userId);
     
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     
     const organizations = data.map(m => ({
       id: m.business.id,
@@ -558,7 +558,7 @@ export function registerAuthRoutes(app) {
       const { name } = OrganizationSchema.parse(body);
       const db = getSupabaseAdmin(c.env);
       
-      if (!db) return c.json({ error: 'SERVER_CONFIG_ERROR' }, 500);
+      if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'SERVER_CONFIG_ERROR' });
       
       const { data, error } = await db
         .from('businesses')
@@ -579,8 +579,8 @@ export function registerAuthRoutes(app) {
       
       return c.json({ organization: { id: data.id, name: data.name, status: data.status, subscriptionTier: data.subscription_tier } }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -621,7 +621,7 @@ export function registerAuthRoutes(app) {
       const user = c.get('user');
       
       if (membership.role !== 'OWNER' && membership.role !== 'ADMIN') {
-        return c.json({ error: 'Only owners and admins can update organization settings' }, 403);
+        return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Only owners and admins can update organization settings' });
       }
       
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -654,8 +654,8 @@ export function registerAuthRoutes(app) {
       
       return c.json({ organization: { id: data.id, name: data.name, status: data.status, subscriptionTier: data.subscription_tier, settings: data.settings, silentPartnerEnabled: data.silent_partner_enabled || false, shopEnabled: data.shop_enabled !== false } });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -675,7 +675,7 @@ export function registerAuthRoutes(app) {
         old_values: { name: existing?.name }
       })).catch(() => {});
     }
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 
   app.get('/api/v1/organizations/:org_id/members', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -687,7 +687,7 @@ export function registerAuthRoutes(app) {
       .select('*, user:user_id(email, name)')
       .eq('business_id', orgId);
     
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     
     return c.json({ members: data, total: data?.length || 0 });
   });
@@ -713,7 +713,7 @@ export function registerAuthRoutes(app) {
 
     const { data, error, count } = await query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
     
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
@@ -749,8 +749,8 @@ export function registerAuthRoutes(app) {
 
       return c.json({ transaction: data, new_budget_alerts: newAlerts }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -762,7 +762,7 @@ export function registerAuthRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
-      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+      if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
       if (existing.needs_refinement && body.revenue_amount !== undefined && body.amount_received_by && body.amount_received_by !== 'pending') {
         body.needs_refinement = false;
@@ -783,8 +783,8 @@ export function registerAuthRoutes(app) {
 
       return c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -796,8 +796,8 @@ export function registerAuthRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
-      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
-      if (existing.deleted_at) return c.json({ error: 'Transaction already deleted' }, 400);
+      if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
+      if (existing.deleted_at) return errorResponse(c, 'INVALID_INPUT', { message: 'Transaction already deleted' });
 
       const { error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: user.userId }).eq('id', txnId).eq('business_id', orgId);
       if (error) throw error;
@@ -814,7 +814,7 @@ export function registerAuthRoutes(app) {
 
       return c.json({ success: true });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -825,8 +825,8 @@ export function registerAuthRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
-      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
-      if (!existing.deleted_at) return c.json({ error: 'Transaction is not deleted' }, 400);
+      if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
+      if (!existing.deleted_at) return errorResponse(c, 'INVALID_INPUT', { message: 'Transaction is not deleted' });
 
       const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('business_id', orgId);
       if (error) throw error;
@@ -839,7 +839,7 @@ export function registerAuthRoutes(app) {
 
       return c.json({ success: true });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -853,7 +853,7 @@ export function registerAuthRoutes(app) {
       .eq('business_id', orgId)
       .eq('is_active', true);
     
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ services: data });
   });
 
@@ -883,8 +883,8 @@ export function registerAuthRoutes(app) {
 
       return c.json({ service: data }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -901,7 +901,7 @@ export function registerAuthRoutes(app) {
       .update({ is_active: false })
       .eq('id', serviceId);
     
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ success: true });
   });
 
@@ -911,7 +911,7 @@ export function registerAuthRoutes(app) {
     const body = ServiceSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
-    return error ? c.json({ error: error.message }, 500) : c.json(data);
+      return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   });
 
   app.get('/api/v1/organizations/:org_id/settlements/calculate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -1095,7 +1095,7 @@ export function registerAuthRoutes(app) {
       });
     } catch (err) {
       console.error(`[${c.get('requestId')}] Settlement calculation error:`, err);
-      return c.json({ error: err.message || 'Settlement calculation failed', requestId: c.get('requestId') }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: err.message || 'Settlement calculation failed', requestId: c.get('requestId') });
     }
   });
 
@@ -1110,7 +1110,7 @@ export function registerAuthRoutes(app) {
       if (error) throw error;
       return c.json(data);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1122,16 +1122,16 @@ export function registerAuthRoutes(app) {
 
       let userId = null;
       if (!body.is_silent) {
-        if (!body.email) return c.json({ error: 'Email is required for non-silent partners' }, 400);
+        if (!body.email) return errorResponse(c, 'INVALID_INPUT', { message: 'Email is required for non-silent partners' });
         const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
-        if (!userRecord) return c.json({ error: 'User not found. The partner must have a Chitragupta account.' }, 404);
+        if (!userRecord) return errorResponse(c, 'NOT_FOUND', { message: 'User not found. The partner must have a Chitragupta account.' });
         userId = userRecord.id;
       }
 
       const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
       const currentTotal = existingMembers?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
       if (currentTotal + Number(body.ownership) > 100) {
-        return c.json({ error: `Adding this partner would make total ownership ${currentTotal + Number(body.ownership)}% (currently ${currentTotal}%). Maximum allowed is 100%.` }, 400);
+        return errorResponse(c, 'INVALID_INPUT', { message: `Adding this partner would make total ownership ${currentTotal + Number(body.ownership)}% (currently ${currentTotal}%). Maximum allowed is 100%.` });
       }
 
       const { data, error } = await db.from('business_members').insert({
@@ -1140,10 +1140,10 @@ export function registerAuthRoutes(app) {
         ownership_percentage: body.ownership, is_silent: body.is_silent || false
       }).select().single();
 
-      return error ? c.json({ error: error.message }, 500) : c.json(data);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1242,7 +1242,7 @@ export function registerAuthRoutes(app) {
       startDate = new Date(year, 0, 1).toISOString();
       endDate = new Date(year, 11, 31, 23, 59, 59).toISOString();
     } else {
-      return c.json({ error: 'Invalid period. Use monthly, quarterly, or yearly.' }, 400);
+      return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid period. Use monthly, quarterly, or yearly.' });
     }
     
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -1344,8 +1344,8 @@ export function registerAuthRoutes(app) {
       if (insertedIds.length) {
         await Promise.resolve(db.from('transactions').delete().in('id', insertedIds)).catch(() => {});
       }
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1418,8 +1418,8 @@ export function registerAuthRoutes(app) {
 
       return c.json({ filters: body.filters, groupBy: body.groupBy, total: transactions?.length || 0, data: reportData });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1466,14 +1466,14 @@ export function registerAuthRoutes(app) {
       const targetTier = body.tier?.toUpperCase()
 
       if (!['FREE', 'STARTER', 'PRO'].includes(targetTier)) {
-        return c.json({ error: 'Invalid tier. Choose FREE, STARTER, or PRO.' }, 400)
+        return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid tier. Choose FREE, STARTER, or PRO.' })
       }
 
       const org = c.get('organization')
       const currentTier = org.subscription_tier
 
       if (currentTier === targetTier) {
-        return c.json({ error: `Already on ${targetTier} plan.` }, 400)
+        return errorResponse(c, 'INVALID_INPUT', { message: `Already on ${targetTier} plan.` })
       }
 
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env)
@@ -1496,7 +1496,7 @@ export function registerAuthRoutes(app) {
         previousTier: currentTier,
       })
     } catch (e) {
-      return c.json({ error: e.message }, 500)
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message })
     }
   })
 

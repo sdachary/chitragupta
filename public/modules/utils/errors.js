@@ -1,3 +1,7 @@
+function timestamp() {
+  return new Date().toISOString();
+}
+
 export const ERROR_CODES = {
   MEMBERSHIP_NOT_FOUND: { status: 403, message: 'Access denied' },
   MEMBER_INACTIVE: { status: 403, message: 'Membership is inactive' },
@@ -9,9 +13,50 @@ export const ERROR_CODES = {
   NOT_FOUND: { status: 404, message: 'Resource not found' },
   INTERNAL_ERROR: { status: 500, message: 'Internal server error' },
   VALIDATION_FAILED: { status: 400, message: 'Validation failed' },
+  DUPLICATE_ENTRY: { status: 409, message: 'Resource already exists' },
+  UNAUTHORIZED: { status: 401, message: 'Unauthorized' },
+  UPGRADE_REQUIRED: { status: 429, message: 'Resource limit reached' },
 };
 
 export function errorResponse(c, code, details = {}) {
   const def = ERROR_CODES[code] || ERROR_CODES.INTERNAL_ERROR;
-  return c.json({ error: details.message || def.message, code, requestId: c.get('requestId'), ...details }, details.status || def.status);
+  const status = details.status || def.status;
+  return c.json({
+    success: false,
+    error: {
+      code,
+      message: details.message || def.message,
+      ...(details.details ? { details: details.details } : {}),
+    },
+    timestamp: timestamp(),
+  }, status);
+}
+
+export function successResponse(c, data, status = 200) {
+  return c.json({
+    success: true,
+    data,
+    timestamp: timestamp(),
+  }, status);
+}
+
+export function listResponse(c, data, pagination) {
+  return c.json({
+    success: true,
+    data,
+    pagination,
+    timestamp: timestamp(),
+  }, 200);
+}
+
+export function validationErrorResponse(c, zodErrors) {
+  return c.json({
+    success: false,
+    error: {
+      code: 'VALIDATION_FAILED',
+      message: 'Validation failed',
+      details: zodErrors,
+    },
+    timestamp: timestamp(),
+  }, 400);
 }

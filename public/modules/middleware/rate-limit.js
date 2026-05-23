@@ -1,3 +1,5 @@
+import { errorResponse } from '../utils/errors.js';
+
 export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
   return async (c, next) => {
     if (!c.env.CACHE) return next();
@@ -63,7 +65,7 @@ export const orgRateLimitMiddleware = (windowSeconds = 60) => {
     }
     
     if (count >= orgMaxRequests) {
-      return c.json({ error: 'Organization rate limit exceeded', retryAfter: windowSeconds - (now % windowSeconds), code: 'ORG_RATE_LIMIT', tier, limit: orgMaxRequests }, 429);
+      return errorResponse(c, 'RATE_LIMITED', { message: 'Organization rate limit exceeded', details: { retryAfter: windowSeconds - (now % windowSeconds), tier, limit: orgMaxRequests } });
     }
     if (count === 0 || count >= orgMaxRequests - 5 || count % 10 === 0) {
       try {

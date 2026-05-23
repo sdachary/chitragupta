@@ -1,5 +1,5 @@
 import { getSupabaseAdmin, getSupabase } from '../utils/supabase.js';
-import { errorResponse } from '../utils/errors.js';
+import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
@@ -18,7 +18,7 @@ export function registerWebhookRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('webhook_endpoints').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ webhooks: data || [] });
   });
 
@@ -44,8 +44,8 @@ export function registerWebhookRoutes(app) {
 
       return c.json({ webhook: data }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -65,8 +65,8 @@ export function registerWebhookRoutes(app) {
       if (error) throw error;
       return c.json({ webhook: data });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -76,7 +76,7 @@ export function registerWebhookRoutes(app) {
     const webhookId = c.req.param('webhookId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('webhook_endpoints').delete().eq('id', webhookId).eq('organization_id', orgId);
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 
   // List deliveries
@@ -89,7 +89,7 @@ export function registerWebhookRoutes(app) {
       .eq('webhook_id', webhookId)
       .order('created_at', { ascending: false })
       .limit(50);
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ deliveries: data || [] });
   });
 
@@ -99,7 +99,7 @@ export function registerWebhookRoutes(app) {
     const deliveryId = c.req.param('deliveryId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data: delivery, error } = await db.from('webhook_deliveries').select('*').eq('id', deliveryId).eq('webhook_id', webhookId).single();
-    if (error || !delivery) return c.json({ error: 'Delivery not found' }, 404);
+    if (error || !delivery) return errorResponse(c, 'NOT_FOUND', { message: 'Delivery not found' });
 
     await sendWebhookDelivery(c.env, delivery.webhook_id, delivery.event_type, delivery.payload, deliveryId);
     return c.json({ success: true });

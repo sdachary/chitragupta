@@ -264,10 +264,11 @@ export async function initScheduledReports() {
   const list = document.getElementById('scheduled-reports-list');
   const form = document.getElementById('new-report-form') as HTMLFormElement;
   if (!list) return;
+  const listEl = list;
 
   async function load() {
     const { scheduled }: any = await api.get('/v1/organizations/current/scheduled-reports');
-    list.innerHTML = (scheduled || []).map((s: any) => `
+    listEl.innerHTML = (scheduled || []).map((s: any) => `
       <div class="report-item" data-id="${s.id}">
         <span class="report-type">${s.report_type.toUpperCase()}</span>
         <span class="report-freq">${s.frequency}</span>
@@ -279,7 +280,7 @@ export async function initScheduledReports() {
       </div>
     `).join('') || '<p>No scheduled reports</p>';
 
-    list.querySelectorAll('.toggle-btn').forEach(btn => {
+    listEl.querySelectorAll('.toggle-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = (btn as HTMLElement).dataset.id!;
         const active = (btn as HTMLElement).dataset.active === 'true';
@@ -287,7 +288,7 @@ export async function initScheduledReports() {
         load();
       });
     });
-    list.querySelectorAll('.delete-btn').forEach(btn => {
+    listEl.querySelectorAll('.delete-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         if (!confirm('Delete this scheduled report?')) return;
         await api.delete(`/v1/organizations/current/scheduled-reports/${(btn as HTMLElement).dataset.id}`);

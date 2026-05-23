@@ -30,8 +30,9 @@ app.onError((err, c) => {
   const message = isProd ? 'Internal Server Error' : (err.message || 'Internal Server Error');
   
   return c.json({ 
-    error: message, 
-    requestId: requestId 
+    success: false,
+    error: { code: 'INTERNAL_ERROR', message },
+    timestamp: new Date().toISOString(),
   }, 500);
 });
 

@@ -1,5 +1,6 @@
 import { jwtVerify, SignJWT, importSPKI, importPKCS8 } from 'jose';
 import { createClient } from '@supabase/supabase-js';
+import { errorResponse } from '../utils/errors.js';
 
 export const KeyManager = {
   NAMESPACE: 'AUTH_KEYS',
@@ -41,7 +42,7 @@ export const KeyManager = {
 
 export const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) return c.json({ error: 'Authorization token required', requestId: c.get('requestId') }, 401);
+  if (!authHeader?.startsWith('Bearer ')) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
   const token = authHeader.split(' ')[1];
   
   try {
@@ -75,9 +76,9 @@ export const authMiddleware = async (c, next) => {
       return await next();
     } catch (e) {}
 
-    return c.json({ error: 'Invalid or expired token', requestId: c.get('requestId') }, 401);
+    return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
   } catch (error) {
-    return c.json({ error: 'Auth subsystem error', details: error.message }, 401);
+    return errorResponse(c, 'UNAUTHORIZED', { message: error.message });
   }
 };
 
@@ -118,7 +119,7 @@ export const rbacMiddleware = (requiredPermission) => async (c, next) => {
   }
 
   if (!user?.role || !hasPermission(user.role, requiredPermission)) {
-    return c.json({ error: 'Insufficient permissions', required: requiredPermission }, 403);
+    return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Insufficient permissions', details: { required: requiredPermission } });
   }
   await next();
 };

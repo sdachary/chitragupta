@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { CacheService } from '../utils/cache-service.js';
-import { errorResponse } from '../utils/errors.js';
+import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
 import { TransactionSchema, BaseTransactionSchema, InvoiceSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema, generateInvoiceNumber } from '../utils/schemas.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
@@ -89,8 +89,8 @@ export function registerComplianceRoutes(app) {
 
       return c.json({ filters: body.filters, groupBy: body.groupBy, total: transactions?.length || 0, data: reportData });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -205,7 +205,7 @@ export function registerComplianceRoutes(app) {
         filingDueDate: getFilingDueDate(quarter, year)
       });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -240,7 +240,7 @@ export function registerComplianceRoutes(app) {
 
       return c.json({ year, ...yearlyData });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -277,7 +277,7 @@ export function registerComplianceRoutes(app) {
       }
       return c.json(exportData);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -291,8 +291,8 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json({ gstConfig: data }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -301,7 +301,7 @@ export function registerComplianceRoutes(app) {
     const serviceId = c.req.param('serviceId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('service_gst_config').select('*').eq('organization_id', orgId).eq('service_id', serviceId).single();
-    if (error && error.code !== 'PGRST116') return c.json({ error: error.message }, 500);
+    if (error && error.code !== 'PGRST116') return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ gstConfig: data || null });
   });
 
@@ -326,7 +326,7 @@ export function registerComplianceRoutes(app) {
       }
       return c.json({ message: 'Auto-categorization complete', updatedServices: updated });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -334,7 +334,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
-    if (error && error.code !== 'PGRST116') return c.json({ error: error.message }, 500);
+    if (error && error.code !== 'PGRST116') return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ gstConfig: data || null });
   });
 
@@ -347,15 +347,15 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json({ gstConfig: data });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
   app.get('/api/v1/hsn-sac-codes', async (c) => {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('hsn_sac_codes').select('*').eq('is_active', true).order('code');
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ codes: data });
   });
 
@@ -397,7 +397,7 @@ export function registerComplianceRoutes(app) {
 
       return c.json({ invoice: invoice.data }, 201);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -413,14 +413,14 @@ export function registerComplianceRoutes(app) {
         .eq('organization_id', orgId)
         .is('deleted_at', null)
         .single();
-      if (error || !txn) return errorResponse(c, 404, 'Transaction not found');
+      if (error || !txn) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
       const { data: org } = await db.from('organizations').select('name').eq('id', orgId).single();
       const { data: config } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
 
       return c.json({ transaction: txn, organization: org, gst_config: config || {} });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -450,8 +450,8 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json({ tdsEntry: data }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -459,7 +459,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('tds_tracking').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     const totalTds = (data || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0);
     return c.json({ tdsEntries: data, totalTds: Math.round(totalTds * 100) / 100 });
   });
@@ -504,7 +504,7 @@ export function registerComplianceRoutes(app) {
     const { data, error, count } = await query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
@@ -582,8 +582,8 @@ export function registerComplianceRoutes(app) {
       if (insertedId) {
         try { await db.from('transactions').delete().eq('id', insertedId); } catch (_) {}
       }
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -595,7 +595,7 @@ export function registerComplianceRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
-      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
+      if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
       // If refining, clear needs_refinement when revenue and amount_received_by are set
       if (existing.needs_refinement && body.revenue_amount !== undefined && body.amount_received_by && body.amount_received_by !== 'pending') {
@@ -612,8 +612,8 @@ export function registerComplianceRoutes(app) {
       await logAudit(c, 'update', 'transaction', txnId, existing, data);
       return c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -625,8 +625,8 @@ export function registerComplianceRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
-      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
-      if (existing.deleted_at) return c.json({ error: 'Transaction already deleted' }, 400);
+      if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
+      if (existing.deleted_at) return errorResponse(c, 'INVALID_INPUT', { message: 'Transaction already deleted' });
 
       const { error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: user.userId }).eq('id', txnId).eq('business_id', orgId);
       if (error) throw error;
@@ -638,7 +638,7 @@ export function registerComplianceRoutes(app) {
       await logAudit(c, 'delete', 'transaction', txnId, existing, null);
       return c.json({ success: true });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -649,8 +649,8 @@ export function registerComplianceRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
-      if (!existing) return c.json({ error: 'Transaction not found' }, 404);
-      if (!existing.deleted_at) return c.json({ error: 'Transaction is not deleted' }, 400);
+      if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
+      if (!existing.deleted_at) return errorResponse(c, 'INVALID_INPUT', { message: 'Transaction is not deleted' });
 
       const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('business_id', orgId);
       if (error) throw error;
@@ -658,7 +658,7 @@ export function registerComplianceRoutes(app) {
       await logAudit(c, 'update', 'transaction', txnId, null, { restored: true });
       return c.json({ success: true });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -668,7 +668,7 @@ export function registerComplianceRoutes(app) {
     const { data, error } = await db.from('business_members').select('*').eq('business_id', orgId);
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
-    return error ? c.json({ error: error.message }, 500) : c.json(data);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   });
 
   app.post('/api/businesses/:businessId/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -685,10 +685,10 @@ export function registerComplianceRoutes(app) {
       } else {
         // Regular partner: must have an account
         if (!body.email) {
-          return c.json({ error: 'Email is required for non-silent partners' }, 400);
+          return errorResponse(c, 'INVALID_INPUT', { message: 'Email is required for non-silent partners' });
         }
         const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
-        if (!userRecord) return c.json({ error: 'User not found. The partner must have a Chitragupta account.' }, 404);
+        if (!userRecord) return errorResponse(c, 'NOT_FOUND', { message: 'User not found. The partner must have a Chitragupta account.' });
         userId = userRecord.id;
       }
 
@@ -698,9 +698,7 @@ export function registerComplianceRoutes(app) {
       const newTotal = currentTotal + Number(body.ownership);
       
       if (newTotal > 100) {
-        return c.json({ 
-          error: `Adding this partner would make total ownership ${newTotal}% (currently ${currentTotal}%). Maximum allowed is 100%.` 
-        }, 400);
+        return errorResponse(c, 'INVALID_INPUT', { message: `Adding this partner would make total ownership ${newTotal}% (currently ${currentTotal}%). Maximum allowed is 100%.` });
       }
 
       const { data, error } = await db.from('business_members').insert({ 
@@ -714,9 +712,9 @@ export function registerComplianceRoutes(app) {
       
       c.header('Deprecation', 'true');
       c.header('Link', '</api/v1/auth/invite>; rel="alternate"');
-      return error ? c.json({ error: error.message }, 500) : c.json(data);
+      return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
       throw e;
     }
   });
@@ -731,7 +729,7 @@ export function registerComplianceRoutes(app) {
       // Validate ownership percentage
       const ownership = Number(ownership_percentage);
       if (isNaN(ownership) || ownership < 0 || ownership > 100) {
-        return c.json({ error: 'Ownership percentage must be between 0 and 100' }, 400);
+        return errorResponse(c, 'INVALID_INPUT', { message: 'Ownership percentage must be between 0 and 100' });
       }
       
       // Check if setting this ownership would exceed 100% total (excluding this member's current ownership)
@@ -743,9 +741,7 @@ export function registerComplianceRoutes(app) {
       const newTotal = currentTotal - currentMemberOwnership + ownership;
       
       if (newTotal > 100) {
-        return c.json({ 
-          error: `Setting ownership to ${ownership}% would make total ownership ${newTotal}% (excluding this member's current ${currentMemberOwnership}%). Maximum allowed is 100%.` 
-        }, 400);
+        return errorResponse(c, 'INVALID_INPUT', { message: `Setting ownership to ${ownership}% would make total ownership ${newTotal}% (excluding this member's current ${currentMemberOwnership}%). Maximum allowed is 100%.` });
       }
       
       const { data, error } = await db.from('business_members')
@@ -757,8 +753,8 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -901,7 +897,7 @@ export function registerComplianceRoutes(app) {
       });
     } catch (err) {
       console.error(`[${c.get('requestId')}] Legacy settlement calculation error:`, err);
-      return c.json({ error: err.message || 'Settlement calculation failed', requestId: c.get('requestId') }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: err.message || 'Settlement calculation failed', requestId: c.get('requestId') });
     }
   });
 
@@ -912,7 +908,7 @@ export function registerComplianceRoutes(app) {
     const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
-    return error ? c.json({ error: error.message }, 500) : c.json(data);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   });
 
   app.post('/api/businesses/:businessId/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
@@ -922,7 +918,7 @@ export function registerComplianceRoutes(app) {
     const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
-    return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data, 201);
   });
 
   app.put('/api/businesses/:businessId/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
@@ -931,7 +927,7 @@ export function registerComplianceRoutes(app) {
     const body = ServiceSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
-    return error ? c.json({ error: error.message }, 500) : c.json(data);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   });
 
   app.delete('/api/businesses/:businessId/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
@@ -939,7 +935,7 @@ export function registerComplianceRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
     c.header('Deprecation', 'true');
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 
   // --- Recurring Transactions ---
@@ -962,7 +958,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('recurring_transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('organization_id', orgId).order('next_occurrence', { ascending: true });
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ recurringTransactions: data });
   });
 
@@ -982,8 +978,8 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json({ recurringTransaction: data }, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -997,8 +993,8 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json({ recurringTransaction: data });
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1006,7 +1002,7 @@ export function registerComplianceRoutes(app) {
     const id = c.req.param('id');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('recurring_transactions').update({ is_active: false }).eq('id', id);
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 
   app.get('/api/v1/organizations/:org_id/archive/export', authMiddleware, organizationContextMiddleware, async (c) => {
@@ -1040,7 +1036,7 @@ export function registerComplianceRoutes(app) {
 
       return c.json({ transactions, count: transactions?.length || 0, exportedAt: new Date().toISOString() });
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1053,7 +1049,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('scheduled_reports').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ scheduled: data || [] });
   });
 
@@ -1076,7 +1072,7 @@ export function registerComplianceRoutes(app) {
       if (error) throw error;
       return c.json({ scheduled: data }, 201);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -1087,7 +1083,7 @@ export function registerComplianceRoutes(app) {
     const body = await c.req.json();
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('scheduled_reports').update({ is_active: body.is_active }).eq('id', reportId).eq('organization_id', orgId).select().single();
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ scheduled: data });
   });
 
@@ -1097,7 +1093,7 @@ export function registerComplianceRoutes(app) {
     const reportId = c.req.param('reportId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('scheduled_reports').delete().eq('id', reportId).eq('organization_id', orgId);
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 
   // Report history
@@ -1105,7 +1101,7 @@ export function registerComplianceRoutes(app) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('report_history').select('*').eq('organization_id', orgId).order('generated_at', { ascending: false }).limit(50);
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ history: data || [] });
   });
 
@@ -1120,7 +1116,7 @@ export function registerComplianceRoutes(app) {
   // Cron: generate scheduled reports
   app.post('/api/v1/cron/generate-reports', async (c) => {
     if (c.req.header('X-Cron-Secret') !== c.env.CRON_SECRET) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      return errorResponse(c, 'UNAUTHORIZED', { message: 'Unauthorized' });
     }
 
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);

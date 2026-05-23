@@ -1,5 +1,5 @@
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
-import { errorResponse } from '../utils/errors.js';
+import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
@@ -30,8 +30,8 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -40,10 +40,10 @@ export function registerApprovalRoutes(app) {
       const orgId = c.req.param('org_id');
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data, error } = await db.from('settlement_schedules').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
-      if (error) return c.json({ error: error.message }, 500);
+      if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
       return c.json(Array.isArray(data) ? data : []);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -56,8 +56,8 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -65,7 +65,7 @@ export function registerApprovalRoutes(app) {
     const scheduleId = c.req.param('scheduleId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('settlement_schedules').delete().eq('id', scheduleId);
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 
   // Execute settlement: creates settlement transactions to balance partners
@@ -76,11 +76,11 @@ export function registerApprovalRoutes(app) {
     try {
       const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
       const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
-      if (!members || members.length < 2) return c.json({ error: 'Need at least 2 partners to settle' }, 400);
+      if (!members || members.length < 2) return errorResponse(c, 'INVALID_INPUT', { message: 'Need at least 2 partners to settle' });
 
       const allMembers = members || [];
       const activeMembers = allMembers.filter(m => !m.is_silent);
-      if (activeMembers.length < 1) return c.json({ error: 'Need at least 1 active partner to settle' }, 400);
+      if (activeMembers.length < 1) return errorResponse(c, 'INVALID_INPUT', { message: 'Need at least 1 active partner to settle' });
 
       const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
       const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
@@ -208,7 +208,7 @@ export function registerApprovalRoutes(app) {
 
       return c.json({ message: 'Settlement executed', entries: entries.length, transactions: inserted }, 201);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -238,8 +238,8 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return c.json({ error: 'Validation failed', details: e.errors }, 400);
-      return c.json({ error: e.message }, 500);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -253,7 +253,7 @@ export function registerApprovalRoutes(app) {
       .order('created_at', { ascending: false });
     if (status !== 'all') query = query.eq('status', status);
     const { data, error } = await query;
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json(data || []);
   });
 
@@ -266,8 +266,8 @@ export function registerApprovalRoutes(app) {
       const { review_note } = await c.req.json();
 
       const { data: request } = await db.from('approval_requests').select('*').eq('id', requestId).single();
-      if (!request) return c.json({ error: 'Request not found' }, 404);
-      if (request.status !== 'pending') return c.json({ error: 'Request already ' + request.status }, 400);
+      if (!request) return errorResponse(c, 'NOT_FOUND', { message: 'Request not found' });
+      if (request.status !== 'pending') return errorResponse(c, 'INVALID_INPUT', { message: 'Request already ' + request.status });
 
       // Execute the approved action
       if (request.entity_type === 'transaction' && request.action_type === 'create' && request.payload) {
@@ -288,7 +288,7 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -307,7 +307,7 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data);
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -324,7 +324,7 @@ export function registerApprovalRoutes(app) {
     let query = db.from('webhook_retries').select('*', { count: 'exact' }).eq('organization_id', orgId).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
     if (status !== 'all') query = query.eq('status', status);
     const { data, error, count } = await query;
-    if (error) return c.json({ error: error.message }, 500);
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ retries: data || [], total: count, limit, offset });
   });
 
@@ -333,9 +333,9 @@ export function registerApprovalRoutes(app) {
       const retryId = c.req.param('retryId');
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data: retry } = await db.from('webhook_retries').select('*').eq('id', retryId).single();
-      if (!retry) return c.json({ error: 'Retry record not found' }, 404);
-      if (retry.status === 'delivered') return c.json({ error: 'Already delivered' }, 400);
-      if (retry.attempt_count >= retry.max_attempts) return c.json({ error: 'Max attempts reached' }, 400);
+      if (!retry) return errorResponse(c, 'NOT_FOUND', { message: 'Retry record not found' });
+      if (retry.status === 'delivered') return errorResponse(c, 'INVALID_INPUT', { message: 'Already delivered' });
+      if (retry.attempt_count >= retry.max_attempts) return errorResponse(c, 'INVALID_INPUT', { message: 'Max attempts reached' });
 
       // Attempt delivery
       await db.from('webhook_retries').update({ status: 'delivering', attempt_count: retry.attempt_count + 1, last_attempt_at: new Date().toISOString() }).eq('id', retryId);
@@ -348,7 +348,7 @@ export function registerApprovalRoutes(app) {
       } catch (fetchErr) {
         const nextRetry = new Date(Date.now() + Math.pow(2, retry.attempt_count) * 60000).toISOString();
         await db.from('webhook_retries').update({ status: 'failed', last_error: fetchErr.message, next_retry_at: nextRetry }).eq('id', retryId);
-        return c.json({ error: fetchErr.message }, 502);
+        return errorResponse(c, 'INTERNAL_ERROR', { message: fetchErr.message, status: 502 });
       }
 
       if (response.ok) {
@@ -357,10 +357,10 @@ export function registerApprovalRoutes(app) {
       } else {
         const nextRetry = new Date(Date.now() + Math.pow(2, retry.attempt_count) * 60000).toISOString();
         await db.from('webhook_retries').update({ status: 'failed', last_error: `HTTP ${response.status}`, next_retry_at: nextRetry }).eq('id', retryId);
-        return c.json({ error: `HTTP ${response.status}` }, 502);
+        return errorResponse(c, 'INTERNAL_ERROR', { message: `HTTP ${response.status}`, status: 502 });
       }
     } catch (e) {
-      return c.json({ error: e.message }, 500);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
 
@@ -370,7 +370,7 @@ export function registerApprovalRoutes(app) {
     const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
-    return error ? c.json({ error: error.message }, 500) : c.json(data);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   });
 
   app.post('/api/businesses/:businessId/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
@@ -380,7 +380,7 @@ export function registerApprovalRoutes(app) {
     const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
-    return error ? c.json({ error: error.message }, 500) : c.json(data, 201);
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data, 201);
   });
 
   app.delete('/api/businesses/:businessId/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
@@ -388,6 +388,6 @@ export function registerApprovalRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
     c.header('Deprecation', 'true');
-    return error ? c.json({ error: error.message }, 500) : c.json({ success: true });
+    return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   });
 }
