@@ -9,3 +9,4 @@ dist/
 
 # Security
 .env*
+keys.json
