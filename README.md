@@ -244,6 +244,22 @@ Multi-tenant business ledger for partnerships. Tracks income, expenses, investme
 
 ---
 
+## Database
+
+Single authoritative schema file: `supabase/chitragupta-complete.sql` (25+ tables).
+
+Includes the `chitragupta` schema with tables for organizations, users, transactions, partners, settlements, budgets, subscriptions, services, audit logs, error_logs, and more. The project is fully linked to Supabase CLI with migrations managed in `supabase/migrations/`.
+
+```bash
+# Push pending migrations
+supabase db push
+
+# Full schema deploy (idempotent)
+supabase db query --linked --file supabase/chitragupta-complete.sql
+```
+
+---
+
 ## Quick Start Guide
 
 ### 1. Sign Up & Create Organization
