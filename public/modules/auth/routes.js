@@ -80,7 +80,7 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
     const refreshToken = await new SignJWT({ userId })
       .setProtectedHeader({ alg: 'EdDSA', kid: keys.kid })
       .setIssuedAt()
-      .setExpirationTime('7d')
+      .setExpirationTime('30d')
       .sign(privateKey);
     return { token, refreshToken, alg: 'EdDSA' };
   }
@@ -98,7 +98,7 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
   const refreshToken = await new SignJWT({ userId })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('7d')
+    .setExpirationTime('30d')
     .sign(refreshKey);
   return { token, refreshToken, alg: 'HS256' };
 }

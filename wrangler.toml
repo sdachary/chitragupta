@@ -7,6 +7,8 @@ compatibility_flags = ["nodejs_compat"]
 SUPABASE_URL = "https://facurlopyzmmrjnllsnd.supabase.co"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
+JWT_SECRET = "<JWT_SECRET_REMOVED>"
+JWT_REFRESH_SECRET = "<JWT_REFRESH_SECRET_REMOVED>"
 
 [[kv_namespaces]]
 binding = "AUTH_KEYS"
