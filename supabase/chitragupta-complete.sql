@@ -717,9 +717,14 @@ CREATE INDEX IF NOT EXISTS idx_report_history_period ON chitragupta.report_histo
 
 SET search_path TO chitragupta, public;
 
--- Move error_logs table from public schema to chitragupta schema
--- This ensures captureException (which uses SUPABASE_SCHEMA=chitragupta) can actually log errors
-ALTER TABLE public.error_logs SET SCHEMA chitragupta;
+-- Move error_logs table from public schema to chitragupta schema (if still in public)
+-- In consolidated SQL, error_logs is already created in chitragupta schema via search_path
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'error_logs') THEN
+    ALTER TABLE public.error_logs SET SCHEMA chitragupta;
+  END IF;
+END $$;
 
 -- Re-apply RLS policies in the new schema
 ALTER TABLE chitragupta.error_logs ENABLE ROW LEVEL SECURITY;
