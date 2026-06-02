@@ -32,16 +32,17 @@ async function generateTokens(userId, organizationId, organizations, role, env) 
     return { token, refreshToken, alg: 'EdDSA' };
   }
 
-  // 2. Fallback to Legacy HMAC
-  const secret = env.JWT_SECRET || 'secret';
-  const hmacKey = new TextEncoder().encode(secret);
+  // 2. Fallback to Legacy HMAC (requires env vars — no fallback defaults)
+  if (!env.JWT_SECRET || !env.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_SECRET and JWT_REFRESH_SECRET must be set in environment for HMAC fallback');
+  }
+  const hmacKey = new TextEncoder().encode(env.JWT_SECRET);
   const token = await new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('1h')
     .sign(hmacKey);
-  const refreshSecret = env.JWT_REFRESH_SECRET || 'secret';
-  const refreshKey = new TextEncoder().encode(refreshSecret);
+  const refreshKey = new TextEncoder().encode(env.JWT_REFRESH_SECRET);
   const refreshToken = await new SignJWT({ userId })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
