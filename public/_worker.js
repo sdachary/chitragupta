@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerComplianceRoutes } from './modules/compliance/routes.js';
 import { registerApprovalRoutes } from './modules/approvals/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
+import { registerApiDocs } from './modules/api-docs.js';
 
 const app = new Hono();
 
@@ -67,27 +68,18 @@ app.use('/api/auth/*', rateLimitMiddleware(20, 60));
 // Per-org rate limit: 500 req/min for org-scoped routes
 app.use('/api/v1/organizations/:org_id/*', orgRateLimitMiddleware(60));
 
-// API Documentation
-app.get('/api/docs', (c) => {
-  return c.redirect('/api-docs.html');
-});
-
 app.get('/terms', (c) => c.redirect('/terms.html'));
 app.get('/privacy', (c) => c.redirect('/privacy.html'));
 app.get('/guide', (c) => c.redirect('/guide.html'));
-
-app.get('/openapi.json', async (c) => {
-  const file = await c.env.ASSETS.fetch(new Request(`${c.req.url}openapi.json`));
-  return new Response(file.body, {
-    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
-  });
-});
 
 // Register all route modules
 registerAuthRoutes(app);
 registerComplianceRoutes(app);
 registerApprovalRoutes(app);
 registerUserRoutes(app);
+
+// API documentation (OpenAPI/Swagger)
+registerApiDocs(app);
 
 export default {
   async fetch(request, env, ctx) {
