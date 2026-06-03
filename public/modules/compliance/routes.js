@@ -8,6 +8,7 @@ import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { updateDynamicOwnership } from '../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
+import { subscriptionLimitCheck } from '../utils/subscription.js';
 
 export function registerComplianceRoutes(app) {
   // --- Custom Reports ---
@@ -508,7 +509,7 @@ export function registerComplianceRoutes(app) {
     return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
-  app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+  app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, async (c) => {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     let insertedId = null;
     let insertedData = null;
@@ -962,7 +963,7 @@ export function registerComplianceRoutes(app) {
     return c.json({ recurringTransactions: data });
   });
 
-  app.post('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  app.post('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), async (c) => {
     try {
       const orgId = c.get('organizationId');
       const userId = c.get('user').userId;

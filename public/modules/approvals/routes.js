@@ -3,6 +3,7 @@ import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
+import { subscriptionLimitCheck } from '../utils/subscription.js';
 import { z } from 'zod';
 
 export function registerApprovalRoutes(app) {
@@ -69,7 +70,7 @@ export function registerApprovalRoutes(app) {
   });
 
   // Execute settlement: creates settlement transactions to balance partners
-  app.post('/api/v1/organizations/:org_id/settlements/run', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  app.post('/api/v1/organizations/:org_id/settlements/run', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), async (c) => {
     const orgId = c.req.param('org_id');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 

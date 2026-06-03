@@ -1328,7 +1328,7 @@ export function registerAuthRoutes(app) {
   });
 
   // --- Batch Transactions ---
-  app.post('/api/v1/organizations/:org_id/transactions/batch', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
+  app.post('/api/v1/organizations/:org_id/transactions/batch', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), async (c) => {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const orgId = c.get('organizationId');
     const insertedIds = [];

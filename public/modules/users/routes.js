@@ -7,6 +7,7 @@ import { TDS_RATES, KarmaTransactionSchema, KarmaPayoutSchema, AssetSchema, Regi
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { toPaise, fromPaise } from '../utils/crypto.js';
+import { subscriptionLimitCheck } from '../utils/subscription.js';
 import { z } from 'zod';
 
 export function registerUserRoutes(app) {
@@ -690,6 +691,8 @@ export function registerUserRoutes(app) {
   // Record a compute transaction from Karma
   app.post('/api/v1/karma/transaction', authMiddleware, async (c) => {
     try {
+      const limitErr = await subscriptionLimitCheck(c, 'transactions');
+      if (limitErr) return limitErr;
       const body = KarmaTransactionSchema.parse(await c.req.json());
       const { task_id, task_type, amount, worker_id, completed_at } = body;
       const orgId = c.get('organizationId');
