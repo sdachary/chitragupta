@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Policy — Chitragupta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root { --bg: #0A0A0A; --fg: #FAFAFA; --muted: #1A1A1A; --muted-fg: #737373; --accent: #FF3D00; --accent-dim: rgba(255, 61, 0, 0.12); --border: #262626; --card: #0F0F0F; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body { font-family: 'Inter Tight', system-ui, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.7; min-height: 100vh; }
+    .noise-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 9999; opacity: 0.015; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"); }
+    .container { max-width: 800px; margin: 0 auto; padding: 48px 24px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 48px; }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--fg); }
+    .brand-icon { color: var(--accent); font-size: 28px; }
+    .brand h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: -0.03em; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; color: var(--muted-fg); text-decoration: none; font-size: 14px; font-weight: 500; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.2s; }
+    .back-link:hover { color: var(--fg); border-color: var(--accent); background: var(--accent-dim); }
+    .back-link .material-icons-round { font-size: 18px; }
+    .page-header { margin-bottom: 40px; }
+    .page-header h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.2; margin-bottom: 8px; }
+    .page-header .last-updated { font-size: 13px; color: var(--muted-fg); }
+    .page-header .last-updated span { color: var(--accent); }
+    .section { margin-bottom: 32px; }
+    .section h2 { font-size: 18px; font-weight: 700; color: var(--accent); margin-bottom: 12px; letter-spacing: -0.02em; }
+    .section h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; margin-top: 20px; color: var(--fg); }
+    .section p { font-size: 14.5px; color: #ccc; margin-bottom: 12px; }
+    .section ul { list-style: none; padding: 0; margin-bottom: 12px; }
+    .section ul li { font-size: 14.5px; color: #ccc; padding: 6px 0 6px 24px; position: relative; }
+    .section ul li::before { content: "\2013"; position: absolute; left: 4px; color: var(--accent); }
+    .section ol { padding: 0 0 0 24px; margin-bottom: 12px; }
+    .section ol li { font-size: 14.5px; color: #ccc; padding: 5px 0; }
+    .section table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+    .section th { text-align: left; padding: 10px 14px; background: var(--muted); border: 1px solid var(--border); font-weight: 600; color: var(--fg); }
+    .section td { padding: 10px 14px; border: 1px solid var(--border); color: #ccc; }
+    .section strong { color: var(--fg); }
+    .section code { font-family: 'JetBrains Mono', monospace; background: var(--muted); padding: 2px 8px; border-radius: 4px; font-size: 13px; color: var(--accent); }
+    .section pre { font-family: 'JetBrains Mono', monospace; background: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; margin: 12px 0; font-size: 13px; line-height: 1.6; color: #ccc; }
+    .section pre code { background: transparent; padding: 0; color: #ccc; }
+    .divider { height: 1px; background: var(--border); margin: 40px 0; }
+    .timeline { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin-bottom: 12px; font-size: 14.5px; color: #ccc; }
+    .timeline .tl-label { color: var(--accent); font-weight: 600; white-space: nowrap; }
+    .checklist-item { display: flex; align-items: baseline; gap: 8px; font-size: 14.5px; color: #ccc; padding: 4px 0; }
+    .checklist-item .check { color: #2ecc71; flex-shrink: 0; }
+    .checklist-item .uncheck { color: var(--muted-fg); flex-shrink: 0; }
+    footer { text-align: center; padding: 32px 0 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted-fg); }
+    @media (max-width: 640px) { .container { padding: 24px 16px; } .page-header h1 { font-size: 24px; } }
+  </style>
+</head>
+<body>
+  <div class="noise-overlay"></div>
+  <div class="container">
+    <div class="top-bar">
+      <a href="/dashboard.html" class="brand">
+        <span class="material-icons-round brand-icon">account_balance</span>
+        <h1>Chitragupta</h1>
+      </a>
+      <a href="/dashboard.html" class="back-link">
+        <span class="material-icons-round">arrow_back</span> Dashboard
+      </a>
+    </div>
+
+    <div class="page-header">
+      <h1>Security Policy</h1>
+      <div class="last-updated">Last updated: <span>June 2026</span></div>
+    </div>
+
+    <div class="section">
+      <h2>Supported Versions</h2>
+      <p>Only the latest deployed version of Chitragupta receives security updates.</p>
+    </div>
+
+    <div class="section">
+      <h2>Reporting a Vulnerability</h2>
+      <p>If you discover a security vulnerability, please report it privately by emailing the team directly (do not file public GitHub issues).</p>
+      <p><strong>What to include:</strong></p>
+      <ul>
+        <li>Description of the vulnerability</li>
+        <li>Steps to reproduce</li>
+        <li>Affected versions</li>
+        <li>Potential impact</li>
+      </ul>
+      <p><strong>Response timeline:</strong></p>
+      <div class="timeline">
+        <span class="tl-label">24 hours:</span><span>Acknowledgment of receipt</span>
+        <span class="tl-label">7 days:</span><span>Initial assessment and remediation plan</span>
+        <span class="tl-label">30 days:</span><span>Fix deployed or rationale for extended timeline</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Bug Bounty</h2>
+      <p>We do not currently offer a bug bounty program.</p>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section">
+      <h2>Backup &amp; Recovery</h2>
+
+      <h3>Automated Backups (Supabase)</h3>
+      <ul>
+        <li>Supabase Pro plan includes daily automated backups with 7-day retention</li>
+        <li>Point-in-Time Recovery (PITR) available on Pro plan (30-day window)</li>
+        <li>Verify backups: Supabase Dashboard &rarr; Database &rarr; Backups</li>
+      </ul>
+
+      <h3>Restore Procedure</h3>
+      <ol>
+        <li>Go to Supabase Dashboard &rarr; Database &rarr; Backups</li>
+        <li>Select backup &rarr; "Restore"</li>
+        <li>Choose target: new project (recommended) or same project</li>
+        <li>Wait for restoration (5-30 min depending on size)</li>
+        <li>Verify integrity after restoration</li>
+        <li>Update connection secrets if restoring to new project</li>
+      </ol>
+
+      <h3>RTO / RPO Targets</h3>
+      <table>
+        <tr><th>Metric</th><th>Target</th></tr>
+        <tr><td><strong>RTO</strong> (Recovery Time)</td><td>&lt; 1 hour (PITR) | &lt; 4 hours (manual)</td></tr>
+        <tr><td><strong>RPO</strong> (Recovery Point)</td><td>&lt; 24 hours (daily) | &lt; 1 hour (PITR)</td></tr>
+      </table>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section">
+      <h2>Incident Response</h2>
+
+      <h3>1. Credential Leak</h3>
+      <p><strong>If API keys, service role key, or secrets are exposed:</strong></p>
+      <ol>
+        <li>Rotate compromised key immediately in provider dashboard</li>
+        <li>Update configuration files and secrets store</li>
+        <li>Revoke old key</li>
+        <li>Check audit logs for unauthorized access</li>
+        <li>Notify affected users if data may have been exposed</li>
+      </ol>
+
+      <h3>2. Database Corruption / Data Loss</h3>
+      <ol>
+        <li><strong>Stop writes:</strong> Temporarily disable write operations</li>
+        <li><strong>Restore from backup</strong></li>
+        <li><strong>Verify integrity</strong> with database statistics</li>
+        <li>Notify users of service disruption</li>
+      </ol>
+
+      <h3>3. DDoS / Brute Force Attack</h3>
+      <ul>
+        <li><strong>Rate limiting</strong> active via KV namespace</li>
+        <li><strong>Cloudflare protections:</strong> Under Attack mode, WAF rules, geo-blocking</li>
+        <li><strong>Review logs</strong> in Cloudflare analytics</li>
+      </ul>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section">
+      <h2>Security Checklist</h2>
+      <div class="checklist-item"><span class="check">&#10003;</span> <strong>HTTPS enforced</strong> &mdash; Cloudflare + HSTS</div>
+      <div class="checklist-item"><span class="check">&#10003;</span> <strong>Security headers</strong> &mdash; CSP, X-Frame-Options, X-Content-Type-Options</div>
+      <div class="checklist-item"><span class="check">&#10003;</span> <strong>RLS policies</strong> &mdash; All tables have RLS enabled</div>
+      <div class="checklist-item"><span class="check">&#10003;</span> <strong>Rate limiting</strong> &mdash; Login and mutation throttling</div>
+      <div class="checklist-item"><span class="check">&#10003;</span> <strong>Input validation</strong> &mdash; Server-side + DB constraints</div>
+      <div class="checklist-item"><span class="check">&#10003;</span> <strong>Error sanitization</strong> &mdash; Schema details stripped from errors</div>
+      <div class="checklist-item"><span class="uncheck">&#9711;</span> <strong>Backup test</strong> &mdash; Verify quarterly</div>
+      <div class="checklist-item"><span class="uncheck">&#9711;</span> <strong>Dependency audit</strong> &mdash; Pre-deploy audit</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section">
+      <h2>Key Contacts &amp; Escalation</h2>
+      <table>
+        <tr><th>Role</th><th>Responsible</th></tr>
+        <tr><td>Security Lead</td><td>DevOps Lead</td></tr>
+        <tr><td>Database Admin</td><td>Backend Dev</td></tr>
+        <tr><td>Incident Response</td><td>On-call rotation</td></tr>
+      </table>
+
+      <p style="margin-top:20px;">For security issues: email the team directly &mdash; do not file public GitHub issues.</p>
+    </div>
+
+    <footer>
+      <p>Chitragupta &mdash; Business Ledger &amp; Partnership Platform</p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Guide — Chitragupta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root { --bg: #0A0A0A; --fg: #FAFAFA; --muted: #1A1A1A; --muted-fg: #737373; --accent: #FF3D00; --accent-dim: rgba(255, 61, 0, 0.12); --border: #262626; --card: #0F0F0F; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body { font-family: 'Inter Tight', system-ui, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.7; min-height: 100vh; }
+    .noise-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 9999; opacity: 0.015; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"); }
+    .container { max-width: 800px; margin: 0 auto; padding: 48px 24px; }
+    .top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 48px; }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--fg); }
+    .brand-icon { color: var(--accent); font-size: 28px; }
+    .brand h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: -0.03em; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; color: var(--muted-fg); text-decoration: none; font-size: 14px; font-weight: 500; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.2s; }
+    .back-link:hover { color: var(--fg); border-color: var(--accent); background: var(--accent-dim); }
+    .back-link .material-icons-round { font-size: 18px; }
+    .page-header { margin-bottom: 40px; }
+    .page-header h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.2; margin-bottom: 8px; }
+    .section { margin-bottom: 32px; }
+    .section h2 { font-size: 18px; font-weight: 700; color: var(--accent); margin-bottom: 12px; letter-spacing: -0.02em; }
+    .section h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; margin-top: 20px; color: var(--fg); }
+    .section p { font-size: 14.5px; color: #ccc; margin-bottom: 12px; }
+    .section ol { list-style: none; counter-reset: step; padding: 0; margin-bottom: 12px; }
+    .section ol li { font-size: 14.5px; color: #ccc; padding: 4px 0 4px 28px; position: relative; counter-increment: step; }
+    .section ol li::before { content: counter(step) "."; position: absolute; left: 0; color: var(--accent); font-weight: 600; }
+    .section ul { list-style: none; padding: 0; margin-bottom: 12px; }
+    .section ul li { font-size: 14.5px; color: #ccc; padding: 6px 0 6px 24px; position: relative; }
+    .section ul li::before { content: "–"; position: absolute; left: 4px; color: var(--accent); }
+    .section strong { color: var(--fg); }
+    .section code { font-family: 'JetBrains Mono', monospace; background: var(--muted); padding: 2px 8px; border-radius: 4px; font-size: 13px; color: var(--accent); }
+    .section kbd { font-family: 'JetBrains Mono', monospace; background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 2px 7px; font-size: 12px; color: var(--fg); }
+    .section hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+    .section table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+    .section th { text-align: left; padding: 10px 14px; background: var(--muted); border: 1px solid var(--border); font-weight: 600; color: var(--fg); }
+    .section td { padding: 10px 14px; border: 1px solid var(--border); color: #ccc; }
+    .divider { height: 1px; background: var(--border); margin: 40px 0; }
+    .highlight-box { background: var(--accent-dim); border: 1px solid rgba(255, 61, 0, 0.2); border-radius: 8px; padding: 16px; margin: 16px 0; }
+    .highlight-box p { margin-bottom: 0; font-size: 14px; color: var(--fg); }
+    .highlight-box strong { color: var(--accent); }
+    footer { text-align: center; padding: 32px 0 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted-fg); }
+    @media (max-width: 640px) { .container { padding: 24px 16px; } .page-header h1 { font-size: 24px; } }
+  </style>
+</head>
+<body>
+  <div class="noise-overlay"></div>
+  <div class="container">
+    <div class="top-bar">
+      <a href="/dashboard.html" class="brand">
+        <span class="material-icons-round brand-icon">account_balance</span>
+        <h1>Chitragupta</h1>
+      </a>
+      <a href="/dashboard.html" class="back-link">
+        <span class="material-icons-round">arrow_back</span> Dashboard
+      </a>
+    </div>
+
+    <div class="page-header">
+      <h1>User Guide</h1>
+      <p style="font-size:15px; color:#ccc; margin-top:8px; line-height:1.7;">Chitragupta is a financial ledger and settlement engine for partnerships. It helps you and your business partners track income, expenses, investments, and withdrawals; auto-calculate settlements; generate GST/TDS compliance reports; and manage your business finances together. Access Chitragupta entirely through your web browser.</p>
+    </div>
+
+    <div class="section">
+      <h2>Getting Started</h2>
+
+      <h3>Creating Your Account</h3>
+      <ol>
+        <li>Go to the Chitragupta URL in your web browser.</li>
+        <li>Click <strong>Sign Up</strong> and enter your email, password, and business name.</li>
+        <li>You are automatically set as the <strong>OWNER</strong> of a new organization.</li>
+        <li>Your organization starts on the <strong>FREE plan</strong> (up to 100 transactions, 5 members).</li>
+      </ol>
+
+      <h3>Logging In</h3>
+      <ol>
+        <li>Go to the login page and enter your email and password.</li>
+        <li>After successful login, you will see the main dashboard with five summary charts and recent activity.</li>
+        <li>If you have enabled 2FA, you will be prompted for a one-time code after login.</li>
+      </ol>
+
+      <h3>Browser Requirements</h3>
+      <ul>
+        <li>Chrome, Firefox, Edge, or Safari (latest version).</li>
+        <li>Internet connection required.</li>
+        <li>The app can be installed as a PWA for offline access to cached data.</li>
+      </ul>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section">
+      <h2>Key Features</h2>
+
+      <ul>
+        <li><strong>Transaction Management</strong> — Record income, expenses, investments, and withdrawals. Supports custom transaction dates, CSV batch import (up to 100 at once), recurring transactions, and soft-delete with undo.</li>
+        <li><strong>Partner Management</strong> — Add partners with ownership percentages (must total 100%). Support for silent partners (no portal access) and email invitations for active partners.</li>
+        <li><strong>Settlement Engine</strong> — Auto-calculate who owes what. Dual-ledger system separates daily operational balances from profit/withdrawal tracking. Use Quick Settle for instant checkpoint settlements.</li>
+        <li><strong>GST & TDS Compliance</strong> — Configure GSTIN, auto-calculate CGST/SGST/IGST on transactions, generate GSTR-1/GSTR-3B exports, and record TDS deductions under applicable sections (194C, 194H, 194I, 194J).</li>
+        <li><strong>Dashboard & Reports</strong> — 10 views including summary dashboard with 5 charts, P&L reports (monthly/quarterly/yearly), partner summary YTD, custom reports with filters, and invoice generation with PDF download.</li>
+        <li><strong>Approvals & Workflow</strong> — Create approval requests for transactions, budgets, partner invites, and settlements. Approve/reject with full audit trail.</li>
+        <li><strong>Budget Tracking</strong> — Set budget limits with alert thresholds. Get notified when spending approaches or exceeds limits.</li>
+        <li><strong>Recurring Transactions</strong> — Set up daily, weekly, monthly, or yearly recurring transactions. The system auto-generates them on schedule.</li>
+        <li><strong>Audit Log</strong> — Every change is logged. View a filterable audit trail of all actions in your organization.</li>
+      </ul>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section">
+      <h2>Common Tasks</h2>
+
+      <h3>1. Record an Income or Expense</h3>
+      <ol>
+        <li>Click <strong>+ New Transaction</strong> in the top header (or press <kbd>Ctrl+N</kbd>).</li>
+        <li>Select the type: <strong>Income</strong>, <strong>Expense</strong>, <strong>Investment</strong>, or <strong>Withdrawal</strong>.</li>
+        <li>Fill in the amount, date, description, and category/service.</li>
+        <li>For income transactions, you can split revenue and cost amounts if using Silent Partner mode.</li>
+        <li>Optionally, use the <strong>Handshake</strong> icon to assign the transaction to specific partners.</li>
+        <li>Click <strong>Save</strong>. The transaction appears immediately in the list and updates the dashboard.</li>
+      </ol>
+
+      <h3>2. Add a Partner & Set Ownership</h3>
+      <ol>
+        <li>Go to <strong>Partners & Split</strong> from the navigation.</li>
+        <li>Click <strong>Add Partner</strong>.</li>
+        <li>Enter the partner's name and ownership percentage.</li>
+        <li>To invite an active partner, choose <strong>Invite by Email</strong> — they will receive a portal access invitation.</li>
+        <li>For passive investors, add them as a <strong>Silent Partner</strong> (no portal access needed).</li>
+        <li>Ownership percentages across all partners must total exactly 100%. The system validates this before saving.</li>
+      </ol>
+
+      <h3>3. Run a Settlement</h3>
+      <ol>
+        <li>Go to <strong>Settlements</strong> from the navigation.</li>
+        <li>Click <strong>Calculate Balances</strong> to see current outstanding amounts between partners.</li>
+        <li>Review the operational ledger (daily expense sharing) and profit/withdrawal ledger (capital earnings).</li>
+        <li>Click <strong>Run Settlement</strong> to execute the settlement and clear balances.</li>
+        <li>Use <strong>Quick Settle</strong> for immediate checkpoint settlements between specific partners.</li>
+        <li>To automate, set up an <strong>Auto-Settlement Schedule</strong> (e.g., weekly, monthly) from the same page.</li>
+      </ol>
+
+      <h3>4. Generate GST or TDS Reports</h3>
+      <ol>
+        <li>Go to <strong>Tax & Compliance</strong> from the navigation.</li>
+        <li>In <strong>GST Settings</strong>, configure your business GSTIN and default HSN/SAC codes per service.</li>
+        <li>To generate GSTR-1 or GSTR-3B, click <strong>Export</strong> and choose JSON or CSV format.</li>
+        <li>For TDS, go to the <strong>TDS</strong> tab, record deductions under the appropriate section.</li>
+        <li>View the <strong>Tax Summary</strong> for a quarterly breakup of all tax liabilities.</li>
+      </ol>
+
+      <h3>5. Create & Send an Invoice</h3>
+      <ol>
+        <li>Go to <strong>Transactions</strong> and find the sale/service transaction you want to invoice.</li>
+        <li>Click the <strong>Invoice</strong> action button on that row.</li>
+        <li>Review the auto-populated invoice with your business details, GSTIN, and line items.</li>
+        <li>Click <strong>Generate Invoice</strong> — the system assigns an invoice number.</li>
+        <li>Download the invoice as a <strong>PDF</strong> to share with your client.</li>
+      </ol>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section">
+      <h2>Keyboard Shortcuts</h2>
+      <table>
+        <tr><th>Shortcut</th><th>Action</th></tr>
+        <tr><td><kbd>Ctrl+N</kbd></td><td>New transaction</td></tr>
+        <tr><td><kbd>Ctrl+F</kbd></td><td>Focus search</td></tr>
+        <tr><td><kbd>Escape</kbd></td><td>Close modal</td></tr>
+      </table>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section">
+      <h2>Subscription Plans</h2>
+      <table>
+        <tr><th>Tier</th><th>Monthly</th><th>Annual</th><th>Transactions</th><th>Members</th><th>Features</th></tr>
+        <tr><td><strong>FREE</strong></td><td>₹0</td><td>₹0</td><td>100</td><td>5</td><td>Reports, CSV Import, GST</td></tr>
+        <tr><td><strong>STARTER</strong></td><td>₹499</td><td>₹4,999</td><td>1,000</td><td>10</td><td>+ TDS, Priority Support</td></tr>
+        <tr><td><strong>PRO</strong></td><td>₹1,499</td><td>₹14,999</td><td>Unlimited</td><td>Unlimited</td><td>+ API, Dedicated Support</td></tr>
+      </table>
+      <p>Check your current plan and usage under <strong>Settings</strong> &rarr; <strong>Subscription & Plan</strong>.</p>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section">
+      <h2>Troubleshooting</h2>
+      <table>
+        <tr><th>Issue</th><th>Likely Cause</th><th>Solution</th></tr>
+        <tr><td>Cannot log in</td><td>Wrong email/password</td><td>Use the <strong>Forgot Password</strong> link to reset.</td></tr>
+        <tr><td>Session expired</td><td>30 min inactivity</td><td>Log in again. Open transactions are saved as drafts.</td></tr>
+        <tr><td>Ownership won't save</td><td>Percentages don't total 100%</td><td>Adjust partner percentages to sum to exactly 100%.</td></tr>
+        <tr><td>Settlement amounts look wrong</td><td>Silent partner included in operational calc</td><td>Check Settings for the Silent Partner toggle. Silent partners are excluded from expense sharing.</td></tr>
+        <tr><td>Transaction limit reached</td><td>Free plan cap (100 txns)</td><td>Upgrade to STARTER or PRO from Settings &rarr; Subscription.</td></tr>
+        <tr><td>2FA code not working</td><td>Time sync issue</td><td>Ensure your phone's clock is set to automatic network time.</td></tr>
+        <tr><td>CSV import fails</td><td>File format mismatch</td><td>Ensure your CSV has the correct column headers. Download the template from the import dialog.</td></tr>
+      </table>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section">
+      <h2>Support</h2>
+      <ul>
+        <li>Check <strong>Settings</strong> &rarr; <strong>Help</strong> for in-app guidance.</li>
+        <li>For account or billing issues, contact the organization owner.</li>
+        <li>For technical support on paid plans (STARTER and above), use the <strong>Help</strong> button in the header to submit a ticket.</li>
+        <li>API users on the PRO plan can refer to the API documentation at the <code>/api/docs</code> endpoint.</li>
+      </ul>
+    </div>
+
+    <footer>
+      <p>Chitragupta &mdash; Business Ledger &amp; Partnership Platform</p>
+    </footer>
+  </div>
+</body>
+</html>

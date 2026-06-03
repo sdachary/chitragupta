@@ -72,6 +72,10 @@ app.get('/api/docs', (c) => {
   return c.redirect('/api-docs.html');
 });
 
+app.get('/terms', (c) => c.redirect('/terms.html'));
+app.get('/privacy', (c) => c.redirect('/privacy.html'));
+app.get('/guide', (c) => c.redirect('/guide.html'));
+
 app.get('/openapi.json', async (c) => {
   const file = await c.env.ASSETS.fetch(new Request(`${c.req.url}openapi.json`));
   return new Response(file.body, {
