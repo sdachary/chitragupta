@@ -689,7 +689,7 @@ export function registerUserRoutes(app) {
   // ════════════════════════════════════════════════════════════════════════
 
   // Record a compute transaction from Karma
-  app.post('/api/v1/karma/transaction', authMiddleware, async (c) => {
+  app.post('/api/v1/karma/transaction', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
       const limitErr = await subscriptionLimitCheck(c, 'transactions');
       if (limitErr) return limitErr;

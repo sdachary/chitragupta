@@ -74,20 +74,25 @@ export async function checkOrgLimit(env, orgId, resource) {
 }
 
 async function checkSubscriptionStatus(env, orgId) {
-  const db = getSupabaseAdmin(env) || getSupabase(env)
-  const { data } = await db
-    .from('businesses')
-    .select('subscription_status, subscription_period_end')
-    .eq('id', orgId)
-    .single()
-  if (!data) return true
+  try {
+    const db = getSupabaseAdmin(env) || getSupabase(env)
+    const { data } = await db
+      .from('businesses')
+      .select('subscription_status, subscription_period_end')
+      .eq('id', orgId)
+      .single()
+    if (!data) return true
 
-  if (data.subscription_status === 'canceled') return false
-  if (data.subscription_status === 'past_due' &&
-      data.subscription_period_end &&
-      new Date(data.subscription_period_end) < new Date()) return false
+    if (data.subscription_status === 'canceled') return false
+    if (data.subscription_status === 'past_due' &&
+        data.subscription_period_end &&
+        new Date(data.subscription_period_end) < new Date()) return false
 
-  return true
+    return true
+  } catch (err) {
+    console.error('[subscription] checkSubscriptionStatus error:', err)
+    return true
+  }
 }
 
 export async function subscriptionLimitCheck(c, resource) {

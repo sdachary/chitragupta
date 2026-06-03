@@ -509,7 +509,7 @@ export function registerComplianceRoutes(app) {
     return c.json({ transactions: data, total: count || data.length, page, pageSize });
   });
 
-  app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, async (c) => {
+  app.post('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), async (c) => {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     let insertedId = null;
     let insertedData = null;
