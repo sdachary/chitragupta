@@ -1,0 +1,1 @@
+-- Migration 20260602002 (from shared supabase, already applied on remote)
