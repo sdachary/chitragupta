@@ -157,6 +157,7 @@ async function init() {
         state.shopEnabled = orgDetails.shopEnabled;
         localStorage.setItem('shopEnabled', String(orgDetails.shopEnabled));
       }
+      (window as any).checkOnboarding?.();
     } catch (e) {
       console.error('Failed to load organization details:', e);
     }

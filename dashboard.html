@@ -1889,6 +1889,33 @@
     </div>
   </div>
 
+  <!-- Onboarding Overlay -->
+  <div id="onboarding-overlay" style="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;">
+    <div style="background:var(--cardBg,#1a1a1e);border-radius:16px;padding:2rem;max-width:28rem;width:calc(100% - 2rem);margin:0 1rem;box-shadow:0 25px 60px rgba(0,0,0,0.5);">
+      <div id="onboarding-step-1">
+        <h2 style="font-size:1.25rem;font-weight:700;margin-bottom:0.5rem;color:var(--foreground,#fff);">Welcome to Chitragupta!</h2>
+        <p style="color:var(--mutedForeground,#a1a1aa);margin-bottom:1.5rem;">Track your expenses, manage members, and stay compliant.</p>
+        <div style="margin-bottom:1.5rem;">
+          <label style="display:block;font-size:0.875rem;font-weight:500;color:var(--foreground,#fff);margin-bottom:0.25rem;">Organization Name</label>
+          <input id="onboard-org-name" style="width:100%;border:1px solid var(--border,#27272a);border-radius:8px;padding:0.5rem 0.75rem;background:var(--background,#000);color:var(--foreground,#fff);margin-bottom:1rem;" placeholder="My Business" />
+          <label style="display:block;font-size:0.875rem;font-weight:500;color:var(--foreground,#fff);margin-bottom:0.25rem;">Your Role</label>
+          <select id="onboard-role" style="width:100%;border:1px solid var(--border,#27272a);border-radius:8px;padding:0.5rem 0.75rem;background:var(--background,#000);color:var(--foreground,#fff);">
+            <option value="owner">Owner</option>
+            <option value="accountant">Accountant</option>
+            <option value="member">Member</option>
+          </select>
+        </div>
+        <button onclick="completeOnboarding()" style="width:100%;padding:0.75rem;border-radius:12px;font-weight:700;border:none;background:var(--primary,#6366f1);color:#fff;cursor:pointer;">Continue</button>
+        <button onclick="dismissOnboarding()" style="width:100%;font-size:0.875rem;padding:0.5rem;margin-top:0.5rem;background:none;border:none;color:var(--mutedForeground,#a1a1aa);cursor:pointer;">Skip</button>
+      </div>
+      <div id="onboarding-step-2" style="display:none;">
+        <h2 style="font-size:1.25rem;font-weight:700;margin-bottom:0.5rem;color:var(--foreground,#fff);">You're all set!</h2>
+        <p style="color:var(--mutedForeground,#a1a1aa);margin-bottom:1.5rem;">Start by creating your first transaction.</p>
+        <button onclick="dismissOnboarding()" style="width:100%;padding:0.75rem;border-radius:12px;font-weight:700;border:none;background:var(--primary,#6366f1);color:#fff;cursor:pointer;">Get Started</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Consent Banner -->
   <div id="consent-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;background:var(--cardBg, #18181b);border-top:1px solid var(--border, #27272a);padding:0.75rem 1.5rem;z-index:9999;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:0.8125rem;">
     <span style="color:var(--mutedForeground, #a1a1aa);">
@@ -1898,7 +1925,46 @@
     <button class="btn btn-sm btn-primary" id="consent-accept-btn" style="white-space:nowrap;">Got it</button>
   </div>
 
-    <script type="module" src="src/ts/app.ts"></script>
+  <script>
+    async function checkOnboarding() {
+      try {
+        const orgId = localStorage.getItem('organizationId');
+        if (!orgId || localStorage.getItem('onboarding_dismissed')) return;
+        const token = localStorage.getItem('token');
+        const resp = await fetch('/api/v1/organizations/' + orgId, {
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+        });
+        if (!resp.ok) return;
+        const org = await resp.json();
+        if (org.usage && org.usage.transactions === 0) {
+          document.getElementById('onboarding-overlay').style.display = 'flex';
+        }
+      } catch (e) {
+        console.error('Onboarding check failed:', e);
+      }
+    }
+
+    function completeOnboarding() {
+      document.getElementById('onboarding-step-1').style.display = 'none';
+      document.getElementById('onboarding-step-2').style.display = 'block';
+      const name = document.getElementById('onboard-org-name').value;
+      if (name) {
+        const orgId = localStorage.getItem('organizationId');
+        const token = localStorage.getItem('token');
+        fetch('/api/v1/organizations/' + orgId, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ name: name })
+        }).catch(function() {});
+      }
+    }
+
+    function dismissOnboarding() {
+      document.getElementById('onboarding-overlay').style.display = 'none';
+      localStorage.setItem('onboarding_dismissed', 'true');
+    }
+  </script>
+  <script type="module" src="src/ts/app.ts"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
