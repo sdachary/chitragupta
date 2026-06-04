@@ -747,3 +747,19 @@ GRANT ALL ON chitragupta.error_logs TO service_role;
 SELECT 'Migration complete: error_logs moved to chitragupta schema' AS status;
 
 NOTIFY pgrst, 'reload config';
+
+-- ==========================================
+-- FILE: 20260604_partner_gstin.sql
+-- ==========================================
+
+SET search_path TO chitragupta, public;
+
+-- Partner GSTIN support
+ALTER TABLE chitragupta.business_members
+ADD COLUMN IF NOT EXISTS gstin TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_business_members_gstin ON chitragupta.business_members(gstin);
+
+SELECT 'Migration complete: partner GSTIN column added' AS status;
+
+NOTIFY pgrst, 'reload config';

@@ -29,6 +29,7 @@ export interface Member {
   role: string;
   ownership_percentage: number;
   is_silent?: boolean;
+  gstin?: string;
 }
 
 export interface PaginatedResponse {

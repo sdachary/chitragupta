@@ -854,6 +854,91 @@ export function registerAuthRoutes(app) {
     }
   });
 
+  // --- E-Invoice ---
+  app.post('/api/v1/organizations/:org_id/transactions/:txn_id/e-invoice',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    async (c) => {
+      const { org_id, txn_id } = c.req.param()
+      const db = getSupabaseAdmin(c.env) || getSupabase(c)
+
+      const { data: txn } = await db
+        .from('transactions')
+        .select('*, business:businesses(name, gstin)')
+        .eq('id', txn_id)
+        .single()
+
+      if (!txn) return c.json({ error: { code: 'NOT_FOUND', message: 'Transaction not found' } }, 404)
+
+      if (!txn.hsn_sac_code || !txn.gst_rate) {
+        return c.json({ error: { code: 'VALIDATION_ERROR', message: 'Transaction missing GST details. Set HSN/SAC code and GST rate first.' } }, 400)
+      }
+
+      try {
+        const response = await fetch(`${c.env.SUPABASE_URL}/functions/v1/e-invoice`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${c.env.SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+          body: JSON.stringify({
+            action: 'generate_irn',
+            transaction_id: txn_id,
+            merchant_gstin: txn.business?.gstin || '',
+            customer_gstin: txn.customer_gstin || '',
+            items: [{ name: txn.description || 'Service', hsn: txn.hsn_sac_code, qty: 1, rate: txn.amount, gst: txn.gst_rate }],
+            total: Number(txn.amount) + Number(txn.cgst_amount || 0) + Number(txn.sgst_amount || 0) + Number(txn.igst_amount || 0),
+          }),
+        })
+
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error || 'E-invoice generation failed')
+
+        await db.from('transactions').update({
+          irn: result.irn,
+          irn_generated_at: new Date().toISOString(),
+        }).eq('id', txn_id)
+
+        return c.json({ success: true, irn: result.irn, ack_no: result.ack_no })
+      } catch (err) {
+        return c.json({ error: { code: 'EINVOICE_ERROR', message: err.message } }, 502)
+      }
+    }
+  )
+
+  // --- E-Way Bill ---
+  app.post('/api/v1/organizations/:org_id/transactions/:txn_id/e-waybill',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    async (c) => {
+      const { org_id, txn_id } = c.req.param()
+      const db = getSupabaseAdmin(c.env) || getSupabase(c)
+      const body = await c.req.json()
+
+      const response = await fetch(`${c.env.SUPABASE_URL}/functions/v1/e-invoice`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${c.env.SUPABASE_SERVICE_ROLE_KEY}`,
+        },
+        body: JSON.stringify({
+          action: 'generate_ewaybill',
+          transaction_id: txn_id,
+          vehicle_number: body.vehicle_number,
+          transporter_name: body.transporter_name,
+          distance: body.distance,
+        }),
+      })
+
+      const result = await response.json()
+      if (!response.ok) return c.json({ error: { code: 'EWAYBILL_ERROR', message: result.error } }, 502)
+
+      return c.json({ success: true, ewaybill_number: result.ewaybill_number })
+    }
+  )
+
   app.get('/api/v1/organizations/:org_id/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -924,6 +1009,48 @@ export function registerAuthRoutes(app) {
     const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
       return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   });
+
+  // --- GST Config ---
+  app.post('/api/v1/organizations/:org_id/gst-config',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    async (c) => {
+      const orgId = c.get('organizationId')
+      const db = getSupabaseAdmin(c.env) || getSupabase(c)
+      const body = await c.req.json()
+
+      const { data, error } = await db
+        .from('organization_gst_config')
+        .upsert({
+          organization_id: orgId,
+          ...body
+        }, { onConflict: 'organization_id' })
+        .select()
+        .single()
+
+      if (error) return c.json({ error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return c.json({ gst_config: data })
+    }
+  )
+
+  app.get('/api/v1/organizations/:org_id/gst-config',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    async (c) => {
+      const orgId = c.get('organizationId')
+      const db = getSupabaseAdmin(c.env) || getSupabase(c)
+
+      const { data } = await db
+        .from('organization_gst_config')
+        .select('*')
+        .eq('organization_id', orgId)
+        .single()
+
+      return c.json({ gst_config: data || null })
+    }
+  )
 
   app.get('/api/v1/organizations/:org_id/settlements/calculate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
@@ -1148,7 +1275,8 @@ export function registerAuthRoutes(app) {
       const { data, error } = await db.from('business_members').insert({
         business_id: orgId, user_id: userId,
         member_name: body.partnerName, role: body.role || 'MEMBER',
-        ownership_percentage: body.ownership, is_silent: body.is_silent || false
+        ownership_percentage: body.ownership, is_silent: body.is_silent || false,
+        gstin: body.gstin || null
       }).select().single();
 
     return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);

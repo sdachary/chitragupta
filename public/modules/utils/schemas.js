@@ -221,8 +221,9 @@ export const InvitePartnerSchema = z.object({
   partnerName: z.string().min(1, 'Partner name required'),
   ownership: z.number().min(0).max(100).default(0),
   role: z.string().default('MEMBER'),
-  is_silent: z.boolean().default(false)
-});
+  is_silent: z.boolean().default(false),
+  gstin: z.string().optional().nullable(),
+})
 
 export function generateInvoiceNumber() {
   const now = new Date();

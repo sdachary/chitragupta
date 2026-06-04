@@ -229,6 +229,20 @@ export function initComplianceListeners() {
     localStorage.setItem('defaultHsnSac', hsn);
     localStorage.setItem('defaultGstRate', rate);
 
+    // Save to server
+    try {
+      const orgId = localStorage.getItem('organizationId');
+      if (orgId) {
+        await api.put(`/v1/organizations/${orgId}/gst-config`, {
+          gstin: gstin || null,
+          default_hsn_sac: hsn || null,
+          default_gst_rate: Number(rate) || null
+        });
+      }
+    } catch (e) {
+      console.warn('Failed to save GST config to server:', e);
+    }
+
     showToast('GST Settings saved', 'success');
     renderTaxSummary();
   });

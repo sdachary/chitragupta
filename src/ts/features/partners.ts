@@ -37,12 +37,13 @@ export function renderPartners(containerId: string = 'partners-list') {
     const withdrawn = partnerTxns.filter(t => t.type === 'withdrawal').reduce((acc, t) => acc + Number(t.amount), 0);
     
     const silentBadge = m.is_silent ? '<span class="gst-badge" style="margin-left:6px;font-size:0.6rem;">SILENT</span>' : '';
+    const gstinBadge = m.gstin ? `<span class="gst-badge" style="margin-left:6px;font-size:0.6rem;background:var(--glow-info);border-color:var(--info);color:var(--info);">GST: ${m.gstin}</span>` : '';
     html += `
        <div class="partner-card" data-id="${m.id}">
          <div class="partner-header">
            <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
            <div>
-             <div class="partner-name-display">${m.member_name}${silentBadge}</div>
+             <div class="partner-name-display">${m.member_name}${silentBadge}${gstinBadge}</div>
              <div class="partner-role">${m.role} (${m.ownership_percentage}%)</div>
            </div>
          </div>
@@ -89,6 +90,8 @@ export async function openEditPartnerModal(partnerId: string) {
   (form.querySelector('#editPartnerName') as HTMLInputElement).value = partner.member_name;
   (form.querySelector('#editPartnerOwnership') as HTMLInputElement).value = partner.ownership_percentage.toString();
   (form.querySelector('#editPartnerRole') as HTMLSelectElement).value = partner.role;
+  const gstinEl = form.querySelector('#editPartnerGstin') as HTMLInputElement;
+  if (gstinEl) gstinEl.value = partner.gstin || '';
 
   openModal('modal-edit-partner');
 }
@@ -120,10 +123,13 @@ export function initPartnerListeners() {
     try {
       setLoading(true);
       const organizationId = localStorage.getItem('organizationId');
+      const gstin = (document.getElementById('partner-gstin') as HTMLInputElement)?.value;
+
       const payload: any = {
         partnerName: name.value,
         ownership: Number(ownership.value),
-        is_silent: isSilent
+        is_silent: isSilent,
+        gstin: gstin || undefined
       };
       if (!isSilent) {
         payload.email = email.value;
@@ -155,11 +161,14 @@ export function initPartnerListeners() {
 
     try {
       setLoading(true);
+      const gstin = (document.getElementById('editPartnerGstin') as HTMLInputElement)?.value;
+
       const organizationId = localStorage.getItem('organizationId');
       await api.patch(`/v1/organizations/${organizationId}/members/${partnerId}`, {
         member_name: name.value,
         ownership_percentage: Number(ownership.value),
-        role: role.value
+        role: role.value,
+        gstin: gstin || null
       });
 
       showToast('Partner updated successfully', 'success');

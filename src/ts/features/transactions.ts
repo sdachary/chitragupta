@@ -69,6 +69,7 @@ export function renderTransactionList(txns: Transaction[], container: HTMLElemen
     const partnerName = t.partner?.member_name || 'Shop';
     const serviceName = t.service?.name ? `<span class="txn-service-tag">${escHtml(t.service.name)}</span>` : '';
     const gstInfo = state.gstEnabled && t.hsn_sac_code ? `<span class="txn-service-tag gst-badge-small">GST</span>` : '';
+    const isB2b = state.gstEnabled && t.hsn_sac_code && t.gst_rate && t.customer_name;
     const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${escHtml(t.customer_name)}</span>` : '';
     const refinementClass = t.needs_refinement ? 'needs-refinement' : '';
     const refinementBadge = t.needs_refinement ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);">NEEDS REFINEMENT</span>' : '';
@@ -96,6 +97,8 @@ export function renderTransactionList(txns: Transaction[], container: HTMLElemen
         ${canManage ? `
           <div class="txn-actions">
             <button class="icon-btn quick-settle-btn" title="Quick Settle Share"><span class="material-icons-round">handshake</span></button>
+            ${isB2b ? `<button class="icon-btn einvoice-btn" title="Generate E-Invoice" data-id="${t.id}"><span class="material-icons-round">receipt</span></button>` : ''}
+            ${state.gstEnabled && t.hsn_sac_code ? `<button class="icon-btn ewaybill-btn" title="Generate E-Way Bill" data-id="${t.id}"><span class="material-icons-round">local_shipping</span></button>` : ''}
             <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
             <button class="icon-btn delete-txn-btn" title="Delete"><span class="material-icons-round">delete</span></button>
           </div>
@@ -139,6 +142,55 @@ export function renderTransactionList(txns: Transaction[], container: HTMLElemen
         }
       });
     });
+
+    container.querySelectorAll('.einvoice-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = (e.currentTarget as HTMLElement).dataset.id;
+        if (id) generateEInvoice(id);
+      });
+    });
+
+    container.querySelectorAll('.ewaybill-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = (e.currentTarget as HTMLElement).dataset.id;
+        if (id) generateEWayBill(id);
+      });
+    });
+  }
+}
+
+export async function generateEInvoice(txnId: string) {
+  const orgId = localStorage.getItem('organizationId');
+  try {
+    const result: any = await api.post(`/v1/organizations/${orgId}/transactions/${txnId}/e-invoice`);
+    if (result.irn) {
+      showToast('E-Invoice generated: ' + result.irn);
+      loadAllTransactions();
+    }
+  } catch (e: any) {
+    showToast('E-Invoice failed: ' + (e.message || 'Unknown error'));
+  }
+}
+
+export async function generateEWayBill(txnId: string) {
+  const vehicleNumber = prompt('Enter vehicle number:');
+  if (!vehicleNumber) return;
+
+  const transporterName = prompt('Enter transporter name (optional):');
+
+  const orgId = localStorage.getItem('organizationId');
+  try {
+    const result: any = await api.post(`/v1/organizations/${orgId}/transactions/${txnId}/e-waybill`, {
+      vehicle_number: vehicleNumber,
+      transporter_name: transporterName || undefined
+    });
+    if (result.ewaybill_number) {
+      showToast('E-Way Bill generated: ' + result.ewaybill_number);
+    }
+  } catch (e: any) {
+    showToast('E-Way Bill failed: ' + (e.message || 'Unknown error'));
   }
 }
 
