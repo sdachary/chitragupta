@@ -190,6 +190,9 @@ export function registerUserRoutes(app) {
         current_spent: 0
       }).select().single();
       if (error) throw error;
+      // TODO: Wire budget threshold email notification
+      // Check if alert_channels includes 'email' and threshold is exceeded
+      // then send email via sendEmail() to org members
       return c.json(data, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);

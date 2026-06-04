@@ -507,6 +507,17 @@ export function registerAuthRoutes(app) {
         new_values: { email, role }
       });
 
+      if (email) {
+        const { sendEmail } = await import('../utils/email.js');
+        sendEmail(c.env, {
+          to: email,
+          subject: "You've been invited to Chitragupta",
+          html: `<p>You've been invited to join an organization on Chitragupta.</p>
+<p>Use invite code: <strong>${data.code}</strong></p>
+<p>Sign up at: ${c.env.APP_URL || 'https://chitragupta.app'}</p>`
+        });
+      }
+
       return c.json({ inviteCode: data.code, expiresAt: data.expires_at, email }, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);

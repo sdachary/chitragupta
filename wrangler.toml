@@ -7,6 +7,9 @@ compatibility_flags = ["nodejs_compat"]
 SUPABASE_URL = "https://facurlopyzmmrjnllsnd.supabase.co"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
+RESEND_API_KEY = ""
+EMAIL_FROM = "noreply@chitragupta.app"
+APP_URL = "https://chitragupta.app"
 
 
 [[kv_namespaces]]

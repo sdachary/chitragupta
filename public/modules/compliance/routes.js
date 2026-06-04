@@ -1124,10 +1124,18 @@ export function registerComplianceRoutes(app) {
     const { data: schedules } = await db.from('scheduled_reports').select('*').eq('is_active', true);
 
     const results = [];
+    const { sendEmail } = await import('../utils/email.js');
     for (const schedule of (schedules || [])) {
       const now = new Date();
       const period = now.toISOString().slice(0, 7);
       const report = await generateComplianceReport(c.env, schedule.organization_id, schedule.report_type, period, schedule.id);
+      for (const email of schedule.email_to || []) {
+        sendEmail(c.env, {
+          to: email,
+          subject: `Report: ${schedule.report_type}`,
+          html: `<p>Your scheduled report "${schedule.report_type}" is ready.</p><p>View it in your dashboard.</p>`
+        });
+      }
       results.push({ schedule_id: schedule.id, success: !!report });
     }
 
