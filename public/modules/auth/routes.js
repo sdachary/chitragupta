@@ -182,13 +182,37 @@ export function registerAuthRoutes(app) {
           headers: { 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
         });
         const allUsers = await checkRes.json();
-        const exists = allUsers?.users?.some(u => u.email === email);
-        if (!exists) {
-          await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users`, {
+        const authUser = allUsers?.users?.find(u => u.email === email);
+        if (!authUser) {
+          const createRes = await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
             body: JSON.stringify({ email, password, email_confirm: true }),
           });
+          const created = await createRes.json();
+          if (created?.id) {
+            const meta = created.app_metadata || {};
+            const registeredApps = meta.registered_apps || [];
+            if (!registeredApps.includes('chitragupta')) {
+              registeredApps.push('chitragupta');
+            }
+            await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users/${created.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
+              body: JSON.stringify({ app_metadata: { ...meta, registered_apps: registeredApps } }),
+            });
+          }
+        } else {
+          const meta = authUser.app_metadata || {};
+          const registeredApps = meta.registered_apps || [];
+          if (!registeredApps.includes('chitragupta')) {
+            registeredApps.push('chitragupta');
+            await fetch(`${c.env.SUPABASE_URL}/auth/v1/admin/users/${authUser.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', 'apikey': serviceKey, 'Authorization': `Bearer ${serviceKey}` },
+              body: JSON.stringify({ app_metadata: { ...meta, registered_apps: registeredApps } }),
+            });
+          }
         }
       } catch (_e) {}
 
