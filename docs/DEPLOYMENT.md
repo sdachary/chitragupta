@@ -1,70 +1,129 @@
----
-project: chitragupta
-type: 
-status: active
-priority: medium
-tags: [project/chitragupta]
----
+# Deployment Guide
 
-# Chitragupta: Unified Cloudflare Deployment Guide
+## Prerequisites
 
-Chitragupta is now a **unified Cloudflare Pages project**. This means your Frontend (Vite) and Backend (Hono Worker) are deployed together as a single unit.
-
-## 1. Prerequisites
-- [x] A [Cloudflare account](https://dash.cloudflare.com/sign-up).
-- [x] Code pushed to your **GitHub repository**.
-- [x] [Supabase project](https://supabase.com/) credentials.
+- Node.js 18+
+- Wrangler CLI (`npm install -g wrangler`)
+- Supabase account (shared project: `facurlopyzmmrjnllsnd.supabase.co`)
+- Cloudflare account
 
 ---
 
-## 2. Deploy to Cloudflare Pages
+## Environment Variables
 
-1.  **Create New Project**:
-    - Go to **Workers & Pages** > **Create** > **Pages** > **Connect to Git**.
-    - Select your repository.
-2.  **Build Settings**:
-    - **Project Name**: `chitragupta` (or your preferred name).
-    - **Root Directory**: `services/syncledger`
-    - **Framework Preset**: `Vite`
-    - **Build Command**: `npm install && npm run build`
-    - **Build Output Directory**: `dist`
-3.  **Environment Variables**:
-    Go to **Settings > Variables > Production** and add:
-    
-    | Variable Name | Description | Example |
-    | :--- | :--- | :--- |
-    | `VITE_API_URL` | Frontend API endpoint | `/api` (or fully qualified URL) |
-    | `SUPABASE_URL` | Your Supabase Project URL | `https://xyz.supabase.co` |
-    | `SUPABASE_ANON_KEY` | Supabase Public Key | `your-anon-key` |
-    | `SUPABASE_SERVICE_ROLE_KEY`| Supabase Service Key | `your-service-role-key` |
-    | `SUPABASE_SCHEMA` | (Optional) Private Schema | `public` (default) |
-    | `JWT_SECRET` | Secure Random String | `openssl rand -base64 32` |
-    | `JWT_REFRESH_SECRET` | Secure Random String | `openssl rand -base64 32` |
+### Required (set as Cloudflare Pages secrets)
 
-    > [!IMPORTANT]
-    > For the **Backend** to work, you MUST set all `SUPABASE_*` and `JWT_*` variables in the Pages Dashboard. These are inherited by the `_worker.js` function.
-
-4.  **Finish**: Click **Save and Deploy**.
-
----
-
-## 🛠️ Development & Local Testing
-
-To run the entire platform locally:
 ```bash
-cd services/syncledger
+# Supabase
+wrangler pages secret put SUPABASE_URL
+wrangler pages secret put SUPABASE_ANON_KEY
+
+# Auth
+wrangler pages secret put JWT_SECRET
+wrangler pages secret put JWT_REFRESH_SECRET
+
+# SMTP for email invites
+wrangler pages secret put SMTP_HOST
+wrangler pages secret put SMTP_PORT
+wrangler pages secret put SMTP_USER
+wrangler pages secret put SMTP_PASSWORD
+wrangler pages secret put SMTP_FROM
+```
+
+### Non-sensitive (set in `wrangler.toml` `[vars]`)
+
+| Variable | Default |
+|----------|---------|
+| `SUPABASE_SCHEMA` | `chitragupta` |
+| `ENVIRONMENT` | `production` |
+
+### KV Namespaces
+
+| Binding | ID | Purpose |
+|---------|-----|---------|
+| `AUTH_KEYS` | `49ffb8f9475b4920b7985c460793a29e` | EdDSA key storage |
+| `CACHE` | `7161d251dfc142a6a66b92b84c5c71b6` | Rate limiting + caching |
+
+---
+
+## Build & Deploy
+
+```bash
+# 1. Install dependencies
 npm install
-npm run dev
+
+# 2. Build (Vite frontend + esbuild worker)
+npm run build
+
+# 3. Deploy to Cloudflare Pages
+npm run deploy
 ```
 
-To test the production build locally with Wrangler:
+### Preview Deployments
+
 ```bash
-npm run build
-npx wrangler pages dev dist
+# Deploy to preview environment
+wrangler pages deploy dist --branch=staging
 ```
 
 ---
 
-## 🛡️ Security
-- Enable **Row Level Security (RLS)** in Supabase.
-- Never commit your `.env` files or share secrets.
+## Database Migrations
+
+```bash
+# Push schema changes to Supabase
+supabase db push
+
+# Or apply manually
+psql "postgresql://..." -f migrations/001_complete_schema.sql
+```
+
+---
+
+## CI/CD Pipeline
+
+```yaml
+# .github/workflows/deploy.yml
+name: Deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm test
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run build
+      - run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+```
+
+---
+
+## Health Check
+
+```bash
+curl https://chitragupta.pages.dev/api/health
+# Expected: {"status":"ok","timestamp":"..."}
+```
+
+---
+
+## Troubleshooting
+
+| Issue | Solution |
+|-------|----------|
+| Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
+| 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set |
+| Auth fails (401) | Check JWT secrets match between auth service and worker |
+| KV errors | Verify KV namespace bindings in `wrangler.toml` |
+| Schema errors | Run migrations (`supabase db push`) |
