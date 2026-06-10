@@ -1104,6 +1104,20 @@ export function registerAuthRoutes(app) {
       // Normalize ownership among active members only (strips silent partner ownership)
       const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
       const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
+      // Integer paise distribution: ensures sum of shares always equals total (avoids 1-paise drift)
+      const distributeAmount = (total, mbrs, getWeight) => {
+        const totalPaise = Math.round(total * 100);
+        const weights = mbrs.map(getWeight);
+        const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
+        let distributed = 0;
+        const result = {};
+        mbrs.forEach((m, i) => {
+          const sharePaise = i < mbrs.length - 1 ? Math.floor(totalPaise * weights[i] / weightSum) : totalPaise - distributed;
+          result[m.id] = sharePaise / 100;
+          distributed += sharePaise;
+        });
+        return result;
+      };
 
       (members || []).forEach(m => {
         expensesPaid[m.id] = 0; revenueReceived[m.id] = 0; profitShares[m.id] = 0;
@@ -1135,28 +1149,31 @@ export function registerAuthRoutes(app) {
 
             if (!expSilent && revSilent) {
               // Condition 1: Active paid cost, Silent received revenue
-              activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+              const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+              activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
               balances[revenuePartner.id] -= revenue;
             } else if (expSilent && revSilent) {
               // Condition 2: Silent paid cost, Silent received revenue
-              activeMembers.forEach(am => { balances[am.id] += profit * activeWeight(am); });
+              const profitDist = distributeAmount(profit, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+              activeMembers.forEach(am => { balances[am.id] += profitDist[am.id]; });
               balances[revenuePartner.id] -= profit;
             } else if (!expSilent && !revSilent) {
               // Condition 3: Both active — no external settlement needed
             } else if (expSilent && !revSilent) {
               // Condition 4: Silent paid cost, Active received revenue
-              activeMembers.forEach(am => { balances[am.id] -= cost * activeWeight(am); });
+              const costDist = distributeAmount(cost, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+              activeMembers.forEach(am => { balances[am.id] -= costDist[am.id]; });
               balances[expensePartner.id] += cost;
             }
           } else if (expensePartner && !revenuePartner) {
             // Conditions 5/6: Someone paid cost, nobody received revenue
             const expenseVal = cost > 0 ? cost : amount;
+            const ownDist = distributeAmount(expenseVal, members, m => Number(m.ownership_percentage || 0));
             members.forEach(m => {
-              const share = expenseVal * (Number(m.ownership_percentage || 0) / 100);
               if (m.id === expensePartner.id) {
-                balances[m.id] += expenseVal - share;
+                balances[m.id] += expenseVal - ownDist[m.id];
               } else {
-                balances[m.id] -= share;
+                balances[m.id] -= ownDist[m.id];
               }
             });
           } else if (!expensePartner && revenuePartner) {
@@ -1164,11 +1181,13 @@ export function registerAuthRoutes(app) {
             const revSilent = !!revenuePartner.is_silent;
             if (revSilent) {
               // Silent received revenue — active partners are owed by ownership
-              activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+              const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+              activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
               balances[revenuePartner.id] -= revenue;
             } else {
               // Active received revenue — distribute by ownership
-              activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+              const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+              activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
             }
           }
         } else if (t.type === 'expense') {
@@ -1178,12 +1197,12 @@ export function registerAuthRoutes(app) {
 
           const payer = payerId ? members.find(m => m.id === payerId) : null;
           if (payer) {
+            const ownDist = distributeAmount(amount, members, m => Number(m.ownership_percentage || 0));
             members.forEach(m => {
-              const share = amount * (Number(m.ownership_percentage || 0) / 100);
               if (m.id === payer.id) {
-                balances[m.id] += amount - share;
+                balances[m.id] += amount - ownDist[m.id];
               } else {
-                balances[m.id] -= share;
+                balances[m.id] -= ownDist[m.id];
               }
             });
           }

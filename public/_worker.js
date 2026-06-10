@@ -144,6 +144,19 @@ export default {
 
             const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
             const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
+            const distributeAmount = (total, mbrs, getWeight) => {
+              const totalPaise = Math.round(total * 100);
+              const weights = mbrs.map(getWeight);
+              const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
+              let distributed = 0;
+              const result = {};
+              mbrs.forEach((m, i) => {
+                const sharePaise = i < mbrs.length - 1 ? Math.floor(totalPaise * weights[i] / weightSum) : totalPaise - distributed;
+                result[m.id] = sharePaise / 100;
+                distributed += sharePaise;
+              });
+              return result;
+            };
 
             const balances = {};
             allM.forEach(m => { balances[m.id] = 0; });
@@ -164,33 +177,38 @@ export default {
                   const revSilent = !!revenuePartner.is_silent;
 
                   if (!expSilent && revSilent) {
-                    activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+                    const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+                    activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
                     balances[revenuePartner.id] -= revenue;
                   } else if (expSilent && revSilent) {
-                    activeMembers.forEach(am => { balances[am.id] += profit * activeWeight(am); });
+                    const profitDist = distributeAmount(profit, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+                    activeMembers.forEach(am => { balances[am.id] += profitDist[am.id]; });
                     balances[revenuePartner.id] -= profit;
                   } else if (!expSilent && !revSilent) {
                     // Both active — no external settlement needed
                   } else if (expSilent && !revSilent) {
-                    activeMembers.forEach(am => { balances[am.id] -= cost * activeWeight(am); });
+                    const costDist = distributeAmount(cost, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+                    activeMembers.forEach(am => { balances[am.id] -= costDist[am.id]; });
                     balances[expensePartner.id] += cost;
                   }
                 } else if (expensePartner && !revenuePartner) {
                   const expenseVal = cost > 0 ? cost : amount;
+                  const ownDist = distributeAmount(expenseVal, members, m => Number(m.ownership_percentage || 0));
                   members.forEach(m => {
-                    const share = expenseVal * (Number(m.ownership_percentage || 0) / 100);
                     if (m.id === expensePartner.id) {
-                      balances[m.id] += expenseVal - share;
+                      balances[m.id] += expenseVal - ownDist[m.id];
                     } else {
-                      balances[m.id] -= share;
+                      balances[m.id] -= ownDist[m.id];
                     }
                   });
                 } else if (!expensePartner && revenuePartner) {
                   if (revenuePartner.is_silent) {
-                    activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+                    const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+                    activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
                     balances[revenuePartner.id] -= revenue;
                   } else {
-                    activeMembers.forEach(am => { balances[am.id] += revenue * activeWeight(am); });
+                    const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+                    activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
                   }
                 }
               } else if (t.type === 'expense') {
@@ -198,12 +216,12 @@ export default {
                 const payer = payerId ? members.find(m => m.id === payerId) : null;
 
                 if (payer) {
+                  const ownDist = distributeAmount(amount, members, m => Number(m.ownership_percentage || 0));
                   members.forEach(m => {
-                    const share = amount * (Number(m.ownership_percentage || 0) / 100);
                     if (m.id === payer.id) {
-                      balances[m.id] += amount - share;
+                      balances[m.id] += amount - ownDist[m.id];
                     } else {
-                      balances[m.id] -= share;
+                      balances[m.id] -= ownDist[m.id];
                     }
                   });
                 }
