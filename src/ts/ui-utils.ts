@@ -59,6 +59,60 @@ export function closeModal(modal: HTMLElement) {
   modal.classList.remove('active');
 }
 
+export function showPromptDialog(options: { title: string; fields: { label: string; name: string; required?: boolean; placeholder?: string }[] }): Promise<Record<string, string> | null> {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay active';
+    overlay.innerHTML = `
+      <div class="modal" style="max-width: 400px;">
+        <div class="modal-header">
+          <h3>${escHtml(options.title)}</h3>
+          <button class="close-modal material-icons-round" type="button">close</button>
+        </div>
+        <form class="modal-body">
+          ${options.fields.map(f => `
+            <div class="input-group">
+              <label for="prompt-${f.name}">${escHtml(f.label)}</label>
+              <input id="prompt-${f.name}" name="${f.name}" type="text" ${f.required ? 'required' : ''} placeholder="${escHtml(f.placeholder || '')}" autocomplete="off">
+            </div>
+          `).join('')}
+          <div class="flex gap-2 justify-end mt-6">
+            <button type="button" class="btn btn-secondary btn-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary">Submit</button>
+          </div>
+        </form>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    const form = overlay.querySelector('form')!;
+    const closeBtn = overlay.querySelector('.close-modal') as HTMLElement;
+    const cancelBtn = overlay.querySelector('.btn-cancel') as HTMLElement;
+
+    const cleanup = (result: Record<string, string> | null) => {
+      overlay.remove();
+      resolve(result);
+    };
+
+    closeBtn.onclick = () => cleanup(null);
+    cancelBtn.onclick = () => cleanup(null);
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(null); };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      const values: Record<string, string> = {};
+      options.fields.forEach(f => { values[f.name] = (data.get(f.name) as string || '').trim(); });
+      const missing = options.fields.some(f => f.required && !values[f.name]);
+      if (missing) return;
+      cleanup(values);
+    };
+
+    setTimeout(() => {
+      const firstInput = form.querySelector('input') as HTMLElement;
+      firstInput?.focus();
+    }, 100);
+  });
+}
+
 export function applyTheme(theme: string) {
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('chitragupta-theme', theme);

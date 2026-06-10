@@ -2,7 +2,7 @@ import { api } from '../api';
 import { auth } from '../auth';
 import { state, type Transaction, type PaginatedResponse } from '../state';
 import { escHtml, formatMoney } from '../utils';
-import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
+import { showToast, setLoading, openModal, closeModal, showPromptDialog } from '../ui-utils';
 import { openQuickSettleModal } from './partners';
 
 export function isAuthorizedToManageTransactions(): boolean {
@@ -175,19 +175,23 @@ export async function generateEInvoice(txnId: string) {
 }
 
 export async function generateEWayBill(txnId: string) {
-  const vehicleNumber = prompt('Enter vehicle number:');
-  if (!vehicleNumber) return;
-
-  const transporterName = prompt('Enter transporter name (optional):');
+  const result = await showPromptDialog({
+    title: 'Generate E-Way Bill',
+    fields: [
+      { label: 'Vehicle Number', name: 'vehicle_number', required: true, placeholder: 'e.g. HR55AB1234' },
+      { label: 'Transporter Name', name: 'transporter_name', placeholder: 'Optional' }
+    ]
+  });
+  if (!result) return;
 
   const orgId = localStorage.getItem('organizationId');
   try {
-    const result: any = await api.post(`/v1/organizations/${orgId}/transactions/${txnId}/e-waybill`, {
-      vehicle_number: vehicleNumber,
-      transporter_name: transporterName || undefined
+    const res: any = await api.post(`/v1/organizations/${orgId}/transactions/${txnId}/e-waybill`, {
+      vehicle_number: result.vehicle_number,
+      transporter_name: result.transporter_name || undefined
     });
-    if (result.ewaybill_number) {
-      showToast('E-Way Bill generated: ' + result.ewaybill_number);
+    if (res.ewaybill_number) {
+      showToast('E-Way Bill generated: ' + res.ewaybill_number);
     }
   } catch (e: any) {
     showToast('E-Way Bill failed: ' + (e.message || 'Unknown error'));
