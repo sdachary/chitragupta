@@ -1,5 +1,6 @@
 import { api } from '../api';
 import { showToast, setLoading } from '../ui-utils';
+import { showPromptDialog } from '../ui-utils';
 import { generateQRSVG } from '../utils';
 
 export async function check2FAStatus() {
@@ -201,7 +202,11 @@ export function initSettingsListeners() {
 
   // 2FA Disable button
   document.getElementById('tfa-disable-btn')?.addEventListener('click', async () => {
-    const code = prompt('Enter your authenticator code to disable 2FA:');
+    const result = await showPromptDialog({
+      title: 'Disable 2FA',
+      fields: [{ label: 'Authenticator code', name: 'code', required: true, placeholder: '6-digit code' }],
+    });
+    const code = result?.code;
     if (!code || code.length !== 6) { showToast('Invalid code', 'error'); return; }
     try {
       setLoading(true);
