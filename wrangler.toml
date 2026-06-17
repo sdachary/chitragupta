@@ -4,7 +4,7 @@ compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-SUPABASE_URL = "https://facurlopyzmmrjnllsnd.supabase.co"
+SUPABASE_URL = "https://president-hits-funky-revised.trycloudflare.com"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
 RESEND_API_KEY = ""
