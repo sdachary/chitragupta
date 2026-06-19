@@ -35,6 +35,7 @@ import {
 } from './features/settings';
 import { loadMonitoring } from './features/monitoring';
 import { initAdvancedAnalytics, loadAdvancedAnalytics } from './features/analytics';
+import { initDpdpListeners } from './features/dpdp';
 import { initRealtimeSync, bus } from './sync';
 import { 
   initComplianceListeners, 
@@ -175,6 +176,7 @@ async function init() {
     initCsvListeners();
     initMiscListeners();
     initAdvancedAnalytics();
+    initDpdpListeners();
     initRealtimeSync();
 
     // Subscribe to sync events for auto-refresh
@@ -302,17 +304,6 @@ document.getElementById('dashboard-theme-toggle')?.addEventListener('click', () 
 document.getElementById('help-btn')?.addEventListener('click', () => {
   const modal = document.getElementById('modal-help');
   if (modal) modal.classList.add('active');
-});
-
-// Consent banner
-if (!localStorage.getItem('consentAccepted')) {
-  const banner = document.getElementById('consent-banner');
-  if (banner) banner.style.display = 'flex';
-}
-document.getElementById('consent-accept-btn')?.addEventListener('click', () => {
-  localStorage.setItem('consentAccepted', 'true');
-  const banner = document.getElementById('consent-banner');
-  if (banner) banner.style.display = 'none';
 });
 
 // Keyboard shortcuts
