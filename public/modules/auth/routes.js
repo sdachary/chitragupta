@@ -75,7 +75,7 @@ export function registerAuthRoutes(app) {
       if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'Service role key required' });
 
       // Check if user already exists locally
-      const { data: existingUser } = await db.from('users').select('*').eq('email', email).maybeSingle();
+      let { data: existingUser } = await db.from('users').select('*').eq('email', email).maybeSingle();
 
       if (existingUser) {
         const { data: memberData } = await db.from('business_members').select('id').eq('user_id', existingUser.id).limit(1);
