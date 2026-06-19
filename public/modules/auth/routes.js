@@ -41,12 +41,12 @@ async function gotrueRequest(env, path, options = {}) {
 }
 
 async function gotrueAdmin(env, path, options = {}) {
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const apiKey = env.GOTRUE_API_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
   return gotrueRequest(env, path, {
     ...options,
     headers: {
-      'apikey': serviceKey,
-      'Authorization': `Bearer ${serviceKey}`,
+      'apikey': apiKey,
+      'Authorization': `Bearer ${apiKey}`,
     },
   });
 }

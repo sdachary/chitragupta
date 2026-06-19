@@ -44,6 +44,6 @@
     "vite": "^4.4.9",
     "vite-plugin-pwa": "^0.19.2",
     "vitest": "^4.1.6",
-    "wrangler": "^3.0.0"
+    "wrangler": "^4.102.0"
   }
 }
