@@ -16,14 +16,17 @@ CREATE TABLE IF NOT EXISTS chitragupta.consent_versions (
 );
 
 -- Consent features specific to Chitragupta
-CREATE TYPE IF NOT EXISTS chitragupta.consent_feature AS ENUM (
-    'profile_storage',
-    'financial_tracking',
-    'partner_data',
-    'ai_processing',
-    'email_updates',
-    'marketing'
-);
+DO $$ BEGIN
+    CREATE TYPE chitragupta.consent_feature AS ENUM (
+        'profile_storage',
+        'financial_tracking',
+        'partner_data',
+        'ai_processing',
+        'email_updates',
+        'marketing'
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE TABLE IF NOT EXISTS chitragupta.consent_records (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -43,9 +46,12 @@ CREATE INDEX IF NOT EXISTS idx_consent_records_user_id ON chitragupta.consent_re
 CREATE INDEX IF NOT EXISTS idx_consent_records_feature ON chitragupta.consent_records(feature);
 
 -- Deletion requests
-CREATE TYPE IF NOT EXISTS chitragupta.deletion_request_status AS ENUM (
-    'pending', 'exporting', 'exported', 'deleting', 'deleted', 'cancelled', 'failed'
-);
+DO $$ BEGIN
+    CREATE TYPE chitragupta.deletion_request_status AS ENUM (
+        'pending', 'exporting', 'exported', 'deleting', 'deleted', 'cancelled', 'failed'
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE TABLE IF NOT EXISTS chitragupta.deletion_requests (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -66,13 +72,19 @@ CREATE INDEX IF NOT EXISTS idx_deletion_requests_status ON chitragupta.deletion_
 CREATE INDEX IF NOT EXISTS idx_deletion_requests_scheduled ON chitragupta.deletion_requests(scheduled_for) WHERE status = 'pending';
 
 -- Grievances
-CREATE TYPE IF NOT EXISTS chitragupta.grievance_type AS ENUM (
-    'access', 'correction', 'erasure', 'consent', 'breach', 'marketing', 'other'
-);
+DO $$ BEGIN
+    CREATE TYPE chitragupta.grievance_type AS ENUM (
+        'access', 'correction', 'erasure', 'consent', 'breach', 'marketing', 'other'
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TYPE IF NOT EXISTS chitragupta.grievance_status AS ENUM (
-    'received', 'investigating', 'resolved', 'rejected', 'escalated'
-);
+DO $$ BEGIN
+    CREATE TYPE chitragupta.grievance_status AS ENUM (
+        'received', 'investigating', 'resolved', 'rejected', 'escalated'
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 CREATE TABLE IF NOT EXISTS chitragupta.grievances (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
