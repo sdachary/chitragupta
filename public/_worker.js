@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { getSupabase, getSupabaseAdmin } from './modules/utils/supabase.js';
 import { securityHeaders } from './modules/utils/security-headers.js';
-import { KeyManager } from './modules/middleware/auth.js';
 import { rateLimitMiddleware, orgRateLimitMiddleware } from './modules/middleware/rate-limit.js';
 import { validateEnv } from './modules/utils/env-validate.js';
 import { captureException, sentryMiddleware } from './modules/utils/sentry.js';
@@ -105,6 +104,15 @@ export default {
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/')) {
       return app.fetch(request, env, ctx);
     }
+
+    // Proxy auth/v1/* to GoTrue (self-hosted)
+    if (url.pathname.startsWith('/auth/v1/')) {
+      const targetUrl = env.SUPABASE_URL + url.pathname + url.search;
+      const headers = new Headers(request.headers);
+      headers.set('X-Forwarded-Host', new URL(env.SUPABASE_URL).host);
+      const proxyReq = new Request(targetUrl, { method: request.method, headers, body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body });
+      return fetch(proxyReq);
+    }
     
     const response = await env.ASSETS.fetch(request);
     
@@ -115,12 +123,8 @@ export default {
     return response;
   },
 
-  // Automated Key Rotation + Settlement Execution (Cron)
+  // Settlement Execution + Recurring Transactions (Cron)
   async scheduled(event, env, ctx) {
-    console.log("🔐 Automated Key Rotation Initiated...");
-    await KeyManager.rotate(env);
-    console.log("✅ New Ed25519 Keys Generated & Published.");
-
     const db = getSupabaseAdmin(env) || getSupabase(env);
 
     // Process due settlement schedules

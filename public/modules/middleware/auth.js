@@ -1,117 +1,65 @@
-import { jwtVerify, SignJWT, importSPKI, importPKCS8 } from 'jose';
-import { createClient } from '@supabase/supabase-js';
+import { jwtVerify } from 'jose';
 import { errorResponse } from '../utils/errors.js';
 
-export const KeyManager = {
-  NAMESPACE: 'AUTH_KEYS',
-  ROTATION_DAYS: 90,
-
-  async getKeys(env) {
-    if (!env[this.NAMESPACE]) return null;
-    const keys = await env[this.NAMESPACE].get('current_keys', 'json');
-    if (keys) return keys;
-    return await this.rotate(env);
-  },
-
-  async rotate(env) {
-    if (!env[this.NAMESPACE]) return null;
-    
-    const keyPair = await crypto.subtle.generateKey(
-      { name: 'Ed25519' },
-      true,
-      ['sign', 'verify']
-    );
-
-    const privateKey = await crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
-    const publicKey = await crypto.subtle.exportKey('spki', keyPair.publicKey);
-
-    const keyData = {
-      kid: `key-${Date.now()}`,
-      private: btoa(String.fromCharCode(...new Uint8Array(privateKey))),
-      public: btoa(String.fromCharCode(...new Uint8Array(publicKey))),
-      created: Date.now()
-    };
-
-    const old = await env[this.NAMESPACE].get('current_keys', 'json');
-    if (old) await env[this.NAMESPACE].put('previous_keys', JSON.stringify(old), { expirationTtl: 86400 });
-    
-    await env[this.NAMESPACE].put('current_keys', JSON.stringify(keyData));
-    return keyData;
-  }
-};
+function getJwtSecret(env) {
+  return new TextEncoder().encode(env.JWT_SECRET || 'JQGyUlM1WZsoupsmLiRDT26Qa4ECwQALtpb6Faiexh4zIEZ8vjWzTMQzlFB5bSpV');
+}
 
 export const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
   if (!authHeader?.startsWith('Bearer ')) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
   const token = authHeader.split(' ')[1];
-  
+
   try {
-    const keys = await KeyManager.getKeys(c.env);
-    if (keys?.public) {
-      try {
-        const publicKeyBytes = Uint8Array.from(atob(keys.public), c => c.charCodeAt(0)).buffer;
-        const publicKey = await crypto.subtle.importKey('spki', publicKeyBytes, { name: 'Ed25519' }, false, ['verify']);
-        const { payload } = await jwtVerify(token, publicKey);
-        c.set('user', payload);
-        return await next();
-      } catch (e) {
-        const prevKeys = await c.env[KeyManager.NAMESPACE]?.get('previous_keys', 'json');
-        if (prevKeys?.public) {
-          try {
-            const prevKeyBytes = Uint8Array.from(atob(prevKeys.public), c => c.charCodeAt(0)).buffer;
-            const prevPublicKey = await crypto.subtle.importKey('spki', prevKeyBytes, { name: 'Ed25519' }, false, ['verify']);
-            const { payload } = await jwtVerify(token, prevPublicKey);
-            c.set('user', payload);
-            return await next();
-          } catch (e2) {}
+    const secret = getJwtSecret(c.env);
+    const { payload } = await jwtVerify(token, secret);
+    const authUserId = payload.sub;
+    if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token: missing sub' });
+
+    const db = (await import('../utils/supabase.js')).getSupabaseAdmin(c.env) || (await import('../utils/supabase.js')).getSupabase(c.env);
+    const { data: userData } = await db.from('users').select('id, name, role, organization_id').eq('auth_user_id', authUserId).maybeSingle();
+
+    if (!userData) {
+      // Try looking up by email for backward compat
+      const email = payload.email;
+      if (email) {
+        const { data: byEmail } = await db.from('users').select('id, name, role, organization_id, auth_user_id').eq('email', email).maybeSingle();
+        if (byEmail) {
+          if (!byEmail.auth_user_id) {
+            await db.from('users').update({ auth_user_id: authUserId }).eq('id', byEmail.id);
+          }
+          const { data: members } = await db.from('business_members').select('business_id, role').eq('user_id', byEmail.id);
+          c.set('user', { userId: byEmail.id, authUserId, email, name: byEmail.name, role: byEmail.role, organizationId: byEmail.organization_id, organizations: members?.map(m => ({ id: m.business_id, role: m.role })) || [] });
+          return await next();
         }
       }
+      return errorResponse(c, 'UNAUTHORIZED', { message: 'User not found' });
     }
 
-    const secret = c.env.JWT_SECRET || 'secret';
-    const hmacKey = new TextEncoder().encode(secret);
-    try {
-      const { payload } = await jwtVerify(token, hmacKey);
-      c.set('user', payload);
-      return await next();
-    } catch (e) {}
+    const { data: memberData } = await db.from('business_members').select('business_id, role').eq('user_id', userData.id);
+    const email = payload.email || '';
 
-    return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
+    c.set('user', {
+      userId: userData.id,
+      authUserId,
+      email,
+      name: userData.name,
+      role: userData.role,
+      organizationId: userData.organization_id,
+      organizations: memberData?.map(m => ({ id: m.business_id, role: m.role })) || [],
+    });
+    return await next();
   } catch (error) {
-    return errorResponse(c, 'UNAUTHORIZED', { message: error.message });
+    return errorResponse(c, 'UNAUTHORIZED', { message: error.message || 'Invalid or expired token' });
   }
 };
 
 export const rbacMiddleware = (requiredPermission) => async (c, next) => {
   const user = c.get('user');
   const RBAC = {
-    OWNER: {
-      canDeleteOrg: true,
-      canManageBilling: true,
-      canManageMembers: true,
-      canManageTransactions: true,
-      canManageServices: true,
-      canInviteMembers: true,
-      canViewAll: true,
-    },
-    ADMIN: {
-      canDeleteOrg: false,
-      canManageBilling: false,
-      canManageMembers: true,
-      canManageTransactions: true,
-      canManageServices: true,
-      canInviteMembers: true,
-      canViewAll: true,
-    },
-    MEMBER: {
-      canDeleteOrg: false,
-      canManageBilling: false,
-      canManageMembers: false,
-      canManageTransactions: false,
-      canManageServices: false,
-      canInviteMembers: false,
-      canViewAll: false,
-    },
+    OWNER: { canDeleteOrg: true, canManageBilling: true, canManageMembers: true, canManageTransactions: true, canManageServices: true, canInviteMembers: true, canViewAll: true },
+    ADMIN: { canDeleteOrg: false, canManageBilling: false, canManageMembers: true, canManageTransactions: true, canManageServices: true, canInviteMembers: true, canViewAll: true },
+    MEMBER: { canDeleteOrg: false, canManageBilling: false, canManageMembers: false, canManageTransactions: false, canManageServices: false, canInviteMembers: false, canViewAll: false },
   };
 
   function hasPermission(role, permission) {

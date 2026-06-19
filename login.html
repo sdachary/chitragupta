@@ -12,7 +12,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
-  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 </head>
 <body class="auth-page">
   <div class="grid-overlay"></div>
@@ -90,10 +89,6 @@
       window.location.href = 'dashboard.html';
     }
 
-    const SUPABASE_URL = 'https://facurlopyzmmrjnllsnd.supabase.co';
-    const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZhY3VybG9weXptbXJqbmxsc25kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU0MDYyNjksImV4cCI6MjA5MDk4MjI2OX0.qA6BSbd-06rIVTx6QaWoLR2Vxofo2k8xBQ9o6rJdrLE';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-
     const loginForm = document.getElementById('login-form');
     const forgotForm = document.getElementById('forgot-form');
     const forgotLink = document.getElementById('forgot-link');
@@ -160,17 +155,13 @@
       btn.setAttribute('aria-busy', 'true');
 
       try {
-        await fetch('/api/auth/ensure-auth-user', {
+        const res = await fetch('/api/auth/recover', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email }),
         });
-
-        const { error } = await sb.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + '/reset-password.html',
-        });
-
-        if (error) throw error;
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || data.message || 'Failed to send recovery email');
 
         successEl.textContent = 'Password reset link sent! Check your email.';
         successEl.style.display = 'block';

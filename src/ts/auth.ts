@@ -97,17 +97,16 @@ export const auth = {
   },
 
   logout: async () => {
+    const token = localStorage.getItem('token');
     try {
-      await api.post('/logout', {});
+      await fetch(`/api/auth/logout`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      });
     } catch (e) {
       console.error('Logout audit failed', e);
     }
-    localStorage.removeItem('token');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('userId');
-    localStorage.removeItem('organizationId');
-    localStorage.removeItem('organizations');
-    localStorage.removeItem('role');
+    ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity', 'chitragupta-theme'].forEach(k => localStorage.removeItem(k));
     window.location.href = '/login.html';
   },
 
