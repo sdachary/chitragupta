@@ -40,14 +40,45 @@ async function gotrueRequest(env, path, options = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
-async function gotrueAdmin(env, path, options = {}) {
-  const apiKey = env.GOTRUE_API_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
-  return gotrueRequest(env, path, {
-    ...options,
-    headers: {
-      'apikey': apiKey,
-      'Authorization': `Bearer ${apiKey}`,
-    },
+async function gotrueSignup(env, email, password, fullName) {
+  return gotrueRequest(env, '/signup', {
+    method: 'POST',
+    body: { email, password, data: { name: fullName } },
+  });
+}
+
+async function gotrueLogin(env, email, password) {
+  return gotrueRequest(env, '/token?grant_type=password', {
+    method: 'POST',
+    body: { email, password },
+  });
+}
+
+async function gotrueRefresh(env, refreshToken) {
+  return gotrueRequest(env, '/token?grant_type=refresh_token', {
+    method: 'POST',
+    body: { refresh_token: refreshToken },
+  });
+}
+
+async function gotrueRecover(env, email) {
+  return gotrueRequest(env, '/recover', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+async function gotrueLogout(env, token) {
+  return gotrueRequest(env, '/logout', {
+    method: 'POST',
+    token,
+  });
+}
+
+async function gotrueUser(env, accessToken) {
+  return gotrueRequest(env, '/user', {
+    method: 'GET',
+    token: accessToken,
   });
 }
 
@@ -76,51 +107,39 @@ export function registerAuthRoutes(app) {
 
       // Check if user already exists locally
       let { data: existingUser } = await db.from('users').select('*').eq('email', email).maybeSingle();
+      let goTrueRes, authUserId;
 
       if (existingUser) {
         const { data: memberData } = await db.from('business_members').select('id').eq('user_id', existingUser.id).limit(1);
         if (memberData && memberData.length > 0) {
           return errorResponse(c, 'DUPLICATE_ENTRY', { message: 'Email already registered. Please login.' });
         }
-        // User exists but no org — link to GoTrue and proceed
-        const goTrueRes = await gotrueAdmin(c.env, '/admin/users', {
-          method: 'GET',
-        });
-        if (goTrueRes.ok) {
-          const authUser = goTrueRes.data?.users?.find(u => u.email === email);
-          if (authUser && !existingUser.auth_user_id) {
-            await db.from('users').update({ auth_user_id: authUser.id }).eq('id', existingUser.id);
-          }
-          if (!authUser) {
-            await gotrueAdmin(c.env, '/admin/users', {
-              method: 'POST',
-              body: { email, password, email_confirm: true, user_metadata: { name: fullName } },
-            });
-          }
-        }
-      } else {
-        // Create user in GoTrue
-        const goTrueRes = await gotrueAdmin(c.env, '/admin/users', {
-          method: 'POST',
-          body: { email, password, email_confirm: true, user_metadata: { name: fullName } },
-        });
+        // User exists locally but no org — create GoTrue user
+        goTrueRes = await gotrueSignup(c.env, email, password, fullName);
         if (!goTrueRes.ok && goTrueRes.status !== 409) {
           return errorResponse(c, 'INTERNAL_ERROR', { message: goTrueRes.data?.msg || 'Failed to create auth user' });
         }
+        authUserId = goTrueRes.data?.user?.id;
+        if (authUserId) {
+          await db.from('users').update({ auth_user_id: authUserId }).eq('id', existingUser.id);
+        }
+      } else {
+        // Create user in GoTrue via public signup (auto-confirmed)
+        goTrueRes = await gotrueSignup(c.env, email, password, fullName);
+        if (!goTrueRes.ok) {
+          return errorResponse(c, 'INTERNAL_ERROR', { message: goTrueRes.data?.msg || 'Failed to create auth user' });
+        }
 
-        // Find the user in GoTrue (either just created, or already existed)
-        let authUserId = goTrueRes.data?.user?.id;
+        authUserId = goTrueRes.data?.user?.id;
         if (!authUserId) {
-          const listRes = await gotrueAdmin(c.env, '/admin/users');
-          const found = listRes.data?.users?.find(u => u.email === email);
-          authUserId = found?.id;
+          return errorResponse(c, 'INTERNAL_ERROR', { message: 'Failed to get auth user ID' });
         }
 
         // Create local user record
         const { data: newUser, error: userError } = await db.from('users').insert({
           email,
           name: fullName,
-          auth_user_id: authUserId || null,
+          auth_user_id: authUserId,
         }).select().single();
         if (userError) throw userError;
         existingUser = newUser;
@@ -153,13 +172,9 @@ export function registerAuthRoutes(app) {
         return errorResponse(c, 'INVALID_INPUT', { message: 'Business name or invite code required' });
       }
 
-      // Get GoTrue session token for immediate login
-      const tokenRes = await gotrueRequest(c.env, '/token?grant_type=password', {
-        body: { email, password },
-      });
-
-      const token = tokenRes.ok ? tokenRes.data?.access_token : null;
-      const refreshToken = tokenRes.ok ? tokenRes.data?.refresh_token : null;
+      // Use session from signup (GoTrue returns tokens in signup response)
+      const token = goTrueRes.data?.access_token || null;
+      const refreshToken = goTrueRes.data?.refresh_token || null;
 
       return c.json({
         userId: existingUser.id,
@@ -224,7 +239,7 @@ export function registerAuthRoutes(app) {
 
       const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For');
       const userAgent = c.req.header('User-Agent');
-      await db.from('audit_logs').insert({
+      try { await db.from('audit_logs').insert({
         organization_id: defaultOrg.id,
         user_id: userData.id,
         action: 'login',
@@ -232,7 +247,7 @@ export function registerAuthRoutes(app) {
         entity_id: userData.id,
         ip_address: ipAddress || null,
         user_agent: userAgent || null,
-      }).catch(() => {});
+      }); } catch (_) {}
 
       return c.json({
         userId: userData.id,
@@ -354,14 +369,14 @@ export function registerAuthRoutes(app) {
       const { data: member } = await db.from('business_members').select('role').eq('business_id', organizationId).eq('user_id', user.userId).single();
       if (!member) return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Not a member' });
 
-      await db.from('audit_logs').insert({
+      try { await db.from('audit_logs').insert({
         organization_id: organizationId,
         user_id: user.userId,
         action: 'switch_org',
         entity_type: 'organization',
         entity_id: organizationId,
         new_values: { role: member.role },
-      }).catch(() => {});
+      }); } catch (_) {}
 
       return c.json({ organizationId, role: member.role });
     } catch (e) {
@@ -403,14 +418,14 @@ export function registerAuthRoutes(app) {
       const { data: existingUser } = await db.from('users').select('id').eq('email', email).maybeSingle();
       if (existingUser) {
         await db.from('business_members').insert({ business_id: user.organizationId, organization_id: user.organizationId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
-        await db.from('audit_logs').insert({
+        try { await db.from('audit_logs').insert({
           organization_id: user.organizationId,
           user_id: user.userId,
           action: 'create',
           entity_type: 'member',
           entity_id: existingUser.id,
           new_values: { email, role, member_name: memberName },
-        }).catch(() => {});
+        }); } catch (_) {}
         return c.json({ message: 'User added to organization', userId: existingUser.id }, 201);
       }
 
@@ -419,13 +434,13 @@ export function registerAuthRoutes(app) {
       const { data, error } = await db.from('organization_invites').insert({ business_id: user.organizationId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
       if (error) throw error;
 
-      await db.from('audit_logs').insert({
+      try { await db.from('audit_logs').insert({
         organization_id: user.organizationId,
         user_id: user.userId,
         action: 'invite',
         entity_type: 'member',
         new_values: { email, role },
-      }).catch(() => {});
+      }); } catch (_) {}
 
       if (email) {
         const { sendEmail } = await import('../utils/email.js');
