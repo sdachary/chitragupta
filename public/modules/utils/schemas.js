@@ -223,6 +223,7 @@ export const InvitePartnerSchema = z.object({
   role: z.string().default('MEMBER'),
   is_silent: z.boolean().default(false),
   gstin: z.string().optional().nullable(),
+  consent_accepted: z.boolean().refine(v => v === true, { message: 'You must confirm the partner has consented to data storage per the Privacy Policy.' }),
 })
 
 export function generateInvoiceNumber() {

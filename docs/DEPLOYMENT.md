@@ -4,7 +4,7 @@
 
 - Node.js 18+
 - Wrangler CLI (`npm install -g wrangler`)
-- Supabase account (shared project: `facurlopyzmmrjnllsnd.supabase.co`)
+- Self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`) with GoTrue (port 9999) and PostgREST (port 3000)
 - Cloudflare account
 
 ---

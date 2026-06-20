@@ -607,48 +607,12 @@ export function registerUserRoutes(app) {
     }
   });
 
-  // Full account deletion (GDPR right to erasure / CCPA deletion request)
+  // Deprecated — DPDP-compliant account deletion with 48h delay / data export via /api/v1/dpdp/erasure
   app.delete('/api/v1/users/me', authMiddleware, async (c) => {
-    try {
-      const user = c.get('user');
-      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const orgId = user.organizationId;
-
-      const { data: memberships } = await db.from('business_members').select('business_id').eq('user_id', user.userId);
-      const businessIds = memberships?.map(m => m.business_id) || [];
-
-      // Anonymize transactions
-      if (businessIds.length) {
-        await Promise.resolve(db.from('transactions').update({ partner_id: null }).in('business_id', businessIds).eq('partner_id', user.userId)).catch(() => {});
-      }
-
-      // Remove memberships
-      await db.from('business_members').delete().eq('user_id', user.userId);
-
-      // Remove 2FA
-      await db.from('user_totp_secrets').delete().eq('user_id', user.userId);
-
-      // Anonymize user record
-      await db.from('users').update({
-        email: `deleted-${user.userId}@deleted.local`,
-        full_name: 'Deleted User',
-        phone: null,
-        status: 'deleted'
-      }).eq('id', user.userId);
-
-      await logAudit(c.env, {
-        organization_id: orgId,
-        user_id: user.userId,
-        action: 'delete',
-        entity_type: 'user',
-        entity_id: user.userId,
-        new_values: { status: 'deleted' }
-      });
-
-      return c.json({ success: true, message: 'Account deleted. All personal data has been removed.' });
-    } catch (e) {
-      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
-    }
+    return c.json({
+      error: 'DEPRECATED_ENDPOINT',
+      message: 'Please use POST /api/v1/dpdp/erasure for DPDP-compliant account deletion with 48-hour delay and data export.'
+    }, 400);
   });
 
   // ────────────────────────────────────────────────────────────────

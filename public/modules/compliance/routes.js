@@ -675,16 +675,15 @@ export function registerComplianceRoutes(app) {
   app.post('/api/businesses/:businessId/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
       const orgId = c.get('organizationId');
+      const user = c.get('user');
       const body = InvitePartnerSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       let userId = null;
 
       if (body.is_silent) {
-        // Silent partner: no user account needed
         userId = null;
       } else {
-        // Regular partner: must have an account
         if (!body.email) {
           return errorResponse(c, 'INVALID_INPUT', { message: 'Email is required for non-silent partners' });
         }
@@ -693,7 +692,6 @@ export function registerComplianceRoutes(app) {
         userId = userRecord.id;
       }
 
-      // Check if adding this partner would exceed 100% total ownership
       const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
       const currentTotal = existingMembers?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
       const newTotal = currentTotal + Number(body.ownership);
@@ -710,6 +708,18 @@ export function registerComplianceRoutes(app) {
         ownership_percentage: body.ownership,
         is_silent: body.is_silent || false
       }).select().single();
+
+      if (!error) {
+        const ipAddr = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+        const ua = c.req.header('user-agent') || '';
+        await db.from('consent_records').insert({
+          user_id: user.userId,
+          feature: 'partner_data',
+          granted: true,
+          ip_address: ipAddr,
+          user_agent: ua,
+        }).catch(() => {});
+      }
       
       c.header('Deprecation', 'true');
       c.header('Link', '</api/v1/auth/invite>; rel="alternate"');

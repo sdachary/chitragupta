@@ -609,6 +609,7 @@ export function registerBusinessRoutes(app) {
   app.post('/api/v1/organizations/:org_id/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
       const orgId = c.get('organizationId');
+      const user = c.get('user');
       const body = InvitePartnerSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
@@ -632,6 +633,18 @@ export function registerBusinessRoutes(app) {
         ownership_percentage: body.ownership, is_silent: body.is_silent || false,
         gstin: body.gstin || null
       }).select().single();
+
+      if (!error) {
+        const ipAddr = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+        const ua = c.req.header('user-agent') || '';
+        await db.from('consent_records').insert({
+          user_id: user.userId,
+          feature: 'partner_data',
+          granted: true,
+          ip_address: ipAddr,
+          user_agent: ua,
+        }).catch(() => {});
+      }
 
       return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
     } catch (e) {

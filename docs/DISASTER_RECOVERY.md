@@ -21,36 +21,37 @@ Supabase Pro plan includes daily automated backups with 7-day retention.
 ```
 
 ### Manual Backup Script
-Run via `supabase` CLI:
+Run via `pg_dump` (VM cron job at `/etc/cron.d/chitragupta-backup`):
 
 ```bash
 # Full database dump
-supabase db dump --db-url postgresql://postgres:[PASSWORD]@db.facurlopyzmmrjnllsnd.supabase.co:5432/postgres \
-  --schema chitragupta \
+pg_dump "postgresql://postgres:[PASSWORD]@140.245.227.176:5432/postgres" \
+  --schema=chitragupta \
   -f backup_chitragupta_$(date +%Y%m%d).sql
 
-# Backup to Cloudflare R2 (requires rclone configured)
+# Backup to Cloudflare R2 (requires rclone configured on VM)
 rclone copy backup_chitragupta_*.sql r2:chitragupta-backups/database/
 ```
 
-### Scheduled via GitHub Action
-Create `.github/workflows/db-backup.yml`:
+### Scheduled via VM Cron
+The VM has a daily cron job at `/etc/cron.d/chitragupta-backup`:
 
-```yaml
-name: Database Backup
-on:
-  schedule:
-    - cron: '0 2 * * *'  # Daily at 2 AM
-jobs:
-  backup:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: supabase db dump -f backup.sql
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CF_API_TOKEN }}
-          command: r2 object put chitragupta-backups/$(date +%Y%m%d).sql --file backup.sql
+```bash
+# Runs daily at 2 AM IST
+0 2 * * * ubuntu /opt/scripts/backup-chitragupta.sh
+```
+
+Where `backup-chitragupta.sh`:
+```bash
+#!/bin/bash
+BACKUP_DIR=/opt/backups/chitragupta
+mkdir -p $BACKUP_DIR
+pg_dump "postgresql://postgres:[PASSWORD]@localhost:5432/postgres" \
+  --schema=chitragupta \
+  -f $BACKUP_DIR/backup_$(date +%Y%m%d).sql
+rclone copy $BACKUP_DIR/backup_$(date +%Y%m%d).sql r2:chitragupta-backups/database/
+# Keep only last 7 days locally
+find $BACKUP_DIR -name "*.sql" -mtime +7 -delete
 ```
 
 ---
@@ -86,9 +87,9 @@ Cache is ephemeral and auto-populated. No backup needed - warm it up after resto
 # Use Supabase Dashboard > Database > Backups > Restore
 
 # Option B: Manual restore from SQL dump
-psql "postgresql://postgres:[PASSWORD]@db.facurlopyzmmrjnllsnd.supabase.co:5432/postgres" \
+psql "postgresql://postgres:[PASSWORD]@140.245.227.176:5432/postgres" \
   -c "DROP SCHEMA IF EXISTS chitragupta CASCADE; CREATE SCHEMA chitragupta;"
-psql "postgresql://postgres:[PASSWORD]@db.facurlopyzmmrjnllsnd.supabase.co:5432/postgres" \
+psql "postgresql://postgres:[PASSWORD]@140.245.227.176:5432/postgres" \
   -f backup_chitragupta_20250101.sql
 ```
 
