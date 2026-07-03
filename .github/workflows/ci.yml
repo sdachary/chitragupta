@@ -19,6 +19,10 @@ jobs:
 
       - run: npm ci
 
+      - name: gitleaks
+        run: npx gitleaks@latest detect -c .gitleaks.toml
+        continue-on-error: true
+
       - run: npm run test:unit
         env:
           NODE_OPTIONS: --experimental-vm-modules
