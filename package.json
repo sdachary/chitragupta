@@ -16,6 +16,7 @@
     "test:frontend:watch": "vitest tests/unit/frontend",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "test:scale": "node tests/scale/load-test.js",
     "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --coverage tests/unit/worker && vitest run --coverage"
   },
   "dependencies": {

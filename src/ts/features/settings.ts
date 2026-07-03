@@ -241,27 +241,7 @@ export function initSettingsListeners() {
   });
 
   document.getElementById('delete-my-account-btn')?.addEventListener('click', async () => {
-    const confirmed = confirm(
-      'Are you sure you want to delete your account?\n\n' +
-      'This will:\n' +
-      '- Remove your access from all organizations\n' +
-      '- Anonymize your personal data\n' +
-      '- Irreversibly erase your account\n\n' +
-      'Transaction records will be preserved (anonymized).\n' +
-      'This action cannot be undone.'
-    );
-    if (!confirmed) return;
-
-    try {
-      setLoading(true);
-      await api.delete('/v1/users/me');
-      showToast('Account deleted. Redirecting...', 'success');
-      setTimeout(() => { window.location.href = '/login.html'; }, 2000);
-    } catch (err: any) {
-      showToast('Deletion failed: ' + (err.error || err.message || err), 'error');
-    } finally {
-      setLoading(false);
-    }
+    window.location.href = '/privacy-settings.html';
   });
 }
 

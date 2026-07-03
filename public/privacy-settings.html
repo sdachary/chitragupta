@@ -87,6 +87,29 @@
 
     <div id="consentList" style="display:none"></div>
 
+    <div id="deletionPendingSection" style="display:none;margin-top:24px;padding:20px;border:1px solid rgba(239,68,68,0.3);border-radius:12px;background:rgba(239,68,68,0.06);">
+      <div style="display:flex;align-items:flex-start;gap:12px;">
+        <span class="material-icons-round" style="color:var(--error);font-size:24px;">warning</span>
+        <div style="flex:1;">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:4px;color:var(--error);">Deletion Pending</h3>
+          <p id="deletionStatusInfo" style="font-size:13px;color:var(--muted-fg);margin-bottom:12px;"></p>
+          <button id="cancelDeletionBtn" style="padding:8px 20px;background:transparent;border:1px solid var(--error);color:var(--error);border-radius:8px;font-weight:600;font-size:13px;cursor:pointer;transition:all 0.2s;">
+            Cancel Deletion Request
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="deletionActionSection" style="margin-top:24px;">
+      <div style="padding:16px 20px;border:1px solid var(--border);border-radius:12px;background:var(--card)">
+        <h3 style="font-size:15px;font-weight:600;margin-bottom:4px;">Right to Erasure</h3>
+        <p style="font-size:13px;color:var(--muted-fg);margin-bottom:12px;">Request deletion of your account and all associated data. There is a 48-hour cooling period during which you can cancel.</p>
+        <button id="requestDeletionBtn" style="padding:8px 20px;background:transparent;border:1px solid var(--error);color:var(--error);border-radius:8px;font-weight:600;font-size:13px;cursor:pointer;transition:all 0.2s;">
+          Request Account Deletion
+        </button>
+      </div>
+    </div>
+
     <div style="margin-top:24px;padding:16px 20px;border:1px solid var(--border);border-radius:12px;background:var(--card)">
       <p style="font-size:13px;color:var(--muted-fg)">
         <strong style="color:var(--fg)">Need help?</strong> Contact our DPO at <a href="mailto:dpo@kubera.app" style="color:var(--accent)">dpo@kubera.app</a> or file a grievance on the <a href="/dpo.html" style="color:var(--accent)">DPO page</a>.
@@ -214,6 +237,67 @@
     }
 
     loadConsents();
+    checkDeletionStatus();
+
+    async function checkDeletionStatus() {
+      try {
+        const token = getToken();
+        if (!token) return;
+        const res = await fetch('/api/v1/dpdp/deletion-status', {
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const section = document.getElementById('deletionPendingSection');
+        const actionSection = document.getElementById('deletionActionSection');
+        if (data.deletion) {
+          section.style.display = 'block';
+          actionSection.style.display = 'none';
+          const info = document.getElementById('deletionStatusInfo');
+          const scheduled = new Date(data.deletion.scheduled_for);
+          const remaining = Math.max(0, Math.floor((scheduled.getTime() - Date.now()) / (1000 * 60 * 60)));
+          info.textContent = 'Your account deletion is ' + data.deletion.status + '. Scheduled for ' + scheduled.toLocaleDateString() + ' (' + remaining + 'h remaining). You can cancel within this period.';
+        }
+      } catch { /* ignore */ }
+    }
+
+    document.getElementById('cancelDeletionBtn')?.addEventListener('click', async () => {
+      if (!confirm('Cancel your pending deletion request? Your account will remain active.')) return;
+      try {
+        const token = getToken();
+        const res = await fetch('/api/v1/dpdp/cancel-deletion-auth', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        if (!res.ok) throw new Error('Failed to cancel deletion');
+        showToast('Deletion request cancelled.', 'success');
+        document.getElementById('deletionPendingSection').style.display = 'none';
+        document.getElementById('deletionActionSection').style.display = 'block';
+      } catch (err) {
+        showToast(err.message || 'Failed to cancel deletion', 'error');
+      }
+    });
+
+    document.getElementById('requestDeletionBtn')?.addEventListener('click', async () => {
+      if (!confirm('This will schedule your account for deletion in 48 hours. You can cancel within that window. Continue?')) return;
+      try {
+        const token = getToken();
+        const res = await fetch('/api/v1/dpdp/erasure', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ export_data: true })
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || 'Failed to request deletion');
+        }
+        const data = await res.json();
+        showToast('Deletion requested. Scheduled for ' + new Date(data.scheduled_for).toLocaleDateString() + '.', 'success');
+        checkDeletionStatus();
+      } catch (err) {
+        showToast(err.message || 'Deletion request failed', 'error');
+      }
+    });
   </script>
 </body>
 </html>

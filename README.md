@@ -422,6 +422,17 @@ src/ts/
 
 ---
 
+## DPDP Act 2023 Compliance
+
+- **Account Deletion**: CRON-driven multi-stage deletion workflow (`pending → exporting → exported → deleting → deleted`) with 30-day grace period
+- **Cancel Deletion**: Authenticated cancel-deletion endpoint enables users to cancel deletion within the grace period
+- **Deletion Status**: Check endpoint to monitor deletion progress
+- **Consent Checkbox**: Required consent checkbox on signup with feature-level opt-in
+- **Privacy Documentation**: `/security` route redirects to DPDP-compliant privacy page
+- **Data Protection Officer**: Grievance contact via DPO page
+
+---
+
 ## PWA
 
 - **Service Worker**: Cache-first for static assets, network-first for API

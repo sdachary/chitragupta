@@ -115,6 +115,42 @@ function renderConsentSettings() {
   });
 }
 
+// Check pending deletion status
+async function checkDeletionStatus() {
+  try {
+    const res = await api.get('/dpdp/deletion-status');
+    const pending = document.getElementById('deletion-pending-section');
+    const requestBtn = document.getElementById('dpdp-delete-btn') as HTMLButtonElement;
+    if (!pending) return;
+
+    if (res.deletion) {
+      pending.style.display = 'block';
+      const statusEl = document.getElementById('deletion-status-info');
+      if (statusEl) {
+        const scheduled = new Date(res.deletion.scheduled_for);
+        const remaining = Math.max(0, Math.floor((scheduled.getTime() - Date.now()) / (1000 * 60 * 60)));
+        statusEl.textContent = `Deletion ${res.deletion.status} — scheduled ${scheduled.toLocaleDateString()} (${remaining}h remaining)`;
+      }
+      if (requestBtn) requestBtn.disabled = true;
+    } else {
+      pending.style.display = 'none';
+      if (requestBtn) requestBtn.disabled = false;
+    }
+  } catch { /* ignore */ }
+}
+
+// Cancel pending deletion (authenticated)
+async function cancelDeletion() {
+  if (!confirm('Cancel your pending deletion request? Your account will remain active.')) return;
+  try {
+    await api.post('/dpdp/cancel-deletion-auth');
+    showToast('Deletion request cancelled.', 'success');
+    checkDeletionStatus();
+  } catch (err: any) {
+    showToast(err.message || 'Failed to cancel deletion', 'error');
+  }
+}
+
 // Export all user data (right to access)
 async function exportMyData() {
   try {
@@ -141,6 +177,7 @@ async function requestDeletion() {
     showToast(`Deletion requested. Scheduled for ${new Date(res.scheduled_for).toLocaleDateString()}. Cancel token saved.`, 'success');
     localStorage.setItem('deletionCancelToken', res.cancel_token);
     localStorage.setItem('deletionScheduledAt', res.scheduled_for);
+    checkDeletionStatus();
   } catch (err: any) {
     showToast(err.message || 'Deletion request failed', 'error');
   }
@@ -169,10 +206,20 @@ export function initDpdpListeners() {
   // Deletion request button
   document.getElementById('dpdp-delete-btn')?.addEventListener('click', requestDeletion);
 
+  // Cancel deletion button
+  document.getElementById('dpdp-cancel-btn')?.addEventListener('click', cancelDeletion);
+
   // Listen for consent-settings view
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
     if (target.matches('[data-dpdp-action="export"]')) exportMyData();
     if (target.matches('[data-dpdp-action="delete"]')) requestDeletion();
+    if (target.matches('[data-dpdp-action="cancel-delete"]')) cancelDeletion();
+  });
+
+  // Check deletion status when privacy tab opens
+  document.addEventListener('settings-tab-changed', () => {
+    const privacyTab = document.querySelector('[data-settings-tab="privacy"]');
+    if (privacyTab) checkDeletionStatus();
   });
 }

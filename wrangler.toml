@@ -10,6 +10,9 @@ ENVIRONMENT = "production"
 EMAIL_FROM = "noreply@chitragupta.app"
 APP_URL = "https://chitragupta.app"
 
+# Secrets (set via `wrangler secret put`):
+#   RESEND_API_KEY — Transaction email delivery via Resend
+#   SENTRY_DSN — Error tracking (optional)
 
 [[kv_namespaces]]
 binding = "AUTH_KEYS"

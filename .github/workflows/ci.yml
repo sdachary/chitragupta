@@ -75,3 +75,34 @@ jobs:
       - run: npm run test:e2e
         env:
           BASE_URL: http://localhost:8787
+
+  scale:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.AUTH_TOKEN != '' && secrets.ORG_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Start dev server
+        run: npx wrangler pages dev dist --port 8787 &
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SCHEMA: chitragupta
+
+      - name: Wait for server
+        run: npx wait-on http://localhost:8787
+
+      - run: npm run test:scale
+        env:
+          BASE_URL: http://localhost:8787
+          AUTH_TOKEN: ${{ secrets.AUTH_TOKEN }}
+          ORG_ID: ${{ secrets.ORG_ID }}

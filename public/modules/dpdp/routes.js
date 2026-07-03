@@ -197,7 +197,27 @@ export function registerDpdpRoutes(app) {
     }
   });
 
-  // Cancel deletion
+  // Check deletion status (authenticated)
+  app.get('/api/v1/dpdp/deletion-status', authMiddleware, async (c) => {
+    try {
+      const user = c.get('user');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: request } = await db.from('deletion_requests')
+        .select('id, status, scheduled_for, created_at')
+        .eq('user_id', user.userId)
+        .in('status', ['pending', 'exporting', 'exported', 'deleting'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      return c.json({ deletion: request || null });
+    } catch (e) {
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+    }
+  });
+
+  // Cancel deletion (unauthenticated — uses cancel token)
   app.post('/api/v1/dpdp/cancel-deletion', async (c) => {
     try {
       const { token } = await c.req.json();
@@ -211,6 +231,45 @@ export function registerDpdpRoutes(app) {
         .single();
 
       if (!request) return errorResponse(c, 'NOT_FOUND', { message: 'Invalid or expired cancel token' });
+
+      await db.from('pii_audit_log').insert({
+        user_id: request.user_id,
+        action: 'deletion_cancelled',
+        resource_type: 'deletion_requests',
+        resource_id: request.id,
+        ip_address: getClientIP(c),
+        user_agent: getUserAgent(c),
+      });
+
+      return c.json({ success: true, message: 'Deletion request cancelled.' });
+    } catch (e) {
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+    }
+  });
+
+  // Cancel deletion (authenticated)
+  app.post('/api/v1/dpdp/cancel-deletion-auth', authMiddleware, async (c) => {
+    try {
+      const user = c.get('user');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: request, error } = await db.from('deletion_requests')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('user_id', user.userId)
+        .in('status', ['pending', 'exporting', 'exported'])
+        .select()
+        .single();
+
+      if (!request) return errorResponse(c, 'NOT_FOUND', { message: 'No pending deletion request found.' });
+
+      await db.from('pii_audit_log').insert({
+        user_id: user.userId,
+        action: 'deletion_cancelled',
+        resource_type: 'deletion_requests',
+        resource_id: request.id,
+        ip_address: getClientIP(c),
+        user_agent: getUserAgent(c),
+      });
 
       return c.json({ success: true, message: 'Deletion request cancelled.' });
     } catch (e) {
