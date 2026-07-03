@@ -9,4 +9,5 @@ dist/
 
 # Security
 .env*
+!.env.example
 keys.json
