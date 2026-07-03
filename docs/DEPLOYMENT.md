@@ -19,7 +19,7 @@ wrangler pages secret put SUPABASE_URL
 wrangler pages secret put SUPABASE_ANON_KEY
 
 # Auth
-wrangler pages secret put JWT_SECRET
+wrangler pages secret put JWT_SECRET  # Required — HMAC fallback for JWT verification
 wrangler pages secret put JWT_REFRESH_SECRET
 
 # SMTP for email invites

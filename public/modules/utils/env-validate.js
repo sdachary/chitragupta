@@ -5,7 +5,7 @@ const EnvSchema = z.object({
   SUPABASE_ANON_KEY: z.string().min(1, 'SUPABASE_ANON_KEY is required'),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   SUPABASE_SCHEMA: z.string().default('chitragupta'),
-  JWT_SECRET: z.string().optional(),
+  JWT_SECRET: z.string().min(1, 'JWT_SECRET is required — set via wrangler secret put'),
   ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('development'),
   ALLOWED_ORIGINS: z.string().optional(),
 })

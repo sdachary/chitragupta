@@ -360,7 +360,7 @@ Set as Cloudflare Pages secrets (see [DEPLOYMENT.md](DEPLOYMENT.md) for full lis
 | `SUPABASE_URL` | ✅ | Supabase project URL |
 | `SUPABASE_ANON_KEY` | ✅ | Public anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | No | Admin key (enables admin client) |
-| `JWT_SECRET` | No | Fallback HMAC secret (EdDSA primary) |
+| `JWT_SECRET` | Yes | HMAC fallback for JWT verification (rotate after removing hardcoded fallback) |
 | `SUPABASE_SCHEMA` | No | Default: `chitragupta` |
 | `ALLOWED_ORIGINS` | No | CORS whitelist (comma-separated) |
 

@@ -2,7 +2,10 @@ import { jwtVerify } from 'jose';
 import { errorResponse } from '../utils/errors.js';
 
 function getJwtSecret(env) {
-  return new TextEncoder().encode(env.JWT_SECRET || 'JQGyUlM1WZsoupsmLiRDT26Qa4ECwQALtpb6Faiexh4zIEZ8vjWzTMQzlFB5bSpV');
+  if (!env.JWT_SECRET) {
+    throw new Error('JWT_SECRET not configured — set via wrangler secret put');
+  }
+  return new TextEncoder().encode(env.JWT_SECRET);
 }
 
 export const authMiddleware = async (c, next) => {
