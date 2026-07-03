@@ -7,15 +7,14 @@ compatibility_flags = ["nodejs_compat"]
 SUPABASE_URL = "https://president-hits-funky-revised.trycloudflare.com"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
-RESEND_API_KEY = ""
 EMAIL_FROM = "noreply@chitragupta.app"
 APP_URL = "https://chitragupta.app"
 
 
 [[kv_namespaces]]
 binding = "AUTH_KEYS"
-id = "49ffb8f9475b4920b7985c460793a29e"
+id = "{AUTH_KEYS_KV_ID}"
 
 [[kv_namespaces]]
 binding = "CACHE"
-id = "7161d251dfc142a6a66b92b84c5c71b6"
+id = "{CACHE_KV_ID}"
