@@ -176,6 +176,11 @@ export function registerAuthRoutes(app) {
       const token = goTrueRes.data?.access_token || null;
       const refreshToken = goTrueRes.data?.refresh_token || null;
 
+      if (token) {
+        const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
+        c.header('Set-Cookie', `chitragupta_token=${token}; ${cookieOpts}`);
+      }
+
       return c.json({
         userId: existingUser.id,
         organizationId,
@@ -248,6 +253,9 @@ export function registerAuthRoutes(app) {
         ip_address: ipAddress || null,
         user_agent: userAgent || null,
       }); } catch (_) {}
+
+      const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
+      c.header('Set-Cookie', `chitragupta_token=${session.access_token}; ${cookieOpts}`);
 
       return c.json({
         userId: userData.id,

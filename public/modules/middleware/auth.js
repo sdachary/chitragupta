@@ -10,8 +10,9 @@ function getJwtSecret(env) {
 
 export const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
-  const token = authHeader.split(' ')[1];
+  const cookieToken = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : cookieToken;
+  if (!token) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
 
   try {
     const secret = getJwtSecret(c.env);
