@@ -508,6 +508,7 @@ export function registerAuthRoutes(app) {
       const body = OrganizationUpdateSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data } = await db.from('businesses').update({ ...body, updated_at: new Date().toISOString() }).eq('id', c.get('organizationId')).select().single();
+      try { await logAudit(c, 'update', 'organization', c.get('organizationId'), null, data); } catch (_) {}
       return c.json(data);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -522,6 +523,7 @@ export function registerAuthRoutes(app) {
       await db.from('business_members').delete().eq('business_id', orgId);
       await db.from('transactions').delete().eq('business_id', orgId);
       await db.from('businesses').delete().eq('id', orgId);
+      try { await logAudit(c, 'delete', 'organization', orgId, null, null); } catch (_) {}
       return c.json({ success: true });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });

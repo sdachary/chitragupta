@@ -58,6 +58,7 @@ export function registerUserRoutes(app) {
       }, { onConflict: 'user_id' }).select().single();
       if (error) throw error;
 
+      try { await logAudit(c, 'create', 'two_factor', user.userId, null, { is_enabled: false }); } catch (_) {}
       return c.json({ secret, otpauth_url: otpauth });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -78,6 +79,7 @@ export function registerUserRoutes(app) {
       if (code !== expected) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid code' });
 
       await db.from('user_totp_secrets').update({ is_enabled: true }).eq('user_id', user.userId);
+      try { await logAudit(c, 'update', 'two_factor', user.userId, null, { is_enabled: true }); } catch (_) {}
       return c.json({ message: '2FA enabled successfully' });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -98,6 +100,7 @@ export function registerUserRoutes(app) {
       if (code !== expected) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid code' });
 
       await db.from('user_totp_secrets').delete().eq('user_id', user.userId);
+      try { await logAudit(c, 'delete', 'two_factor', user.userId, null, null); } catch (_) {}
       return c.json({ message: '2FA disabled' });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -190,9 +193,7 @@ export function registerUserRoutes(app) {
         current_spent: 0
       }).select().single();
       if (error) throw error;
-      // TODO: Wire budget threshold email notification
-      // Check if alert_channels includes 'email' and threshold is exceeded
-      // then send email via sendEmail() to org members
+      try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch (_) {}
       return c.json(data, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -229,6 +230,7 @@ export function registerUserRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data, error } = await db.from('budgets').update({ ...body, updated_at: new Date().toISOString() }).eq('id', budgetId).select().single();
       if (error) throw error;
+      try { await logAudit(c, 'update', 'budget', budgetId, null, data); } catch (_) {}
       return c.json(data);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -455,6 +457,7 @@ export function registerUserRoutes(app) {
 
       if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
+      try { await logAudit(c, 'update', 'user_settings', userId, null, updates); } catch (_) {}
       return c.json({ success: true, user: data });
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -553,6 +556,7 @@ export function registerUserRoutes(app) {
         }
         await db.from('users').update({ organization_id: orgId }).eq('id', existing.id);
         userId = existing.id;
+        try { await logAudit(c, 'update', 'member', existing.id, null, { organization_id: orgId }); } catch (_) {}
       } else {
         const inviteToken = crypto.randomUUID();
         const { data: invite, error } = await db.from('user_invites').insert({
@@ -565,6 +569,7 @@ export function registerUserRoutes(app) {
 
         if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
+        try { await logAudit(c, 'invite', 'member', invite.id, null, { email, user_type }); } catch (_) {}
         return c.json({
           success: true,
           invite_sent: true,
@@ -644,6 +649,7 @@ export function registerUserRoutes(app) {
 
     if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
+    try { await logAudit(c, 'delete', 'user', userId, null, { status: 'deactivated' }); } catch (_) {}
     return c.json({ success: true, message: 'User deactivated' });
   });
 
