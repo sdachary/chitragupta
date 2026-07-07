@@ -4,7 +4,7 @@ import { getSupabase, getSupabaseAdmin } from './modules/utils/supabase.js';
 import { securityHeaders } from './modules/utils/security-headers.js';
 import { rateLimitMiddleware, orgRateLimitMiddleware } from './modules/middleware/rate-limit.js';
 import { validateEnv } from './modules/utils/env-validate.js';
-import { captureException, sentryMiddleware } from './modules/utils/sentry.js';
+import { captureException } from './modules/utils/sentry.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerComplianceRoutes } from './modules/compliance/routes.js';
 import { registerApprovalRoutes } from './modules/approvals/routes.js';

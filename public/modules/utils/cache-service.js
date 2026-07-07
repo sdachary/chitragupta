@@ -14,7 +14,5 @@ export const CacheService = {
       await c.env.CACHE.put(`cache:${key}`, JSON.stringify(data), { expirationTtl: ttlSeconds });
     } catch (e) {}
   },
-  async invalidate(c, pattern) {
-    if (!c.env.CACHE) return;
-  }
+
 };

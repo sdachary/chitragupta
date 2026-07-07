@@ -32,6 +32,3 @@ export function captureException(error, context = {}) {
     console.error('[sentry] failed to capture exception:', e)
   }
 }
-
-export function sentryMiddleware(c) {
-}
