@@ -402,10 +402,14 @@ public/
 ├── *.html                      # SPA pages (dashboard, login, signup, etc.)
 ├── sw.js                       # Service worker (offline + cache)
 └── manifest.json               # PWA manifest
-src/ts/
+src/
 ├── app.ts                      # Main app entry point and feature orchestrator
 ├── api.ts                      # HTTP client with token refresh interceptors
+├── auth.ts                     # Auth flow (login, signup, invite)
+├── charts.ts                   # Chart rendering logic
+├── css/                        # Compiled stylesheets
 ├── state.ts                    # Shared global state management and interfaces
+├── sync.ts                     # Offline sync logic
 ├── ui-utils.ts                 # Common UI components (Toasts, Modals, Loaders)
 ├── utils.ts                    # Core helper functions (Formatting, Escaping)
 └── features/                   # Modularized feature logic
