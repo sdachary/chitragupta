@@ -600,7 +600,7 @@ export function initTransactionForms() {
 
       const organizationId = localStorage.getItem('organizationId');
 
-      let payload: any = {
+      const payload: any = {
         type: type.value,
         ...(Number(amount.value) > 0 && { amount: Number(amount.value) }),
         partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,

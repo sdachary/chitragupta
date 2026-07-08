@@ -16,7 +16,7 @@ interface AuditLogEntry {
   user: { id: string; email: string; name: string } | null;
 }
 
-let auditState = {
+const auditState = {
   entries: [] as AuditLogEntry[],
   total: 0,
   offset: 0,

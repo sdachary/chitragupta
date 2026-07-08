@@ -3,7 +3,7 @@ import { showToast } from '../ui-utils';
 
 let consentVersion: number | null = null;
 let userConsents: Record<string, any> = {};
-let consentFeatures: string[] = [
+const consentFeatures: string[] = [
   'profile_storage',
   'financial_tracking',
   'partner_data',

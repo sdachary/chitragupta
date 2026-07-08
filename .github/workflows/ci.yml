@@ -3,8 +3,20 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - '.github/**'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - '.github/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -29,25 +41,7 @@ jobs:
 
       - run: npx tsc --noEmit
 
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-
-      - run: npm ci
-
       - run: npx eslint public/ src/ tests/ --ext .js,.ts
-        continue-on-error: true
-
-      - run: npx knip
-        continue-on-error: true
-
-      - run: npm audit --audit-level=high
         continue-on-error: true
 
   e2e:

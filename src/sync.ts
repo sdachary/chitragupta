@@ -31,7 +31,7 @@ export interface SyncConfig {
   enabled: boolean;
 }
 
-let config: SyncConfig = {
+const config: SyncConfig = {
   intervalMs: 30000,
   endpoints: ['/transactions', '/business-members', '/services'],
   enabled: true,
