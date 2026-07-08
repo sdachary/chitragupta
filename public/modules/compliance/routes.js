@@ -176,7 +176,7 @@ export function registerComplianceRoutes(app) {
         if (serviceId && configMap.has(serviceId)) {
           const config = configMap.get(serviceId);
           if (config.hsn_code) hsnCode = config.hsn_code;
-          if (config.gst_rate) gstRate = config.gst_rate;
+          if (config.gst_rate != null) gstRate = config.gst_rate;
           isInterState = config.is_inter_state || false;
         }
 
@@ -226,7 +226,7 @@ export function registerComplianceRoutes(app) {
         let quarterTax = 0, quarterRevenue = 0;
         for (const txn of txns || []) {
           let gstRate = 18;
-          if (txn.service_id && configMap.has(txn.service_id)) gstRate = configMap.get(txn.service_id).gst_rate || 18;
+          if (txn.service_id && configMap.has(txn.service_id)) gstRate = configMap.get(txn.service_id).gst_rate ?? 18;
           quarterTax += Number(txn.amount) * (gstRate / 100);
           quarterRevenue += Number(txn.amount);
         }
@@ -237,7 +237,6 @@ export function registerComplianceRoutes(app) {
 
       yearlyData.totalRevenue = Math.round(yearlyData.totalRevenue * 100) / 100;
       yearlyData.totalTaxCollected = Math.round(yearlyData.totalTaxCollected * 100) / 100;
-      yearlyData.netTax = Math.round((yearlyData.totalTaxCollected - yearlyData.totalTaxPaid) * 100) / 100;
 
       return c.json({ year, ...yearlyData });
     } catch (e) {
@@ -262,7 +261,7 @@ export function registerComplianceRoutes(app) {
         const invoices = [];
         for (const txn of txns || []) {
           let gstRate = 18, hsnCode = '9994';
-          if (txn.service_id && configMap.has(txn.service_id)) { const config = configMap.get(txn.service_id); gstRate = config.gst_rate || 18; hsnCode = config.hsn_code || '9994'; }
+          if (txn.service_id && configMap.has(txn.service_id)) { const config = configMap.get(txn.service_id); gstRate = config.gst_rate ?? 18; hsnCode = config.hsn_code || '9994'; }
           const tax = Number(txn.amount) * (gstRate / 100);
           invoices.push({ invoiceNo: txn.id?.substring(0, 8).toUpperCase() || txn.id, date: txn.created_at, description: txn.description || txn.service?.name || 'Service', hsnCode, amount: Number(txn.amount), gstRate, taxAmount: Math.round(tax * 100) / 100, total: Math.round((Number(txn.amount) + tax) * 100) / 100 });
         }
