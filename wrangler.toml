@@ -10,14 +10,7 @@ ENVIRONMENT = "production"
 EMAIL_FROM = "noreply@chitragupta.app"
 APP_URL = "https://chitragupta.app"
 
-# Secrets (set via `wrangler secret put`):
-#   RESEND_API_KEY — Transaction email delivery via Resend
-#   SENTRY_DSN — Error tracking (optional)
-
-[[kv_namespaces]]
-binding = "AUTH_KEYS"
-id = "{AUTH_KEYS_KV_ID}"
-
-[[kv_namespaces]]
-binding = "CACHE"
-id = "{CACHE_KV_ID}"
+# KV namespace bindings — set in Cloudflare Pages Dashboard:
+#   Settings → Functions → KV namespace bindings
+# Bindings needed: AUTH_KEYS (sync key storage), CACHE (rate-limit cache)
+# Do NOT add [[kv_namespaces]] here — Pages ignores wrangler.toml for bindings
