@@ -7,6 +7,12 @@ dist/
 .vercel/
 *.log
 
+# Python cache
+__pycache__/
+
+# AI tool cache
+.superpowers/
+
 # Security
 .env*
 !.env.example
