@@ -75,7 +75,7 @@
       font-weight: 500;
       letter-spacing: 0.05em;
       text-transform: uppercase;
-      transition: color 0.15s ease;
+      transition: color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .landing-nav-links a:hover {
@@ -99,7 +99,7 @@
       background: var(--accent);
       transform: scaleX(0);
       transform-origin: right;
-      transition: transform 0.15s ease;
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .landing-nav-links .nav-cta:hover::after {
@@ -120,26 +120,6 @@
 
     .hero-content {
       max-width: 560px;
-    }
-
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 16px;
-      border: 1px solid var(--border);
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--mutedForeground);
-      margin-bottom: 24px;
-    }
-
-    .hero-badge .badge-dot {
-      width: 6px;
-      height: 6px;
-      background: var(--success);
     }
 
     .hero-title {
@@ -269,15 +249,20 @@
 
     .features-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 32px;
+      grid-template-columns: 2fr 1fr;
+      gap: 2px;
+      background: var(--border);
+      border: 1px solid var(--border);
     }
 
     .feature-card {
-      border: 1px solid var(--border);
-      padding: 32px;
-      transition: border-color 0.15s ease;
+      background: var(--background);
+      padding: 36px 32px;
+      transition: background 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     }
+    .feature-card:hover { background: var(--muted); border-color: transparent; }
+    .feature-card.featured { background: var(--card); }
+    .feature-card.featured:hover { background: var(--muted); }
 
     .feature-card:hover {
       border-color: var(--accent);
@@ -473,11 +458,7 @@
 
   <section class="hero-section">
     <div class="hero-content">
-      <div class="hero-badge">
-        <span class="badge-dot"></span>
-        GST & TDS Compliant
-      </div>
-      <h1 class="hero-title">
+            <h1 class="hero-title">
         Business Ledger<br>
         <span class="highlight">& Tax Compliance</span>
       </h1>
