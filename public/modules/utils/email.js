@@ -5,7 +5,7 @@ export async function sendEmail(env, { to, subject, html, from }) {
     return false
   }
 
-  from = from || env.EMAIL_FROM || 'noreply@chitragupta.app'
+  from = from || env.EMAIL_FROM || 'sdachary@gmail.com'
 
   try {
     const response = await fetch('https://api.resend.com/emails', {

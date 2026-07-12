@@ -7,8 +7,9 @@ compatibility_flags = ["nodejs_compat"]
 SUPABASE_URL = "https://president-hits-funky-revised.trycloudflare.com"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
-EMAIL_FROM = "noreply@chitragupta.app"
-APP_URL = "https://chitragupta.app"
+EMAIL_FROM = "sdachary@gmail.com"
+# APP_URL = set via CF Pages dashboard env vars per environment (production/preview)
+# Do NOT hardcode here — email links derive origin from request URL dynamically
 
 # KV namespace bindings — set in Cloudflare Pages Dashboard:
 #   Settings → Functions → KV namespace bindings

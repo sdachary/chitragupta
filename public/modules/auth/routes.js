@@ -455,7 +455,7 @@ export function registerAuthRoutes(app) {
         sendEmail(c.env, {
           to: email,
           subject: "You've been invited to Chitragupta",
-          html: `<p>You've been invited to join an organization on Chitragupta.</p><p>Use invite code: <strong>${data.code}</strong></p><p>Sign up at: ${c.env.APP_URL || 'https://chitragupta.app'}</p>`,
+          html: `<p>You've been invited to join an organization on Chitragupta.</p><p>Use invite code: <strong>${data.code}</strong></p><p>Sign up at: ${new URL(c.req.url).origin}</p>`,
         });
       }
 
