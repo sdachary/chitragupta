@@ -37,7 +37,7 @@ export async function loadSubscriptionInfo() {
     const tierDisplay = document.getElementById('sub-tier-display');
     if (tierDisplay) {
       tierDisplay.textContent = res.tier;
-      const colors: Record<string, string> = { FREE: '#6b7280', STARTER: '#f59e0b', PRO: '#6366f1' };
+      const colors: Record<string, string> = { FREE: '#6b7280', STARTER: '#f59e0b', PRO: '#D97706' };
       tierDisplay.style.color = colors[res.tier] || '#6b7280';
     }
 
@@ -288,7 +288,8 @@ export async function initScheduledReports() {
     const report_type = fd.get('report_type') as string;
     const frequency = fd.get('frequency') as string;
     const format = fd.get('format') as string;
-    const email_to = (fd.get('email_to') as string).split(',').map(e => e.trim()).filter(Boolean);
+    const emailRaw = fd.get('email_to');
+    const email_to = (typeof emailRaw === 'string' ? emailRaw : '').split(',').map(e => e.trim()).filter(Boolean);
     await api.post('/v1/organizations/current/scheduled-reports', { report_type, frequency, format, email_to });
     form.reset();
     load();

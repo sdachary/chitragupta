@@ -151,7 +151,7 @@ export async function loadTdsEntries() {
     `).join('');
     renderTaxSummary();
   } catch (err) {
-    // Silent fail
+    console.error('Failed to load TDS entries:', err);
   }
 }
 

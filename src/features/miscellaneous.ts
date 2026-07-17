@@ -427,8 +427,8 @@ export function openEditRecurringModal(id: string) {
 
     // Sync visibility based on frequency
     const freq = t.frequency;
-    document.getElementById('recurring-day-of-month-group')!.style.display = freq === 'monthly' || freq === 'yearly' ? 'flex' : 'none';
-    document.getElementById('recurring-day-of-week-group')!.style.display = freq === 'weekly' ? 'flex' : 'none';
+    document.getElementById('recurring-day-of-month-group')?.style.setProperty('display', freq === 'monthly' || freq === 'yearly' ? 'flex' : 'none');
+    document.getElementById('recurring-day-of-week-group')?.style.setProperty('display', freq === 'weekly' ? 'flex' : 'none');
 
     openModal('modal-recurring');
   }).catch(() => showToast('Failed to load recurring details', 'error'));
