@@ -1,7 +1,6 @@
 import { api } from '../api';
 import { showToast } from '../ui-utils';
 
-let consentVersion: number | null = null;
 let userConsents: Record<string, any> = {};
 const consentFeatures: string[] = [
   'profile_storage',
@@ -16,7 +15,6 @@ const consentFeatures: string[] = [
 async function loadConsents() {
   try {
     const res = await api.get('/dpdp/consent');
-    consentVersion = res.version?.version || null;
     userConsents = res.consents || {};
   } catch {
     /* offline / not authenticated — skip */

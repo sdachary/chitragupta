@@ -225,6 +225,24 @@ export function registerApprovalRoutes(app) {
         await db.from('settlement_schedules').update({ last_run_at: new Date().toISOString() }).eq('id', scheduleId);
       }
 
+      // Notify partners via email
+      try {
+        const { sendEmail } = await import('../utils/email.js');
+        const org = await db.from('organizations').select('name').eq('id', orgId).single();
+        const entrySummary = entries.map(e => `${e.from_name} → ${e.to_name}: ₹${e.amount.toFixed(2)}`).join('<br>');
+        const { data: orgUsers } = await db.from('users').select('email').in('organization_id', [orgId]);
+        if (orgUsers) {
+          const emails = [...new Set(orgUsers.map(u => u.email).filter(Boolean))];
+          for (const email of emails) {
+            sendEmail(c.env, {
+              to: email,
+              subject: `Settlement executed for ${org.data?.name || 'your business'}`,
+              html: `<p>Settlement has been executed for <strong>${org.data?.name || 'your business'}</strong>.</p><p><strong>Settlement Entries:</strong></p>${entrySummary}<p>Check your dashboard for details.</p>`
+            });
+          }
+        }
+      } catch (_) {}
+
       return c.json({ message: 'Settlement executed', entries: entries.length, transactions: inserted }, 201);
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });

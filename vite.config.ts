@@ -11,8 +11,8 @@ export default defineConfig({
         name: 'Chitragupta - Business Ledger',
         short_name: 'Chitragupta',
         description: 'Professional accounting and partner management',
-        theme_color: '#6366f1',
-        background_color: '#0f172a',
+        theme_color: '#FF3D00',
+        background_color: '#0A0A0A',
         display: 'standalone',
         start_url: '/',
         icons: [

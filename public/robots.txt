@@ -1,0 +1,20 @@
+User-agent: *
+Allow: /
+Allow: /guide.html
+Allow: /privacy.html
+Allow: /terms.html
+Allow: /security.html
+Allow: /dpo.html
+Allow: /privacy-settings.html
+
+Disallow: /dashboard.html
+Disallow: /login.html
+Disallow: /signup.html
+Disallow: /reset-password.html
+Disallow: /reset-password
+Disallow: /invite-partner.html
+Disallow: /onboarding.html
+Disallow: /offline.html
+Disallow: /api/
+
+Sitemap: https://chitragupta.pages.dev/sitemap.xml

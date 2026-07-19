@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="src/css/components.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
@@ -331,7 +331,10 @@
           <input type="date" id="filter-date-from" title="From Date">
           <input type="date" id="filter-date-to" title="To Date">
           <button class="btn btn-secondary" id="export-csv-btn" title="Export CSV">
-            <span class="material-icons-round">download</span> Export
+            <span class="material-icons-round">download</span> CSV
+          </button>
+          <button class="btn btn-secondary" id="export-xls-btn" title="Export Excel">
+            <span class="material-icons-round">grid_on</span> Excel
           </button>
           <button class="btn btn-secondary" id="import-csv-btn" title="Import CSV">
             <span class="material-icons-round">upload</span> Import
@@ -1955,13 +1958,13 @@
             <option value="member">Member</option>
           </select>
         </div>
-        <button onclick="completeOnboarding()" style="width:100%;padding:0.75rem;border-radius:12px;font-weight:700;border:none;background:var(--primary,#6366f1);color:#fff;cursor:pointer;">Continue</button>
+        <button onclick="completeOnboarding()" style="width:100%;padding:0.75rem;border-radius:12px;font-weight:700;border:none;background:var(--accent,#FF3D00);color:#fff;cursor:pointer;">Continue</button>
         <button onclick="dismissOnboarding()" style="width:100%;font-size:0.875rem;padding:0.5rem;margin-top:0.5rem;background:none;border:none;color:var(--mutedForeground,#a1a1aa);cursor:pointer;">Skip</button>
       </div>
       <div id="onboarding-step-2" style="display:none;">
         <h2 style="font-size:1.25rem;font-weight:700;margin-bottom:0.5rem;color:var(--foreground,#fff);">You're all set!</h2>
         <p style="color:var(--mutedForeground,#a1a1aa);margin-bottom:1.5rem;">Start by creating your first transaction.</p>
-        <button onclick="dismissOnboarding()" style="width:100%;padding:0.75rem;border-radius:12px;font-weight:700;border:none;background:var(--primary,#6366f1);color:#fff;cursor:pointer;">Get Started</button>
+        <button onclick="dismissOnboarding()" style="width:100%;padding:0.75rem;border-radius:12px;font-weight:700;border:none;background:var(--accent,#FF3D00);color:#fff;cursor:pointer;">Get Started</button>
       </div>
     </div>
   </div>
@@ -1970,7 +1973,7 @@
   <div id="consent-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;background:var(--cardBg, #18181b);border-top:1px solid var(--border, #27272a);padding:0.75rem 1.5rem;z-index:9999;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:0.8125rem;">
     <span style="color:var(--mutedForeground, #a1a1aa);">
       We use cookies for authentication and essential functionality only. No tracking. 
-      <a href="/privacy.html" target="_blank" style="color:var(--primary, #6366f1);text-decoration:underline;">Privacy Policy</a>
+      <a href="/privacy.html" target="_blank" style="color:var(--accent, #FF3D00);text-decoration:underline;">Privacy Policy</a>
     </span>
     <button class="btn btn-sm btn-primary" id="consent-accept-btn" style="white-space:nowrap;">Got it</button>
   </div>

@@ -443,6 +443,63 @@ export function exportTransactionsCSV() {
   showToast('Transactions exported successfully', 'success');
 }
 
+export function exportTransactionsXLS() {
+  const filtered = state.transactions.filter(t => {
+    if (state.filters.type !== 'all' && t.type !== state.filters.type) return false;
+    if (state.filters.partner !== 'all' && t.partner_id !== state.filters.partner) return false;
+    if (state.filters.dateFrom && new Date(t.created_at) < new Date(state.filters.dateFrom)) return false;
+    if (state.filters.dateTo && new Date(t.created_at) > new Date(state.filters.dateTo + 'T23:59:59')) return false;
+    if (state.filters.search) {
+      const s = state.filters.search.toLowerCase();
+      if (!t.description.toLowerCase().includes(s) && !t.partner?.member_name?.toLowerCase().includes(s) && !t.service?.name?.toLowerCase().includes(s)) return false;
+    }
+    return true;
+  });
+  if (filtered.length === 0) {
+    showToast('No transactions to export', 'error');
+    return;
+  }
+
+  const headers = ['Date', 'Type', 'Description', 'Amount', 'Partner', 'Service', 'Customer Name', 'Revenue', 'Cost', 'Expense Borne By', 'Amount Received By', 'HSN/SAC', 'GST Rate', 'CGST', 'SGST', 'IGST'];
+  const rows = filtered.map(t => [
+    new Date(t.created_at).toLocaleDateString('en-IN'),
+    t.type,
+    t.description,
+    t.amount,
+    t.partner?.member_name || 'Shop',
+    t.service?.name || '-',
+    t.customer_name || '-',
+    t.revenue_amount || '-',
+    t.cost_amount || '-',
+    t.expense_borne_by || '-',
+    t.amount_received_by || '-',
+    t.hsn_sac_code || '-',
+    t.gst_rate ? `${t.gst_rate}%` : '-',
+    t.cgst_amount || '-',
+    t.sgst_amount || '-',
+    t.igst_amount || '-',
+  ]);
+
+  let html = '<table><thead><tr>';
+  headers.forEach(h => { html += `<th>${h}</th>`; });
+  html += '</tr></thead><tbody>';
+  rows.forEach(r => {
+    html += '<tr>';
+    r.forEach(c => { html += `<td>${c}</td>`; });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+
+  const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `transactions_${new Date().toISOString().split('T')[0]}.xls`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Transactions exported successfully', 'success');
+}
+
 export function initTransactionForms() {
   let isSubmittingCreate = false;
   let isSubmittingEdit = false;
@@ -894,8 +951,12 @@ export function initTransactionListeners() {
     }
   });
   
-  document.getElementById('export-transactions-btn')?.addEventListener('click', () => {
+  document.getElementById('export-csv-btn')?.addEventListener('click', () => {
     exportTransactionsCSV();
+  });
+
+  document.getElementById('export-xls-btn')?.addEventListener('click', () => {
+    exportTransactionsXLS();
   });
 
   document.getElementById('txn-filter-search')?.addEventListener('input', (e) => {

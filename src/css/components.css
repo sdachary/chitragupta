@@ -170,7 +170,7 @@
   border-bottom: 1px solid var(--border);
   margin: 0.5rem 0 1rem 0;
   overflow: hidden;
-  transition: all 0.2s ease;
+  transition: justify-content 0.2s ease, padding 0.2s ease, gap 0.2s ease;
   width: 100%;
 }
 
@@ -367,7 +367,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-family: 'Inter Tight', system-ui, sans-serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -375,7 +375,7 @@
   padding: 12px 16px;
   border: none;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.15s ease;
   position: relative;
   text-decoration: none;
   white-space: nowrap;
@@ -639,7 +639,7 @@ select {
   border: 1px solid var(--border);
   border-radius: 0;
   color: var(--foreground);
-  font-family: 'Inter Tight', system-ui, sans-serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 1rem;
   padding: 12px 16px;
   height: 3rem;
@@ -743,7 +743,7 @@ select {
   gap: 4px;
   margin-left: 1rem;
   opacity: 0.4;
-  transition: all 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
 .txn-item:hover .txn-actions {
@@ -1162,7 +1162,7 @@ select {
   padding: 8px 12px;
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
   font-size: 0.8125rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1247,7 +1247,7 @@ select {
   border: 1px solid var(--border);
   color: var(--mutedForeground);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
 .pagination button:hover:not(:disabled) {
@@ -1300,7 +1300,7 @@ select {
   position: absolute;
   width: 500px;
   height: 500px;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.06) 0%, transparent 70%);
+  background: radial-gradient(circle, var(--glow-accent) 0%, transparent 70%);
   bottom: -20%;
   right: -10%;
 }
@@ -1366,7 +1366,7 @@ select {
   border: 1px solid var(--border);
   background: var(--input);
   color: var(--foreground);
-  font-family: 'Inter Tight', system-ui, sans-serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 0.9375rem;
   outline: none;
   transition: border-color 0.15s ease;
@@ -1405,7 +1405,7 @@ select {
   justify-content: center;
   width: 52px !important;
   border-radius: 4px;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
   transform: none;
 }
 
@@ -1427,12 +1427,12 @@ select {
   color: var(--accent);
   font-weight: 700;
   font-size: 0.9375rem;
-  font-family: 'Inter Tight', system-ui, sans-serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   position: relative;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease;
 }
 
 .auth-container button::after {
@@ -1747,7 +1747,7 @@ select {
   height: 24px;
   border: 1px solid var(--border);
   position: relative;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .toggle-track.active {
@@ -1762,7 +1762,7 @@ select {
   position: absolute;
   top: 2px;
   left: 2px;
-  transition: all 0.15s ease;
+  transition: left 0.15s ease, background 0.15s ease;
 }
 
 .toggle-track.active .toggle-thumb {
@@ -1846,7 +1846,7 @@ select {
   box-shadow: 0 8px 32px rgba(0,0,0,0.3);
   opacity: 0;
   transform: translateY(12px);
-  transition: all 0.25s ease;
+  transition: opacity 0.25s ease, transform 0.25s ease;
   z-index: 10000;
   pointer-events: none;
 }
@@ -2244,7 +2244,7 @@ select {
   border: 1px solid var(--border);
   position: relative;
   flex-shrink: 0;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .toggle-label .toggle-slider::after {
@@ -2255,7 +2255,7 @@ select {
   position: absolute;
   top: 2px;
   left: 2px;
-  transition: all 0.15s ease;
+  transition: left 0.15s ease, background 0.15s ease;
 }
 
 .toggle-label input[type="checkbox"]:checked + .toggle-slider {
@@ -2275,8 +2275,9 @@ select {
 }
 
 .txn-item.needs-refinement .txn-details h4::after {
-  content: ' ⚠️';
+  content: ' [!]';
   font-size: 0.75rem;
+  color: var(--warning);
 }
 
 /* Scheduled Reports */

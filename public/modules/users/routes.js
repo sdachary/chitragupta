@@ -50,7 +50,7 @@ export function registerUserRoutes(app) {
       const randomBytes = new Uint8Array(20);
       crypto.getRandomValues(randomBytes);
       const secret = base32Encode(randomBytes);
-      const email = user.email || 'sdachary@gmail.com';
+      const email = user.email || 'user@chitragupta.app';
       const otpauth = `otpauth://totp/Chitragupta:${encodeURIComponent(email)}?secret=${secret}&issuer=Chitragupta&algorithm=SHA1&digits=6&period=30`;
 
       const { data, error } = await db.from('user_totp_secrets').upsert({
