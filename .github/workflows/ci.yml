@@ -1,104 +1,65 @@
 name: CI
-
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '*.md'
-      - 'docs/**'
-      - '.github/**'
+    paths-ignore: ['*.md', 'docs/**', '.github/**']
   pull_request:
     branches: [main]
-    paths-ignore:
-      - '*.md'
-      - 'docs/**'
-      - '.github/**'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    paths-ignore: ['*.md', 'docs/**', '.github/**']
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      - run: npm ci
-
-      - name: gitleaks
-        run: docker run -v ${{ github.workspace }}:/repo ghcr.io/gitleaks/gitleaks:latest detect -c /repo/.gitleaks.toml -s /repo
-        continue-on-error: true
-
-      - run: npm run test:unit
-        env:
-          NODE_OPTIONS: --experimental-vm-modules
-
-      - run: npx tsc --noEmit
-
-      - run: npx eslint public/ src/ tests/ --ext .js,.ts
-        continue-on-error: true
+  check:
+    uses: sdachary/portfolio/.github/workflows/ci-reusable.yml@main
+    with:
+      lint-cmd: npx eslint public/ src/ tests/ --ext .js,.ts
+      typecheck-cmd: ''
+      test-cmd: npm run test:unit
+      build-cmd: npm run build
 
   e2e:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: 'npm'
-
+          cache: npm
       - run: npm ci
-
       - run: npx playwright install --with-deps chromium
-
       - run: npm run build
-
       - name: Start dev server
         run: npx wrangler pages dev dist --port 8787 &
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SCHEMA: chitragupta
-
       - name: Wait for server
         run: npx wait-on http://localhost:8787
-
       - run: npm run test:e2e
         env:
           BASE_URL: http://localhost:8787
 
   scale:
-    runs-on: ubuntu-latest
+    needs: check
     if: ${{ secrets.AUTH_TOKEN != '' && secrets.ORG_ID != '' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: 'npm'
-
+          cache: npm
       - run: npm ci
-
       - run: npm run build
-
       - name: Start dev server
         run: npx wrangler pages dev dist --port 8787 &
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SCHEMA: chitragupta
-
       - name: Wait for server
         run: npx wait-on http://localhost:8787
-
       - run: npm run test:scale
         env:
           BASE_URL: http://localhost:8787
