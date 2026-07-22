@@ -1,8 +1,5 @@
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
-let isRefreshing = false;
-let refreshPromise: Promise<boolean> | null = null;
-
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000
 
 function checkSession() {
@@ -17,34 +14,23 @@ function checkSession() {
   localStorage.setItem('sessionLastActivity', Date.now().toString())
 }
 
-async function refreshTokenIfNeeded(): Promise<boolean> {
-  const rt = localStorage.getItem('refreshToken');
-  if (!rt) return false;
-
-  if (!isRefreshing) {
-    isRefreshing = true;
-    refreshPromise = (async () => {
-      try {
-        const res = await fetch(`${API_URL}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: rt }),
-        });
-        if (!res.ok) return false;
-        const data = await res.json();
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('refreshToken', data.refreshToken);
-        return true;
-      } catch {
-        return false;
-      }
-    })();
+async function tryRefreshToken(): Promise<boolean> {
+  const token = localStorage.getItem('token');
+  if (!token) return false;
+  try {
+    const res = await fetch(`${API_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: token }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    localStorage.setItem('token', data.token);
+    if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
+    return true;
+  } catch {
+    return false;
   }
-
-  const success = await refreshPromise;
-  isRefreshing = false;
-  refreshPromise = null;
-  return success ?? false;
 }
 
 function buildHeaders(hasBody: boolean): Record<string, string> {
@@ -60,8 +46,8 @@ async function handleResponse(res: Response, endpoint: string, options: RequestI
     return options.method === 'DELETE' ? res : res.json();
   }
 
-  if (res.status === 401 && localStorage.getItem('refreshToken')) {
-    const refreshed = await refreshTokenIfNeeded();
+  if (res.status === 401) {
+    const refreshed = await tryRefreshToken();
     if (refreshed) {
       const headers = { ...buildHeaders(!!options.body), ...((options.headers as Record<string, string>) || {}) };
       headers['Authorization'] = `Bearer ${localStorage.getItem('token')}`;

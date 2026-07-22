@@ -1,12 +1,7 @@
-import { jwtVerify } from 'jose';
+import { jwtVerify, createRemoteJWKSet } from 'jose';
 import { errorResponse } from '../utils/errors.js';
 
-function getJwtSecret(env) {
-  if (!env.JWT_SECRET) {
-    throw new Error('JWT_SECRET not configured — set via wrangler secret put');
-  }
-  return new TextEncoder().encode(env.JWT_SECRET);
-}
+const betterAuthJWKS = createRemoteJWKSet(new URL('http://140.245.227.176:4000/api/auth/.well-known/jwks.json'));
 
 export const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -15,8 +10,7 @@ export const authMiddleware = async (c, next) => {
   if (!token) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
 
   try {
-    const secret = getJwtSecret(c.env);
-    const { payload } = await jwtVerify(token, secret);
+    const { payload } = await jwtVerify(token, betterAuthJWKS);
     const authUserId = payload.sub;
     if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token: missing sub' });
 

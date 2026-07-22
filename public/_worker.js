@@ -106,11 +106,10 @@ export default {
       return app.fetch(request, env, ctx);
     }
 
-    // Proxy auth/v1/* to GoTrue (self-hosted)
-    if (url.pathname.startsWith('/auth/v1/')) {
-      const targetUrl = env.SUPABASE_URL + url.pathname + url.search;
+    // Proxy auth/v2/* to Better-Auth (self-hosted on oradb:4000)
+    if (url.pathname.startsWith('/auth/v2/')) {
+      const targetUrl = `http://140.245.227.176:4000/api/auth${url.pathname.replace('/auth/v2', '')}${url.search}`;
       const headers = new Headers(request.headers);
-      headers.set('X-Forwarded-Host', new URL(env.SUPABASE_URL).host);
       const proxyReq = new Request(targetUrl, { method: request.method, headers, body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body });
       return fetch(proxyReq);
     }

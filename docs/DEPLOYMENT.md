@@ -4,7 +4,7 @@
 
 - Node.js 18+
 - Wrangler CLI (`npm install -g wrangler`)
-- Self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`) with GoTrue (port 9999) and PostgREST (port 3000)
+- Self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`) with Better-Auth (port 4000) and PostgREST (port 3000)
 - Cloudflare account
 
 ---
@@ -18,9 +18,8 @@
 wrangler pages secret put SUPABASE_URL
 wrangler pages secret put SUPABASE_ANON_KEY
 
-# Auth
-wrangler pages secret put JWT_SECRET  # Required — HMAC fallback for JWT verification
-wrangler pages secret put JWT_REFRESH_SECRET
+# Auth (optional — Better-Auth JWKS used by default)
+wrangler pages secret put JWT_SECRET
 
 # SMTP for email invites
 wrangler pages secret put SMTP_HOST

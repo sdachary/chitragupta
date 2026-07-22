@@ -31,7 +31,7 @@ export const auth = {
       emailRedirectTo: window.location.origin
     });
     localStorage.setItem('token', res.token);
-    localStorage.setItem('refreshToken', res.refreshToken);
+    if (res.refreshToken) localStorage.setItem('refreshToken', res.refreshToken);
     localStorage.setItem('userId', res.userId);
     localStorage.setItem('organizationId', res.organizationId);
     localStorage.setItem('organizations', JSON.stringify(res.organizations));
@@ -43,7 +43,7 @@ export const auth = {
   login: async (data: any) => {
     const res = await api.post('/auth/login', data);
     localStorage.setItem('token', res.token);
-    localStorage.setItem('refreshToken', res.refreshToken);
+    if (res.refreshToken) localStorage.setItem('refreshToken', res.refreshToken);
     localStorage.setItem('userId', res.userId);
     localStorage.setItem('organizationId', res.organizationId);
     localStorage.setItem('organizations', JSON.stringify(res.organizations));
@@ -56,7 +56,7 @@ export const auth = {
     checkSession();
     const res = await api.post('/v1/auth/switch-org', { organizationId });
     localStorage.setItem('token', res.token);
-    localStorage.setItem('refreshToken', res.refreshToken);
+    if (res.refreshToken) localStorage.setItem('refreshToken', res.refreshToken);
     localStorage.setItem('organizationId', res.organizationId);
     localStorage.setItem('role', res.role);
     touchSession();

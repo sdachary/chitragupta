@@ -25,60 +25,56 @@ const CustomReportSchema = z.object({
   groupBy: z.enum(['partner', 'service', 'month', 'type', 'none']).default('none'),
 });
 
-async function gotrueRequest(env, path, options = {}) {
-  const url = `${env.SUPABASE_URL}/auth/v1${path}`;
-  const headers = {
-    'apikey': env.SUPABASE_ANON_KEY || '',
-    'Content-Type': 'application/json',
-    ...options.headers,
-  };
-  if (options.token) {
-    headers['Authorization'] = `Bearer ${options.token}`;
-  }
-  const res = await fetch(url, { method: options.method || 'POST', headers, body: options.body ? JSON.stringify(options.body) : undefined });
+const BETTER_AUTH_URL = 'http://140.245.227.176:4000/api/auth';
+
+async function betterAuthFetch(path, options = {}) {
+  const url = `${BETTER_AUTH_URL}${path}`;
+  const res = await fetch(url, {
+    method: options.method || 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
 
-async function gotrueSignup(env, email, password, fullName) {
-  return gotrueRequest(env, '/signup', {
-    method: 'POST',
-    body: { email, password, data: { name: fullName } },
+async function betterAuthSignUp(email, password, name) {
+  return betterAuthFetch('/sign-up/email', {
+    body: { email, password, name },
   });
 }
 
-async function gotrueLogin(env, email, password) {
-  return gotrueRequest(env, '/token?grant_type=password', {
-    method: 'POST',
+async function betterAuthSignIn(email, password) {
+  return betterAuthFetch('/sign-in/email', {
     body: { email, password },
   });
 }
 
-async function gotrueRefresh(env, refreshToken) {
-  return gotrueRequest(env, '/token?grant_type=refresh_token', {
-    method: 'POST',
-    body: { refresh_token: refreshToken },
+async function betterAuthRefresh(token) {
+  return betterAuthFetch('/refresh', {
+    headers: { 'Authorization': `Bearer ${token}` },
   });
 }
 
-async function gotrueRecover(env, email) {
-  return gotrueRequest(env, '/recover', {
-    method: 'POST',
-    body: { email },
+async function betterAuthForgetPassword(email) {
+  return betterAuthFetch('/forget-password', {
+    body: { email, redirectTo: 'https://chitragupta.pages.dev/reset-password.html' },
   });
 }
 
-async function gotrueLogout(env, token) {
-  return gotrueRequest(env, '/logout', {
-    method: 'POST',
-    token,
+async function betterAuthSignOut(token) {
+  return betterAuthFetch('/sign-out', {
+    headers: { 'Authorization': `Bearer ${token}` },
   });
 }
 
-async function gotrueUser(env, accessToken) {
-  return gotrueRequest(env, '/user', {
+async function betterAuthSession(token) {
+  return betterAuthFetch('/session', {
     method: 'GET',
-    token: accessToken,
+    headers: { 'Authorization': `Bearer ${token}` },
   });
 }
 
@@ -95,7 +91,7 @@ async function getUserMemberships(db, userId) {
 export function registerAuthRoutes(app) {
 
   // ────────────────────────────────────────────────────────────────
-  // SIGNUP — Create user in GoTrue + create local user record
+  // SIGNUP — Create user via Better-Auth + create local user record
   // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/signup', async (c) => {
@@ -107,42 +103,44 @@ export function registerAuthRoutes(app) {
 
       // Check if user already exists locally
       let { data: existingUser } = await db.from('users').select('*').eq('email', email).maybeSingle();
-      let goTrueRes, authUserId;
+      let authUserId;
 
       if (existingUser) {
         const { data: memberData } = await db.from('business_members').select('id').eq('user_id', existingUser.id).limit(1);
         if (memberData && memberData.length > 0) {
           return errorResponse(c, 'DUPLICATE_ENTRY', { message: 'Email already registered. Please login.' });
         }
-        // User exists locally but no org — create GoTrue user
-        goTrueRes = await gotrueSignup(c.env, email, password, fullName);
-        if (!goTrueRes.ok && goTrueRes.status !== 409) {
-          return errorResponse(c, 'INTERNAL_ERROR', { message: goTrueRes.data?.msg || 'Failed to create auth user' });
-        }
-        authUserId = goTrueRes.data?.user?.id;
-        if (authUserId) {
-          await db.from('users').update({ auth_user_id: authUserId }).eq('id', existingUser.id);
+      }
+
+      // Create user in Better-Auth
+      const baRes = await betterAuthSignUp(email, password, fullName);
+      if (!baRes.ok) {
+        if (baRes.status === 409 || baRes.data?.message?.includes('already')) {
+          if (existingUser) {
+            authUserId = existingUser.auth_user_id;
+          } else {
+            return errorResponse(c, 'CONFLICT', { message: 'Email already registered. Please login.' });
+          }
+        } else {
+          return errorResponse(c, 'INTERNAL_ERROR', { message: baRes.data?.message || baRes.data?.error?.message || 'Failed to create auth user' });
         }
       } else {
-        // Create user in GoTrue via public signup (auto-confirmed)
-        goTrueRes = await gotrueSignup(c.env, email, password, fullName);
-        if (!goTrueRes.ok) {
-          return errorResponse(c, 'INTERNAL_ERROR', { message: goTrueRes.data?.msg || 'Failed to create auth user' });
-        }
-
-        authUserId = goTrueRes.data?.user?.id;
+        authUserId = baRes.data?.user?.id;
         if (!authUserId) {
           return errorResponse(c, 'INTERNAL_ERROR', { message: 'Failed to get auth user ID' });
         }
 
-        // Create local user record
-        const { data: newUser, error: userError } = await db.from('users').insert({
-          email,
-          name: fullName,
-          auth_user_id: authUserId,
-        }).select().single();
-        if (userError) throw userError;
-        existingUser = newUser;
+        if (!existingUser) {
+          const { data: newUser, error: userError } = await db.from('users').insert({
+            email,
+            name: fullName,
+            auth_user_id: authUserId,
+          }).select().single();
+          if (userError) throw userError;
+          existingUser = newUser;
+        } else {
+          await db.from('users').update({ auth_user_id: authUserId }).eq('id', existingUser.id);
+        }
       }
 
       let organizationId;
@@ -172,9 +170,9 @@ export function registerAuthRoutes(app) {
         return errorResponse(c, 'INVALID_INPUT', { message: 'Business name or invite code required' });
       }
 
-      // Use session from signup (GoTrue returns tokens in signup response)
-      const token = goTrueRes.data?.access_token || null;
-      const refreshToken = goTrueRes.data?.refresh_token || null;
+      // Use session from signup
+      const token = baRes.data?.session?.token || null;
+      const refreshToken = baRes.data?.session?.token || null;
 
       if (token) {
         const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
@@ -196,7 +194,7 @@ export function registerAuthRoutes(app) {
   });
 
   // ────────────────────────────────────────────────────────────────
-  // LOGIN — Authenticate via GoTrue, return local user info
+  // LOGIN — Authenticate via Better-Auth, return local user info
   // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/login', async (c) => {
@@ -204,21 +202,19 @@ export function registerAuthRoutes(app) {
       const body = await c.req.json();
       const { email, password } = LoginSchema.parse(body);
 
-      // Authenticate via GoTrue
-      const gotrueRes = await gotrueRequest(c.env, '/token?grant_type=password', {
-        body: { email, password },
-      });
-      if (!gotrueRes.ok) {
-        return errorResponse(c, 'UNAUTHORIZED', { message: gotrueRes.data?.msg || gotrueRes.data?.error_description || 'Invalid email or password' });
+      // Authenticate via Better-Auth
+      const baRes = await betterAuthSignIn(email, password);
+      if (!baRes.ok) {
+        return errorResponse(c, 'UNAUTHORIZED', { message: baRes.data?.message || baRes.data?.error?.message || 'Invalid email or password' });
       }
 
-      const session = gotrueRes.data;
-      const authUserId = session?.user?.id;
+      const baData = baRes.data;
+      const authUserId = baData?.user?.id;
       if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authentication failed' });
 
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      // Look up local user by auth_user_id
+      // Look up local user by email
       let userData = await lookupUserByAuthId(db, authUserId);
 
       // Fallback: match by email and link
@@ -241,6 +237,7 @@ export function registerAuthRoutes(app) {
 
       const organizations = memberData.map(m => ({ id: m.business_id, role: m.role }));
       const defaultOrg = organizations[0];
+      const token = baData.session?.token || null;
 
       const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For');
       const userAgent = c.req.header('User-Agent');
@@ -255,7 +252,7 @@ export function registerAuthRoutes(app) {
       }); } catch (_) {}
 
       const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
-      c.header('Set-Cookie', `chitragupta_token=${session.access_token}; ${cookieOpts}`);
+      c.header('Set-Cookie', `chitragupta_token=${token}; ${cookieOpts}`);
 
       return c.json({
         userId: userData.id,
@@ -263,9 +260,9 @@ export function registerAuthRoutes(app) {
         organizationId: defaultOrg.id,
         organizations,
         role: defaultOrg.role,
-        token: session.access_token,
-        refreshToken: session.refresh_token,
-        user: session.user,
+        token,
+        refreshToken: token,
+        user: baData.user,
       });
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -274,7 +271,7 @@ export function registerAuthRoutes(app) {
   });
 
   // ────────────────────────────────────────────────────────────────
-  // REFRESH — Exchange refresh token for new GoTrue session
+  // REFRESH — Exchange session token for new Better-Auth session
   // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/refresh', async (c) => {
@@ -282,13 +279,11 @@ export function registerAuthRoutes(app) {
       const { refreshToken } = await c.req.json();
       if (!refreshToken) return errorResponse(c, 'INVALID_INPUT', { message: 'Refresh token required' });
 
-      const gotrueRes = await gotrueRequest(c.env, '/token?grant_type=refresh_token', {
-        body: { refresh_token: refreshToken },
-      });
-      if (!gotrueRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired refresh token' });
+      const baRes = await betterAuthRefresh(refreshToken);
+      if (!baRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired session' });
 
-      const session = gotrueRes.data;
-      const authUserId = session?.user?.id;
+      const baData = baRes.data;
+      const authUserId = baData?.user?.id;
       if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid session' });
 
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -298,9 +293,11 @@ export function registerAuthRoutes(app) {
       const memberData = await getUserMemberships(db, userData.id);
       if (!memberData || memberData.length === 0) return errorResponse(c, 'UNAUTHORIZED', { message: 'No organization access' });
 
+      const newToken = baData.session?.token || refreshToken;
+
       return c.json({
-        token: session.access_token,
-        refreshToken: session.refresh_token,
+        token: newToken,
+        refreshToken: newToken,
         userId: userData.id,
         organizationId: memberData[0].business_id,
       });
@@ -310,17 +307,14 @@ export function registerAuthRoutes(app) {
   });
 
   // ────────────────────────────────────────────────────────────────
-  // FORGOT PASSWORD — Send recovery email via GoTrue
+  // FORGOT PASSWORD — Send recovery email via Better-Auth
   // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/recover', async (c) => {
     try {
       const { email } = ForgotPasswordSchema.parse(await c.req.json());
-      const gotrueRes = await gotrueRequest(c.env, '/recover', {
-        body: { email },
-        headers: { 'X-Client-Info': 'chitragupta' },
-      });
-      if (!gotrueRes.ok) return errorResponse(c, 'INTERNAL_ERROR', { message: gotrueRes.data?.msg || 'Failed to send recovery email' });
+      const baRes = await betterAuthForgetPassword(email);
+      if (!baRes.ok) return errorResponse(c, 'INTERNAL_ERROR', { message: baRes.data?.message || baRes.data?.error?.message || 'Failed to send recovery email' });
       return c.json({ success: true, message: 'Recovery email sent if account exists' });
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -329,7 +323,7 @@ export function registerAuthRoutes(app) {
   });
 
   // ────────────────────────────────────────────────────────────────
-  // GET USER — Return current user info from GoTrue session
+  // GET USER — Return current user info from Better-Auth session
   // ────────────────────────────────────────────────────────────────
 
   app.get('/api/auth/user', async (c) => {
@@ -337,13 +331,13 @@ export function registerAuthRoutes(app) {
     if (!authHeader?.startsWith('Bearer ')) return errorResponse(c, 'UNAUTHORIZED', { message: 'Token required' });
     const token = authHeader.split(' ')[1];
 
-    const gotrueRes = await gotrueRequest(c.env, '/user', { method: 'GET', token });
-    if (!gotrueRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token' });
-    return c.json(gotrueRes.data);
+    const baRes = await betterAuthSession(token);
+    if (!baRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token' });
+    return c.json(baRes.data);
   });
 
   // ────────────────────────────────────────────────────────────────
-  // LOGOUT — Revoke GoTrue session + audit log
+  // LOGOUT — Revoke Better-Auth session + audit log
   // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/logout', async (c) => {
@@ -351,7 +345,7 @@ export function registerAuthRoutes(app) {
       const authHeader = c.req.header('Authorization');
       if (authHeader?.startsWith('Bearer ')) {
         const token = authHeader.split(' ')[1];
-        await gotrueRequest(c.env, '/logout', { method: 'POST', token }).catch(() => {});
+        await betterAuthSignOut(token).catch(() => {});
       }
       await logAudit(c, 'logout', 'user', c.get('user')?.userId || 'unknown').catch(() => {});
       return c.json({ success: true });
@@ -467,27 +461,11 @@ export function registerAuthRoutes(app) {
   });
 
   // ────────────────────────────────────────────────────────────────
-  // LEGACY: ensure-auth-user (for old forgot-password flow)
+  // LEGACY: ensure-auth-user (deprecated, Better-Auth handles this)
   // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/ensure-auth-user', async (c) => {
-    try {
-      const { email } = ForgotPasswordSchema.parse(await c.req.json());
-      const adminRes = await gotrueAdmin(c.env, '/admin/users');
-      if (adminRes.ok) {
-        const exists = adminRes.data?.users?.some(u => u.email === email);
-        if (!exists) {
-          await gotrueAdmin(c.env, '/admin/users', {
-            method: 'POST',
-            body: { email, password: crypto.randomUUID(), email_confirm: true },
-          });
-        }
-      }
-      return c.json({ success: true });
-    } catch (e) {
-      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
-      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
-    }
+    return c.json({ success: true });
   });
 
   // ────────────────────────────────────────────────────────────────

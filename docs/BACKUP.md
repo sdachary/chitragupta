@@ -1,7 +1,7 @@
 # Backup Strategy — Chitragupta
 
 ## Data Storage
-All persistent data is stored in a self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`), served via PostgREST on port 3000 and GoTrue auth on port 9999.
+All persistent data is stored in a self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`), served via PostgREST on port 3000 and Better-Auth on port 4000.
 
 ## Automated Backups
 - Daily `pg_dump` cron job on the VM: full schema + data to `/opt/backups/chitragupta/`
