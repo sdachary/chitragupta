@@ -44,12 +44,24 @@ export function setLoading(loading: boolean) {
   }
 }
 
+function trapFocus(e: KeyboardEvent, modal: HTMLElement) {
+  if (e.key !== 'Tab') return;
+  const focusable = modal.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (!focusable.length) { e.preventDefault(); return }
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+}
+
 export function openModal(id: string) {
   const modal = document.getElementById(id);
   if (modal) {
     modal.classList.add('active');
+    const handler = (e: KeyboardEvent) => trapFocus(e, modal);
+    modal.addEventListener('keydown', handler);
+    modal.addEventListener('focusout', () => modal.removeEventListener('keydown', handler), { once: true });
     setTimeout(() => {
-      const firstInput = modal.querySelector('input:not([type="hidden"]), select, button.type-radio input') as HTMLElement;
+      const firstInput = modal.querySelector('input:not([type="hidden"]), select, button, a, textarea') as HTMLElement;
       firstInput?.focus();
     }, 100);
   }

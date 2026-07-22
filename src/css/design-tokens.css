@@ -59,6 +59,11 @@
   --glow-info: rgba(37, 99, 235, 0.08);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .theme-transition, .theme-transition *, .theme-transition *::before, .theme-transition *::after { transition: none !important; }
+}
+
 .theme-transition,
 .theme-transition *,
 .theme-transition *::before,
@@ -118,6 +123,9 @@ body {
 .leading-snug { line-height: 1.25; }
 .leading-normal { line-height: 1.6; }
 .leading-relaxed { line-height: 1.75; }
+
+.skip-link { position: fixed; top: -100%; left: 1rem; z-index: 100000; padding: 0.5rem 1rem; background: var(--accent); color: var(--accentForeground); font: 0.7rem 'DM Sans', sans-serif; text-decoration: none; letter-spacing: 0.15em; text-transform: uppercase; }
+.skip-link:focus { top: 1rem; }
 
 .noise-overlay {
   position: fixed;
