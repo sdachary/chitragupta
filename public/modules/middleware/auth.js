@@ -1,7 +1,6 @@
-import { jwtVerify, createRemoteJWKSet } from 'jose';
 import { errorResponse } from '../utils/errors.js';
 
-const betterAuthJWKS = createRemoteJWKSet(new URL('http://140.245.227.176:4000/api/auth/.well-known/jwks.json'));
+const BETTER_AUTH_URL = 'http://140.245.227.176:4000/api/auth';
 
 export const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -10,16 +9,20 @@ export const authMiddleware = async (c, next) => {
   if (!token) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
 
   try {
-    const { payload } = await jwtVerify(token, betterAuthJWKS);
-    const authUserId = payload.sub;
-    if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token: missing sub' });
+    const resp = await fetch(`${BETTER_AUTH_URL}/verify`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!resp.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
+    const data = await resp.json();
+    if (!data.valid) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
+
+    const authUserId = data.user.id;
 
     const db = (await import('../utils/supabase.js')).getSupabaseAdmin(c.env) || (await import('../utils/supabase.js')).getSupabase(c.env);
     const { data: userData } = await db.from('users').select('id, name, role, organization_id').eq('auth_user_id', authUserId).maybeSingle();
 
     if (!userData) {
-      // Try looking up by email for backward compat
-      const email = payload.email;
+      const email = data.user.email;
       if (email) {
         const { data: byEmail } = await db.from('users').select('id, name, role, organization_id, auth_user_id').eq('email', email).maybeSingle();
         if (byEmail) {
@@ -35,7 +38,7 @@ export const authMiddleware = async (c, next) => {
     }
 
     const { data: memberData } = await db.from('business_members').select('business_id, role').eq('user_id', userData.id);
-    const email = payload.email || '';
+    const email = data.user.email || '';
 
     c.set('user', {
       userId: userData.id,

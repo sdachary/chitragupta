@@ -72,7 +72,7 @@ async function betterAuthSignOut(token) {
 }
 
 async function betterAuthSession(token) {
-  return betterAuthFetch('/session', {
+  return betterAuthFetch('/verify', {
     method: 'GET',
     headers: { 'Authorization': `Bearer ${token}` },
   });
