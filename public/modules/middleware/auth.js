@@ -1,6 +1,6 @@
 import { errorResponse } from '../utils/errors.js';
 
-const BETTER_AUTH_URL = 'http://kubera.140.245.227.176.nip.io/auth/v2';
+const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/auth/v2';
 
 export const authMiddleware = async (c, next) => {
   const authHeader = c.req.header('Authorization');
