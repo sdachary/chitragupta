@@ -43,7 +43,7 @@ async function betterAuthFetch(path, options = {}) {
 
 async function betterAuthSignUp(email, password, name) {
   return betterAuthFetch('/sign-up/email', {
-    body: { email, password, name },
+    body: { email, password, name, app: 'chitragupta' },
   });
 }
 
@@ -211,6 +211,10 @@ export function registerAuthRoutes(app) {
       const baData = baRes.data;
       const authUserId = baData?.user?.id;
       if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authentication failed' });
+
+      if (baData.user?.app && baData.user.app !== 'chitragupta') {
+        return errorResponse(c, 'UNAUTHORIZED', { message: `Access denied: this account is not registered with chitragupta.` });
+      }
 
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 

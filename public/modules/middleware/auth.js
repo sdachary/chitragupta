@@ -16,6 +16,10 @@ export const authMiddleware = async (c, next) => {
     const data = await resp.json();
     if (!data.valid) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
 
+    if (data.user?.app && data.user.app !== 'chitragupta') {
+      return errorResponse(c, 'UNAUTHORIZED', { message: `Access denied: this account is not registered with chitragupta.` });
+    }
+
     const authUserId = data.user.id;
 
     const db = (await import('../utils/supabase.js')).getSupabaseAdmin(c.env) || (await import('../utils/supabase.js')).getSupabase(c.env);
