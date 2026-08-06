@@ -106,12 +106,70 @@ export default {
       return app.fetch(request, env, ctx);
     }
 
-    // Proxy auth/v2/* to Better-Auth (self-hosted on oradb:4000)
+    // Better-Auth Proxy (oradb:4000 via cloudflared tunnel → HTTPS preferred, nip.io fallback)
     if (url.pathname.startsWith('/auth/v2/')) {
-      const targetUrl = `http://140.245.227.176:4000/api/auth${url.pathname.replace('/auth/v2', '')}${url.search}`;
-      const headers = new Headers(request.headers);
-      const proxyReq = new Request(targetUrl, { method: request.method, headers, body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body });
-      return fetch(proxyReq);
+      try {
+        const ORADB = env.ORADB_URL || "http://acharylab.140.245.227.176.nip.io";
+        const proxyUrl = `${ORADB}${url.pathname}${url.search}`;
+
+        const modifiedHeaders = new Headers(request.headers);
+        modifiedHeaders.delete("host");
+
+        const response = await fetch(proxyUrl, {
+          method: request.method,
+          headers: modifiedHeaders,
+          body: request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer(),
+          redirect: "follow"
+        });
+
+        const rid = crypto.randomUUID().slice(0, 8);
+
+        // App isolation: validate user.app for auth endpoints
+        const appCheckPaths = ['/auth/v2/sign-in/email', '/auth/v2/session', '/auth/v2/sign-up/email', '/auth/v2/verify'];
+        const isAppCheck = appCheckPaths.some(p => url.pathname === p || url.pathname.startsWith(p));
+        if (isAppCheck && response.ok && response.headers.get('content-type')?.includes('json')) {
+          const body = await response.json()
+          const user = body?.user || body?.data?.user || null
+          const expectedApp = 'chitragupta'
+          if (user && user.app !== expectedApp) {
+            const errBody = JSON.stringify({ error: `Access denied: this account is not registered with ${expectedApp}.`, meta: { request_id: rid, timestamp: new Date().toISOString() } })
+            return new Response(errBody, { status: 403, headers: { 'Content-Type': 'application/json', 'X-Request-Id': rid } })
+          }
+          // forward Set-Cookie headers from Better-Auth (required for session cookie)
+          const resHeaders = new Headers({
+            'Content-Type': 'application/json',
+            'X-Request-Id': rid,
+          })
+          response.headers.forEach((v, k) => {
+            if (k.toLowerCase() === 'set-cookie') resHeaders.append(k, v)
+          })
+          return new Response(JSON.stringify({ ...body, meta: { request_id: rid, timestamp: new Date().toISOString() } }), {
+            status: response.status,
+            headers: resHeaders
+          })
+        }
+
+        // Generic pass-through — rebuild headers so multi-value Set-Cookie survives
+        const newHeaders = new Headers({
+          'X-Request-Id': rid,
+        });
+        response.headers.forEach((v, k) => {
+          if (k.toLowerCase() === 'set-cookie') { newHeaders.append(k, v); return; }
+          if (!newHeaders.has(k)) newHeaders.set(k, v);
+        });
+        // Force clear all session cookies on sign-out regardless of Better-Auth response
+        if (url.pathname === '/auth/v2/sign-out') {
+          const clear = ['chitragupta_token', 'better-auth.session_token', 'better-auth.session_data', 'better-auth.dont_remember'];
+          clear.forEach(n => newHeaders.append('Set-Cookie', `${n}=; Path=/; Max-Age=0; SameSite=Lax; Secure`));
+        }
+
+        return new Response(response.body, { status: response.status, headers: newHeaders });
+      } catch (err) {
+        return new Response(JSON.stringify({ error: 'Auth server unreachable', meta: { request_id: crypto.randomUUID().slice(0, 8), timestamp: new Date().toISOString() } }), {
+          status: 502,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
     }
     
     const response = await env.ASSETS.fetch(request);

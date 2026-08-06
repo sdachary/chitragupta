@@ -14,117 +14,98 @@ function checkSession() {
   localStorage.setItem('sessionLastActivity', Date.now().toString())
 }
 
-async function tryRefreshToken(): Promise<boolean> {
-  const token = localStorage.getItem('token');
-  if (!token) return false;
-  try {
-    const res = await fetch(`${API_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: token }),
-    });
-    if (!res.ok) return false;
-    const data = await res.json();
-    localStorage.setItem('token', data.token);
-    if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function buildHeaders(hasBody: boolean): Record<string, string> {
-  const token = localStorage.getItem('token');
-  const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (hasBody) headers['Content-Type'] = 'application/json';
-  return headers;
+  const headers: Record<string, string> = {}
+  if (hasBody) headers['Content-Type'] = 'application/json'
+  return headers
 }
 
 async function handleResponse(res: Response, endpoint: string, options: RequestInit): Promise<any> {
   if (res.ok) {
-    return options.method === 'DELETE' ? res : res.json();
+    return options.method === 'DELETE' ? res : res.json()
   }
 
   if (res.status === 401) {
-    const refreshed = await tryRefreshToken();
-    if (refreshed) {
-      const headers = { ...buildHeaders(!!options.body), ...((options.headers as Record<string, string>) || {}) };
-      headers['Authorization'] = `Bearer ${localStorage.getItem('token')}`;
-      const retryRes = await fetch(`${API_URL}${endpoint}`, { ...options, headers });
-      if (retryRes.ok) {
-        return options.method === 'DELETE' ? retryRes : retryRes.json();
-      }
+    // Cookie-based auth: session is handled by cookie, just check if we have a valid session
+    const auth = await import('./auth')
+    const { data: sessionData } = await auth.auth.getSession()
+    if (!sessionData?.session?.user) {
+      // Session truly expired
+      ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity'].forEach(k => localStorage.removeItem(k))
+      window.location.href = '/login.html'
+      throw new Error('Session expired')
     }
-    ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity'].forEach(k => localStorage.removeItem(k));
-    window.location.href = '/login.html';
-    throw new Error('Session expired');
+    // Session is valid, maybe just retry
+    const retryRes = await fetch(`${API_URL}${endpoint}`, { ...options, headers: buildHeaders(!!options.body) })
+    if (retryRes.ok) {
+      return options.method === 'DELETE' ? retryRes : retryRes.json()
+    }
   }
 
-  const text = await res.text();
+  const text = await res.text()
   try {
-    const json = JSON.parse(text);
-    throw json;
+    const json = JSON.parse(text)
+    throw json
   } catch (e) {
-    throw new Error(text || res.statusText);
+    throw new Error(text || res.statusText)
   }
 }
 
 export const api = {
   get: async (endpoint: string) => {
     checkSession()
-    const options: RequestInit = { method: 'GET', headers: buildHeaders(false) };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
+    const options: RequestInit = { method: 'GET', headers: buildHeaders(false), credentials: 'include' }
+    const res = await fetch(`${API_URL}${endpoint}`, options)
+    return handleResponse(res, endpoint, options)
   },
   post: async (endpoint: string, body?: any) => {
     checkSession()
-    const options: RequestInit = { method: 'POST', headers: buildHeaders(true), body: body ? JSON.stringify(body) : undefined };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
+    const options: RequestInit = { method: 'POST', headers: buildHeaders(true), credentials: 'include', body: body ? JSON.stringify(body) : undefined }
+    const res = await fetch(`${API_URL}${endpoint}`, options)
+    return handleResponse(res, endpoint, options)
   },
   patch: async (endpoint: string, body?: any) => {
     checkSession()
-    const options: RequestInit = { method: 'PATCH', headers: buildHeaders(true), body: body ? JSON.stringify(body) : undefined };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
+    const options: RequestInit = { method: 'PATCH', headers: buildHeaders(true), credentials: 'include', body: body ? JSON.stringify(body) : undefined }
+    const res = await fetch(`${API_URL}${endpoint}`, options)
+    return handleResponse(res, endpoint, options)
   },
   put: async (endpoint: string, body?: any) => {
     checkSession()
-    const options: RequestInit = { method: 'PUT', headers: buildHeaders(true), body: body ? JSON.stringify(body) : undefined };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
+    const options: RequestInit = { method: 'PUT', headers: buildHeaders(true), credentials: 'include', body: body ? JSON.stringify(body) : undefined }
+    const res = await fetch(`${API_URL}${endpoint}`, options)
+    return handleResponse(res, endpoint, options)
   },
   delete: async (endpoint: string) => {
     checkSession()
-    const options: RequestInit = { method: 'DELETE', headers: buildHeaders(false) };
-    const res = await fetch(`${API_URL}${endpoint}`, options);
-    return handleResponse(res, endpoint, options);
+    const options: RequestInit = { method: 'DELETE', headers: buildHeaders(false), credentials: 'include' }
+    const res = await fetch(`${API_URL}${endpoint}`, options)
+    return handleResponse(res, endpoint, options)
   },
   getRaw: async (endpoint: string) => {
     checkSession()
-    const headers = buildHeaders(false);
-    const res = await fetch(`${API_URL}${endpoint}`, { method: 'GET', headers });
+    const headers = buildHeaders(false)
+    const res = await fetch(`${API_URL}${endpoint}`, { method: 'GET', headers, credentials: 'include' })
     if (!res.ok) {
-      const text = await res.text();
-      try { throw JSON.parse(text); } catch { throw new Error(text || res.statusText); }
+      const text = await res.text()
+      try { throw JSON.parse(text) } catch { throw new Error(text || res.statusText) }
     }
-    return res;
+    return res
   },
-};
+}
 
 export const invoices = {
   list: async (orgId: string, status?: string) => {
-    const query = status && status !== 'all' ? `?status=${status}` : '';
-    return api.get(`/v1/organizations/${orgId}/invoices${query}`);
+    const query = status && status !== 'all' ? `?status=${status}` : ''
+    return api.get(`/v1/organizations/${orgId}/invoices${query}`)
   },
   get: async (orgId: string, id: string) => {
-    return api.get(`/v1/organizations/${orgId}/invoices/${id}`);
+    return api.get(`/v1/organizations/${orgId}/invoices/${id}`)
   },
   create: async (orgId: string, data: any) => {
-    return api.post(`/v1/organizations/${orgId}/invoices`, data);
+    return api.post(`/v1/organizations/${orgId}/invoices`, data)
   },
   getPdf: async (orgId: string, id: string) => {
-    return api.get(`/v1/organizations/${orgId}/invoices/${id}/pdf`);
+    return api.get(`/v1/organizations/${orgId}/invoices/${id}/pdf`)
   },
-};
+}

@@ -1,21 +1,5 @@
-import { api } from './api';
-
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000
-
 function touchSession() {
   localStorage.setItem('sessionLastActivity', Date.now().toString())
-}
-
-function checkSession(): boolean {
-  const lastStr = localStorage.getItem('sessionLastActivity')
-  if (!lastStr) return true
-  const elapsed = Date.now() - parseInt(lastStr)
-  if (elapsed > SESSION_TIMEOUT_MS) {
-    auth.logout()
-    return false
-  }
-  touchSession()
-  return true
 }
 
 if (typeof window !== 'undefined') {
@@ -24,92 +8,146 @@ if (typeof window !== 'undefined') {
   )
 }
 
+const BASE_AUTH = '/auth/v2'
+
+async function authFetch(path: string, options: RequestInit = {}) {
+  const res = await fetch(`${BASE_AUTH}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: res.statusText }))
+    throw new Error(err.message || err.error || `HTTP ${res.status}`)
+  }
+  return res.json()
+}
+
 export const auth = {
-  signup: async (data: any) => {
-    const res = await api.post('/auth/signup', {
-      ...data,
-      emailRedirectTo: window.location.origin
-    });
-    localStorage.setItem('token', res.token);
-    if (res.refreshToken) localStorage.setItem('refreshToken', res.refreshToken);
-    localStorage.setItem('userId', res.userId);
-    localStorage.setItem('organizationId', res.organizationId);
-    localStorage.setItem('organizations', JSON.stringify(res.organizations));
-    localStorage.setItem('role', res.role);
-    touchSession();
-    return res;
+  async getSession() {
+    try {
+      const data = await authFetch('/session')
+      if (!data?.session) return { data: { session: null }, error: null }
+      // Backend verify returns {valid:true, user:...}, adapt to Supabase-like shape
+      const session = {
+        user: data.user,
+        access_token: data.session?.token || '',
+        refresh_token: '',
+        expires_at: data.session?.expiresAt
+          ? Math.floor(new Date(data.session.expiresAt).getTime() / 1000)
+          : Math.floor(Date.now() / 1000) + 3600,
+      }
+      // Cross-app check is done in proxy, but double-check here
+      if (data.user?.app && data.user.app !== 'chitragupta') {
+        return { data: { session: null }, error: new Error(`Access denied: this account is not registered with chitragupta.`) }
+      }
+      return { data: { session }, error: null }
+    } catch (err) {
+      return { data: { session: null }, error: err }
+    }
   },
 
-  login: async (data: any) => {
-    const res = await api.post('/auth/login', data);
-    localStorage.setItem('token', res.token);
-    if (res.refreshToken) localStorage.setItem('refreshToken', res.refreshToken);
-    localStorage.setItem('userId', res.userId);
-    localStorage.setItem('organizationId', res.organizationId);
-    localStorage.setItem('organizations', JSON.stringify(res.organizations));
-    localStorage.setItem('role', res.role);
-    touchSession();
-    return res;
+  async signup(data: { email: string; password: string; fullName: string; businessName?: string; inviteCode?: string }) {
+    try {
+      const body = {
+        email: data.email,
+        password: data.password,
+        name: data.fullName,
+        app: 'chitragupta',
+      }
+      const res = await authFetch('/sign-up/email', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      // If linking existing account
+      if (res?.linking === true) {
+        window.location.href = `/login?linking=true&email=${encodeURIComponent(data.email)}`
+        return { data: null, error: null }
+      }
+      touchSession()
+      return { data: res, error: null }
+    } catch (err) {
+      return { data: null, error: err }
+    }
   },
 
-  switchOrg: async (organizationId: string) => {
-    checkSession();
-    const res = await api.post('/v1/auth/switch-org', { organizationId });
-    localStorage.setItem('token', res.token);
-    if (res.refreshToken) localStorage.setItem('refreshToken', res.refreshToken);
-    localStorage.setItem('organizationId', res.organizationId);
-    localStorage.setItem('role', res.role);
-    touchSession();
-    return res;
+  async login({ email, password }: { email: string; password: string }) {
+    try {
+      const res = await authFetch('/sign-in/email', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      })
+      touchSession()
+      return { data: res, error: null }
+    } catch (err) {
+      return { data: null, error: err }
+    }
   },
 
-  getOrganizations: async () => {
-    const res = await api.get('/v1/auth/orgs');
-    return res;
+  async logout() {
+    try {
+      await authFetch('/sign-out', { method: 'POST' })
+    } catch (e) {
+      console.error('Logout error', e)
+    }
+    ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity', 'chitragupta-theme'].forEach(k => localStorage.removeItem(k))
+    window.location.href = '/login.html'
   },
 
-  invite: async (data: { email: string; role: string; memberName: string }) => {
-    const res = await api.post('/v1/auth/invite', data);
-    return res;
+  async forgotPassword(email: string, redirectTo?: string) {
+    try {
+      const res = await authFetch('/forget-password', {
+        method: 'POST',
+        body: JSON.stringify({ email, redirectTo: redirectTo || window.location.origin + '/reset-password.html' }),
+      })
+      return { data: res, error: null }
+    } catch (err) {
+      return { data: null, error: err }
+    }
   },
 
+  async resetPassword(token: string, newPassword: string) {
+    try {
+      const res = await authFetch('/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ token, newPassword }),
+      })
+      return { data: res, error: null }
+    } catch (err) {
+      return { data: null, error: err }
+    }
+  },
+
+  getToken: () => null, // Cookie-only — no token in localStorage
+  isAuthenticated: async () => {
+    const { data } = await auth.getSession()
+    return !!data?.session?.user
+  },
+
+  // These are now fetched from backend /api/v1/auth/* using cookie auth
   getCurrentOrg: () => {
-    const orgId = localStorage.getItem('organizationId');
-    const orgs = auth.getOrganizationsList();
-    return orgs.find((o: any) => o.id === orgId) || orgs[0];
+    const orgId = localStorage.getItem('organizationId')
+    const orgs = auth.getOrganizationsList()
+    return orgs.find((o: any) => o.id === orgId) || orgs[0]
   },
 
   getOrganizationsList: () => {
-    const stored = localStorage.getItem('organizations');
-    return stored ? JSON.parse(stored) : [];
+    const stored = localStorage.getItem('organizations')
+    return stored ? JSON.parse(stored) : []
   },
 
   getRole: () => localStorage.getItem('role'),
 
   hasPermission: (permission: string) => {
-    const role = auth.getRole();
+    const role = auth.getRole()
     const permissions: Record<string, Record<string, boolean>> = {
       OWNER: { canDeleteOrg: true, canManageBilling: true, canManageMembers: true, canManageTransactions: true, canManageServices: true, canInviteMembers: true },
       ADMIN: { canDeleteOrg: false, canManageBilling: false, canManageMembers: true, canManageTransactions: true, canManageServices: true, canInviteMembers: true },
       MEMBER: { canDeleteOrg: false, canManageBilling: false, canManageMembers: false, canManageTransactions: false, canManageServices: false, canInviteMembers: false },
-    };
-    return permissions[role || 'MEMBER']?.[permission] ?? false;
-  },
-
-  logout: async () => {
-    const token = localStorage.getItem('token');
-    try {
-      await fetch(`/api/auth/logout`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      });
-    } catch (e) {
-      console.error('Logout audit failed', e);
     }
-    ['token', 'refreshToken', 'userId', 'organizationId', 'organizations', 'role', 'sessionLastActivity', 'chitragupta-theme'].forEach(k => localStorage.removeItem(k));
-    window.location.href = '/login.html';
+    return permissions[role || 'MEMBER']?.[permission] ?? false
   },
-
-  getToken: () => localStorage.getItem('token'),
-  isAuthenticated: () => !!localStorage.getItem('token'),
-};
+}

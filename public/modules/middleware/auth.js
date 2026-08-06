@@ -2,10 +2,25 @@ import { errorResponse } from '../utils/errors.js';
 
 const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/auth/v2';
 
-export const authMiddleware = async (c, next) => {
+function extractToken(c) {
+  // 1. Authorization: Bearer <token> (legacy)
   const authHeader = c.req.header('Authorization');
-  const cookieToken = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : cookieToken;
+  if (authHeader?.startsWith('Bearer ')) return authHeader.split(' ')[1];
+
+  // 2. chitragupta_token cookie (set by backend on login/signup)
+  const chitraguptaCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
+  if (chitraguptaCookie) return chitraguptaCookie;
+
+  // 3. Better-Auth session cookie (set by proxy via same-origin /auth/v2).
+  //    Cookie is `shortToken.signature` (URL-encoded); /verify matches ONLY the short token.
+  const baCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('better-auth.session_token='))?.split('=')[1];
+  if (baCookie) return decodeURIComponent(baCookie).split('.')[0];
+
+  return null;
+}
+
+export const authMiddleware = async (c, next) => {
+  const token = extractToken(c);
   if (!token) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
 
   try {

@@ -65,9 +65,7 @@ async function pollForChanges() {
   if (!orgId || !config.enabled) return;
 
   try {
-    const res = await fetch(`/api/v1/organizations/${orgId}/sync-check`, {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
-    });
+    const res = await fetch(`/api/v1/organizations/${orgId}/sync-check`, { credentials: 'include' });
     if (!res.ok) return;
 
     const { hash, changes } = await res.json();
