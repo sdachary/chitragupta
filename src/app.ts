@@ -1,3 +1,6 @@
+// Copyright 2026 S Deepak Achary
+// Licensed under the Apache License, Version 2.0
+
 import { showToast, setLoading } from './ui-utils';
 import { auth } from './auth';
 import { api } from './api';

@@ -1,3 +1,6 @@
+// Copyright 2026 S Deepak Achary
+// Licensed under the Apache License, Version 2.0
+
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000
