@@ -7,6 +7,10 @@ on:
     branches: [main]
     paths-ignore: ['*.md', 'docs/**', '.github/**']
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     uses: sdachary/portfolio/.github/workflows/ci-reusable.yml@main
