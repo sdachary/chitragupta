@@ -17,3 +17,6 @@ __pycache__/
 .env*
 !.env.example
 keys.json
+
+# Test artifacts
+playwright-report/
