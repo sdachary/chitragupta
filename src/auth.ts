@@ -127,6 +127,55 @@ export const auth = {
     return !!data?.session?.user
   },
 
+  // Ensure local user + org exist and populate localStorage (cookie session).
+  async bootstrapOrg() {
+    try {
+      const { data } = await auth.getSession()
+      const email = data?.session?.user?.email
+      if (!email) return null
+
+      const name = data.session.user.name || email.split('@')[0]
+      await fetch('/api/v1/users/register', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, name }),
+      })
+
+      const orgsRes = await fetch('/api/v1/auth/orgs', { credentials: 'include' })
+      let orgs: any[] = orgsRes.ok ? await orgsRes.json() : []
+      let org = orgs.find((o: any) => o.id === localStorage.getItem('organizationId')) || orgs[0]
+
+      if (!org) {
+        const createRes = await fetch('/api/v1/organizations', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: `${name}'s Business` }),
+        })
+        if (createRes.ok) {
+          org = await createRes.json()
+          orgs = [org]
+        }
+      }
+
+      if (org) {
+        localStorage.setItem('organizationId', org.id)
+        localStorage.setItem('organizations', JSON.stringify(orgs))
+        localStorage.setItem('role', org.role || 'OWNER')
+      }
+
+      const meRes = await fetch('/api/v1/users/me', { credentials: 'include' })
+      if (meRes.ok) {
+        const me = await meRes.json()
+        localStorage.setItem('userId', me.id)
+      }
+      return org || null
+    } catch {
+      return null
+    }
+  },
+
   // These are now fetched from backend /api/v1/auth/* using cookie auth
   getCurrentOrg: () => {
     const orgId = localStorage.getItem('organizationId')

@@ -174,11 +174,16 @@ export default {
     
     const response = await env.ASSETS.fetch(request);
     
-    if (response.status === 404 && !url.pathname.includes('.')) {
-      return env.ASSETS.fetch(new Request(`${url.origin}/index.html`, request));
+    const finalResponse = response.status === 404 && !url.pathname.includes('.')
+      ? await env.ASSETS.fetch(new Request(`${url.origin}/index.html`, request))
+      : response;
+    
+    const headers = new Headers(finalResponse.headers);
+    for (const [key, value] of Object.entries(securityHeaders)) {
+      if (!headers.has(key)) headers.set(key, value);
     }
     
-    return response;
+    return new Response(finalResponse.body, { status: finalResponse.status, headers });
   },
 
   // Settlement Execution + Recurring Transactions (Cron)

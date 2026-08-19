@@ -351,7 +351,7 @@ export function registerUserRoutes(app) {
     try {
       const body = RegisterSchema.parse(await c.req.json());
       const { email, phone, upi_id, name, pan, business_name, gstin } = body;
-      const db = getSupabase(c.env);
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     // Check if user already exists
     const { data: existing } = await db.from('users')
@@ -412,8 +412,9 @@ export function registerUserRoutes(app) {
 
   // Get user profile
   app.get('/api/v1/users/me', authMiddleware, async (c) => {
-    const userId = c.get('user');
-    const db = getSupabase(c.env);
+    const authUser = c.get('user');
+    const userId = authUser.userId;
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data: user, error } = await db.from('users')
       .select('*')

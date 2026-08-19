@@ -144,7 +144,14 @@ async function init() {
     setLoading(true);
     
     // Check authentication
-    const organizationId = localStorage.getItem('organizationId');
+    let organizationId = localStorage.getItem('organizationId');
+    if (!organizationId) {
+      const { auth } = await import('./auth');
+      if (await auth.isAuthenticated()) {
+        await auth.bootstrapOrg();
+        organizationId = localStorage.getItem('organizationId');
+      }
+    }
     if (!organizationId) {
       window.location.href = '/login.html';
       return;
