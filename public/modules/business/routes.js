@@ -219,8 +219,7 @@ export function registerBusinessRoutes(app) {
         amount_received_by: parsed.amount_received_by || null,
         revenue_amount: parsed.revenue_amount || null,
         cost_amount: parsed.cost_amount || null,
-        transaction_date: parsed.transaction_date || new Date().toISOString().split('T')[0],
-        created_by: c.get('user').userId,
+        customer_name: parsed.customer_name || null,
       };
 
       const { data, error } = await db.from('transactions').insert(txnData).select('*, partner:partner_id(id, member_name), service:service_id(id, name)').single();
@@ -316,8 +315,6 @@ export function registerBusinessRoutes(app) {
         description: t.description || '',
         partner_id: t.partner_id || null,
         service_id: t.service_id || null,
-        transaction_date: t.transaction_date || new Date().toISOString().split('T')[0],
-        created_by: c.get('user').userId,
       }));
 
       const { data, error } = await db.from('transactions').insert(enriched).select();

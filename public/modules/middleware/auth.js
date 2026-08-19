@@ -76,6 +76,8 @@ export const authMiddleware = async (c, next) => {
 
 export const rbacMiddleware = (requiredPermission) => async (c, next) => {
   const user = c.get('user');
+  const membership = c.get('membership');
+  const role = membership?.role || user.role;
   const RBAC = {
     OWNER: { canDeleteOrg: true, canManageBilling: true, canManageMembers: true, canManageTransactions: true, canManageServices: true, canInviteMembers: true, canViewAll: true },
     ADMIN: { canDeleteOrg: false, canManageBilling: false, canManageMembers: true, canManageTransactions: true, canManageServices: true, canInviteMembers: true, canViewAll: true },
@@ -86,7 +88,7 @@ export const rbacMiddleware = (requiredPermission) => async (c, next) => {
     return RBAC[role]?.[permission] ?? false;
   }
 
-  if (!user?.role || !hasPermission(user.role, requiredPermission)) {
+  if (!role || !hasPermission(role, requiredPermission)) {
     return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Insufficient permissions', details: { required: requiredPermission } });
   }
   await next();

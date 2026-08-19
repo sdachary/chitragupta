@@ -137,7 +137,7 @@ export async function exportGstr1(format: 'json' | 'csv') {
   const quarter = (document.getElementById('gstr1-quarter') as HTMLSelectElement)?.value || '1';
   try {
     setLoading(true);
-    const data: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/gstr1?year=${year}&quarter=${quarter}`);
+    const data: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/gst?year=${year}&quarter=${quarter}`);
     if (format === 'json') {
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
