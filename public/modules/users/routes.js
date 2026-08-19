@@ -350,7 +350,7 @@ export function registerUserRoutes(app) {
   app.post('/api/v1/users/register', async (c) => {
     try {
       const body = RegisterSchema.parse(await c.req.json());
-      const { email, phone, upi_id, name, pan, business_name, gstin } = body;
+      const { email, phone, name } = body;
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     // Check if user already exists
@@ -372,17 +372,6 @@ export function registerUserRoutes(app) {
         email,
         phone,
         name: name || email.split('@')[0],
-        user_type: 'merchant',  // Always merchant in Chitragupta
-        upi_id,
-        pan,
-        gstin,
-        business_name,
-        status: 'active',
-        metadata: JSON.stringify({
-          platform_status: {
-            chitragupta: 'active'  // Can add Karma/Vishwakarma later via their platforms
-          }
-        })
       }).select().single();
 
       if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
@@ -396,9 +385,8 @@ export function registerUserRoutes(app) {
         id: user.id,
         email: user.email,
         name: user.name,
-        business_name: user.business_name,
-        user_type: user.user_type,
-        status: user.status
+        organization_id: user.organization_id,
+        role: user.role
       },
       message: isNewUser
         ? 'Welcome to Chitragupta! Track all your finances in one place.'
