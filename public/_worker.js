@@ -9,6 +9,7 @@ import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerComplianceRoutes } from './modules/compliance/routes.js';
 import { registerApprovalRoutes } from './modules/approvals/routes.js';
 import { registerUserRoutes } from './modules/users/routes.js';
+import { registerBusinessRoutes } from './modules/business/routes.js';
 import { registerDpdpRoutes } from './modules/dpdp/routes.js';
 import { registerApiDocs } from './modules/api-docs.js';
 
@@ -78,6 +79,7 @@ registerAuthRoutes(app);
 registerComplianceRoutes(app);
 registerApprovalRoutes(app);
 registerUserRoutes(app);
+registerBusinessRoutes(app);
 
 // DPDP Compliance (Phase 22)
 registerDpdpRoutes(app);
