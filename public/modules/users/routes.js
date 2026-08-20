@@ -355,9 +355,9 @@ export function registerUserRoutes(app) {
 
     // Check if user already exists
     const { data: existing } = await db.from('users')
-      .select('id, organization_id, metadata')
+      .select('id, organization_id, role, name, email')
       .eq('email', email)
-      .single();
+      .maybeSingle();
 
     let user;
     let isNewUser = false;
