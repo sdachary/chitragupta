@@ -122,8 +122,9 @@
       btn.setAttribute('aria-busy', 'true');
 
       try {
+        const inviteCode = new URLSearchParams(window.location.search).get('invite') || undefined;
         await auth.signup({ fullName, businessName, email, password });
-        await auth.bootstrapOrg();
+        await auth.bootstrapOrg(inviteCode);
         window.location.href = 'dashboard.html';
       } catch (err) {
         console.error('Signup error:', err);

@@ -128,7 +128,7 @@ export const auth = {
   },
 
   // Ensure local user + org exist and populate localStorage (cookie session).
-  async bootstrapOrg() {
+  async bootstrapOrg(inviteCode?: string) {
     try {
       const { data } = await auth.getSession()
       const email = data?.session?.user?.email
@@ -141,6 +141,15 @@ export const auth = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, name }),
       })
+
+      if (inviteCode) {
+        await fetch('/api/v1/auth/accept-invite', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: inviteCode }),
+        })
+      }
 
       const orgsRes = await fetch('/api/v1/auth/orgs', { credentials: 'include' })
       let orgs: any[] = orgsRes.ok ? await orgsRes.json() : []

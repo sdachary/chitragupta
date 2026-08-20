@@ -613,9 +613,25 @@ export function registerBusinessRoutes(app) {
       let userId = null;
       if (!body.is_silent) {
         if (!body.email) return errorResponse(c, 'INVALID_INPUT', { message: 'Email is required for non-silent partners' });
-        const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).single();
-        if (!userRecord) return errorResponse(c, 'NOT_FOUND', { message: 'User not found. The partner must have a Chitragupta account.' });
-        userId = userRecord.id;
+        const { data: userRecord } = await db.from('users').select('id').eq('email', body.email).maybeSingle();
+        if (userRecord) {
+          userId = userRecord.id;
+        } else {
+          const inviteCode = crypto.randomUUID();
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+          const { error: inviteError } = await db.from('organization_invites').insert({ business_id: orgId, organization_id: orgId, code: inviteCode, email: body.email, role: body.role || 'MEMBER', expires_at: expiresAt });
+          if (inviteError) return errorResponse(c, 'INTERNAL_ERROR', { message: inviteError.message });
+
+          const origin = new URL(c.req.url).origin;
+          const { sendEmail } = await import('../utils/email.js');
+          sendEmail(c.env, {
+            to: body.email,
+            subject: "You've been invited to join a business on Chitragupta",
+            html: `<p>You've been invited to join <strong>${c.get('organization').name || 'a business'}</strong> on Chitragupta as ${body.role || 'MEMBER'}.</p><p>Create your account to accept: <a href="${origin}/signup.html?invite=${inviteCode}">${origin}/signup.html?invite=${inviteCode}</a></p>`,
+          });
+
+          return c.json({ message: `Invitation sent to ${body.email}. They'll need to create an account to join.`, invited: true }, 201);
+        }
       }
 
       const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);

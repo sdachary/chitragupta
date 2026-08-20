@@ -464,6 +464,38 @@ export function registerAuthRoutes(app) {
     }
   });
 
+  app.post('/api/v1/auth/accept-invite', authMiddleware, async (c) => {
+    try {
+      const user = c.get('user');
+      const body = await c.req.json();
+      const { code } = body;
+      if (!code) return errorResponse(c, 'INVALID_INPUT', { message: 'Invite code required' });
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+      const { data: invite } = await db.from('organization_invites').select('*').eq('code', code).maybeSingle();
+      if (!invite) return errorResponse(c, 'NOT_FOUND', { message: 'Invalid or expired invite code' });
+      if (invite.expires_at && new Date(invite.expires_at) < new Date()) return errorResponse(c, 'INVALID_INPUT', { message: 'Invite code expired' });
+      if (invite.email && invite.email.toLowerCase() !== (user.email || '').toLowerCase()) {
+        return errorResponse(c, 'INVALID_INPUT', { message: 'This invite was sent to a different email address' });
+      }
+
+      const orgId = invite.business_id || invite.organization_id;
+      const already = await db.from('business_members').select('id').eq('business_id', orgId).eq('user_id', user.userId).maybeSingle();
+      if (!already) {
+        await db.from('business_members').insert({
+          business_id: orgId, organization_id: orgId, user_id: user.userId,
+          member_name: user.name || user.email?.split('@')[0] || 'Member',
+          role: invite.role || 'MEMBER', ownership_percentage: invite.role === 'OWNER' ? 100 : 0
+        });
+      }
+      await db.from('organization_invites').delete().eq('id', invite.id);
+
+      return c.json({ message: 'Invitation accepted', organizationId: orgId, role: invite.role || 'MEMBER' });
+    } catch (e) {
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+    }
+  });
+
   // ────────────────────────────────────────────────────────────────
   // LEGACY: ensure-auth-user (deprecated, Better-Auth handles this)
   // ────────────────────────────────────────────────────────────────
