@@ -410,22 +410,25 @@ export function registerAuthRoutes(app) {
 
   app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers'), async (c, next) => {
     const user = c.get('user');
-    c.set('organizationId', user.organizationId);
+    const orgId = user.organizations?.[0]?.id || user.organizationId;
+    c.set('organizationId', orgId);
     const limitErr = await subscriptionLimitCheck(c, 'members');
     if (limitErr) return limitErr;
     await next();
   }, async (c) => {
     try {
       const user = c.get('user');
+      const orgId = user.organizations?.[0]?.id || user.organizationId;
+      if (!orgId) return errorResponse(c, 'BAD_REQUEST', { message: 'No organization selected. Switch to an organization first.' });
       const body = await c.req.json();
       const { email, role, memberName } = InviteSchema.parse(body);
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: existingUser } = await db.from('users').select('id').eq('email', email).maybeSingle();
       if (existingUser) {
-        await db.from('business_members').insert({ business_id: user.organizationId, organization_id: user.organizationId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
+        await db.from('business_members').insert({ business_id: orgId, organization_id: orgId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
         try { await db.from('audit_logs').insert({
-          organization_id: user.organizationId,
+          organization_id: orgId,
           user_id: user.userId,
           action: 'create',
           entity_type: 'member',
@@ -437,11 +440,11 @@ export function registerAuthRoutes(app) {
 
       const inviteCode = crypto.randomUUID();
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await db.from('organization_invites').insert({ business_id: user.organizationId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
+      const { data, error } = await db.from('organization_invites').insert({ business_id: orgId, organization_id: orgId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
       if (error) throw error;
 
       try { await db.from('audit_logs').insert({
-        organization_id: user.organizationId,
+        organization_id: orgId,
         user_id: user.userId,
         action: 'invite',
         entity_type: 'member',
@@ -453,11 +456,11 @@ export function registerAuthRoutes(app) {
         sendEmail(c.env, {
           to: email,
           subject: "You've been invited to Chitragupta",
-          html: `<p>You've been invited to join an organization on Chitragupta.</p><p>Use invite code: <strong>${data.code}</strong></p><p>Sign up at: ${new URL(c.req.url).origin}</p>`,
+          html: `<p>You've been invited to join an organization on Chitragupta.</p><p>Create your account to accept: <a href="${new URL(c.req.url).origin}/signup.html?invite=${inviteCode}">${new URL(c.req.url).origin}/signup.html?invite=${inviteCode}</a></p>`,
         });
       }
 
-      return c.json({ inviteCode: data.code, expiresAt: data.expires_at, email }, 201);
+      return c.json({ inviteCode, expiresAt, email }, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -481,7 +484,7 @@ export function registerAuthRoutes(app) {
 
       const orgId = invite.business_id || invite.organization_id;
       const already = await db.from('business_members').select('id').eq('business_id', orgId).eq('user_id', user.userId).maybeSingle();
-      if (!already) {
+      if (!already?.data) {
         await db.from('business_members').insert({
           business_id: orgId, organization_id: orgId, user_id: user.userId,
           member_name: user.name || user.email?.split('@')[0] || 'Member',
