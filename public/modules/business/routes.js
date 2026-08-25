@@ -439,7 +439,9 @@ export function registerBusinessRoutes(app) {
       const body = await c.req.json();
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      const { data, error } = await db.from('services').insert({ business_id: orgId, name: body.name, hsn_sac: body.hsn_sac || body.hsn_code || '', gst_rate: body.gst_rate || 0 }).select().single();
+      const insertData = { business_id: orgId, name: body.name };
+      if (body.hsn_sac || body.hsn_code) insertData.hsn_sac = body.hsn_sac || body.hsn_code;
+      const { data, error } = await db.from('services').insert(insertData).select().single();
       if (error) throw error;
 
       await logAudit(c, 'create', 'service', data.id);

@@ -976,6 +976,7 @@ export function registerComplianceRoutes(app) {
     next_occurrence: z.string(),
     end_date: z.string().nullable().optional(),
     max_occurrences: z.number().int().positive().nullable().optional(),
+    is_active: z.boolean().optional(),
   });
 
   app.get('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {

@@ -189,8 +189,7 @@ export function registerUserRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data, error } = await db.from('budgets').insert({
         organization_id: orgId,
-        ...body,
-        current_spent: 0
+        ...body
       }).select().single();
       if (error) throw error;
       try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch (_) {}

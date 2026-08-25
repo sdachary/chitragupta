@@ -520,20 +520,7 @@ export function registerAuthRoutes(app) {
     return c.json(orgs.map(o => ({ ...o, role: user.organizations.find(uo => uo.id === o.id)?.role })));
   });
 
-  app.get('/api/v1/organizations/:org_id', authMiddleware, organizationContextMiddleware, async (c) => {
-    try {
-      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const orgId = c.get('organizationId');
-      const org = c.get('organization');
-      if (!org) return errorResponse(c, 'NOT_FOUND', { message: 'Organization not found' });
-      const { data: members, error } = await db.from('business_members').select('*').eq('business_id', orgId);
-      if (error) throw error;
-      org.members = members || [];
-      return c.json(org);
-    } catch (e) {
-      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
-    }
-  });
+  // GET /organizations/:org_id is handled in business/routes.js
 
   app.patch('/api/v1/organizations/:org_id', authMiddleware, rbacMiddleware('canManageSettings'), organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
