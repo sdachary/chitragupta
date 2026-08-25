@@ -187,9 +187,12 @@ export function registerUserRoutes(app) {
       const orgId = c.req.param('org_id');
       const body = BudgetSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const { name, category, limit_amount, alert_thresholds, alert_channels, partner_id } = body;
       const { data, error } = await db.from('budgets').insert({
         organization_id: orgId,
-        ...body
+        name, category, limit_amount, partner_id: partner_id || null,
+        alert_thresholds: alert_thresholds || null,
+        alert_channels: alert_channels || null,
       }).select().single();
       if (error) throw error;
       try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch (_) {}
@@ -227,7 +230,15 @@ export function registerUserRoutes(app) {
       const budgetId = c.req.param('budgetId');
       const body = BudgetSchema.partial().parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const { data, error } = await db.from('budgets').update({ ...body, updated_at: new Date().toISOString() }).eq('id', budgetId).select().single();
+      const { name, category, limit_amount, alert_thresholds, alert_channels, partner_id } = body;
+      const updateData = { updated_at: new Date().toISOString() };
+      if (name !== undefined) updateData.name = name;
+      if (category !== undefined) updateData.category = category;
+      if (limit_amount !== undefined) updateData.limit_amount = limit_amount;
+      if (alert_thresholds !== undefined) updateData.alert_thresholds = alert_thresholds;
+      if (alert_channels !== undefined) updateData.alert_channels = alert_channels;
+      if (partner_id !== undefined) updateData.partner_id = partner_id;
+      const { data, error } = await db.from('budgets').update(updateData).eq('id', budgetId).select().single();
       if (error) throw error;
       try { await logAudit(c, 'update', 'budget', budgetId, null, data); } catch (_) {}
       return c.json(data);
