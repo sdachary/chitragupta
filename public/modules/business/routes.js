@@ -220,6 +220,13 @@ export function registerBusinessRoutes(app) {
         revenue_amount: parsed.revenue_amount || null,
         cost_amount: parsed.cost_amount || null,
         customer_name: parsed.customer_name || null,
+        hsn_sac_code: parsed.hsn_sac_code || null,
+        gst_rate: parsed.gst_rate ?? null,
+        cgst_amount: parsed.cgst_amount ?? null,
+        sgst_amount: parsed.sgst_amount ?? null,
+        igst_amount: parsed.igst_amount ?? null,
+        invoice_type: parsed.invoice_type || null,
+        place_of_supply: parsed.place_of_supply || null,
       };
 
       const { data, error } = await db.from('transactions').insert(txnData).select('*, partner:partner_id(id, member_name), service:service_id(id, name)').single();
@@ -315,6 +322,14 @@ export function registerBusinessRoutes(app) {
         description: t.description || '',
         partner_id: t.partner_id || null,
         service_id: t.service_id || null,
+        hsn_sac_code: t.hsn_sac_code || null,
+        gst_rate: t.gst_rate ?? null,
+        cgst_amount: t.cgst_amount ?? null,
+        sgst_amount: t.sgst_amount ?? null,
+        igst_amount: t.igst_amount ?? null,
+        invoice_type: t.invoice_type || null,
+        place_of_supply: t.place_of_supply || null,
+        customer_name: t.customer_name || null,
       }));
 
       const { data, error } = await db.from('transactions').insert(enriched).select();
@@ -335,7 +350,7 @@ export function registerBusinessRoutes(app) {
     try {
       const orgId = c.get('organizationId');
       const txnId = c.req.param('txn_id');
-      const body = await c.req.json();
+      const body = await c.req.json().catch(() => ({}));
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();

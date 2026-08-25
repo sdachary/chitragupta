@@ -241,7 +241,7 @@ export function registerAuthRoutes(app) {
 
       const organizations = memberData.map(m => ({ id: m.business_id, role: m.role }));
       const defaultOrg = organizations[0];
-      const token = baData.session?.token || null;
+      const token = baData.token || baData.session?.token || null;
 
       const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For');
       const userAgent = c.req.header('User-Agent');
@@ -297,7 +297,7 @@ export function registerAuthRoutes(app) {
       const memberData = await getUserMemberships(db, userData.id);
       if (!memberData || memberData.length === 0) return errorResponse(c, 'UNAUTHORIZED', { message: 'No organization access' });
 
-      const newToken = baData.session?.token || refreshToken;
+      const newToken = baData.token || baData.session?.token || refreshToken;
 
       return c.json({
         token: newToken,
