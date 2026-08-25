@@ -192,7 +192,6 @@ export function registerUserRoutes(app) {
         name: body.name,
         category: body.category,
         limit_amount: body.limit_amount,
-        partner_id: body.partner_id || null,
       }).select().single();
       if (error) throw error;
       try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch (_) {}
@@ -234,7 +233,6 @@ export function registerUserRoutes(app) {
       if (body.name !== undefined) updateData.name = body.name;
       if (body.category !== undefined) updateData.category = body.category;
       if (body.limit_amount !== undefined) updateData.limit_amount = body.limit_amount;
-      if (body.partner_id !== undefined) updateData.partner_id = body.partner_id;
       const { data, error } = await db.from('budgets').update(updateData).eq('id', budgetId).select().single();
       if (error) throw error;
       try { await logAudit(c, 'update', 'budget', budgetId, null, data); } catch (_) {}
