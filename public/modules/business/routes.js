@@ -77,13 +77,18 @@ export function registerBusinessRoutes(app) {
   });
 
   app.get('/api/v1/organizations/:org_id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
-    const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-
-    const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
-    const org = c.get('organization');
-    org.members = members || [];
-    return c.json(org);
+    try {
+      const orgId = c.get('organizationId');
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const org = c.get('organization');
+      if (!org) return errorResponse(c, 'NOT_FOUND', { message: 'Organization not found' });
+      const { data: members, error } = await db.from('business_members').select('*').eq('business_id', orgId);
+      if (error) throw error;
+      org.members = members || [];
+      return c.json(org);
+    } catch (e) {
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+    }
   });
 
   app.put('/api/v1/organizations/:org_id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
@@ -434,7 +439,7 @@ export function registerBusinessRoutes(app) {
       const body = await c.req.json();
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      const { data, error } = await db.from('services').insert({ business_id: orgId, name: body.name, description: body.description || '', hsn_sac: body.hsn_sac || '', gst_rate: body.gst_rate || 0 }).select().single();
+      const { data, error } = await db.from('services').insert({ business_id: orgId, name: body.name, hsn_sac: body.hsn_sac || body.hsn_code || '', gst_rate: body.gst_rate || 0 }).select().single();
       if (error) throw error;
 
       await logAudit(c, 'create', 'service', data.id);

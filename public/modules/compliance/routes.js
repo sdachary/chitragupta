@@ -1136,10 +1136,20 @@ export function registerComplianceRoutes(app) {
 
   // Manual generate report
   app.post('/api/v1/organizations/:org_id/reports/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
-    const orgId = c.get('organizationId');
-    const body = await c.req.json();
-    const report = await generateComplianceReport(c.env, orgId, body.report_type, body.period);
-    return c.json(report);
+    try {
+      const orgId = c.get('organizationId');
+      const body = await c.req.json();
+      if (!body.report_type || !body.period) {
+        return errorResponse(c, 'BAD_REQUEST', { message: 'report_type and period (YYYY-MM) are required' });
+      }
+      if (!/^\d{4}-\d{2}$/.test(body.period)) {
+        return errorResponse(c, 'BAD_REQUEST', { message: 'period must be in YYYY-MM format' });
+      }
+      const report = await generateComplianceReport(c.env, orgId, body.report_type, body.period);
+      return c.json(report);
+    } catch (e) {
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+    }
   });
 
   // Cron: generate scheduled reports

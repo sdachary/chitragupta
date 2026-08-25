@@ -521,11 +521,18 @@ export function registerAuthRoutes(app) {
   });
 
   app.get('/api/v1/organizations/:org_id', authMiddleware, organizationContextMiddleware, async (c) => {
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data: members } = await db.from('business_members').select('*').eq('business_id', c.get('organizationId'));
-    const org = c.get('organization');
-    org.members = members;
-    return c.json(org);
+    try {
+      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const orgId = c.get('organizationId');
+      const org = c.get('organization');
+      if (!org) return errorResponse(c, 'NOT_FOUND', { message: 'Organization not found' });
+      const { data: members, error } = await db.from('business_members').select('*').eq('business_id', orgId);
+      if (error) throw error;
+      org.members = members || [];
+      return c.json(org);
+    } catch (e) {
+      return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+    }
   });
 
   app.patch('/api/v1/organizations/:org_id', authMiddleware, rbacMiddleware('canManageSettings'), organizationContextMiddleware, organizationValidationMiddleware, async (c) => {

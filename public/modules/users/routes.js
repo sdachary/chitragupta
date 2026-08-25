@@ -278,7 +278,7 @@ export function registerUserRoutes(app) {
       .select('*, budget:budget_id(name, category, limit_amount)')
       .eq('organization_id', orgId)
       .eq('is_dismissed', false)
-      .order('created_at', { ascending: false });
+      .order('id', { ascending: false });
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json(data || []);
   });
