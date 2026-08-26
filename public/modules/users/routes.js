@@ -243,6 +243,15 @@ export function registerUserRoutes(app) {
     }
   });
 
+  app.get('/api/v1/organizations/:org_id/budgets/:budgetId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.req.param('org_id');
+    const budgetId = c.req.param('budgetId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('budgets').select('*').eq('id', budgetId).eq('organization_id', orgId).single();
+    if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Budget not found' });
+    return c.json(data);
+  });
+
   app.get('/api/v1/organizations/:org_id/budgets/:budgetId/status', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const budgetId = c.req.param('budgetId');
     const orgId = c.req.param('org_id');

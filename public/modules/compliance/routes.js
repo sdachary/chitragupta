@@ -1130,9 +1130,16 @@ export function registerComplianceRoutes(app) {
   app.get('/api/v1/organizations/:org_id/reports/history', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('report_history').select('*').eq('organization_id', orgId).order('generated_at', { ascending: false }).limit(50);
-    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    return c.json({ history: data || [] });
+    try {
+      const { data, error } = await db.from('report_history').select('*').eq('organization_id', orgId).order('generated_at', { ascending: false }).limit(50);
+      if (error) {
+        if (error.code === '42P01' || error.message?.includes('does not exist')) return c.json({ history: [] });
+        return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
+      }
+      return c.json({ history: data || [] });
+    } catch (e) {
+      return c.json({ history: [] });
+    }
   });
 
   // Manual generate report

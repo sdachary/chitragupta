@@ -199,6 +199,15 @@ export function registerBusinessRoutes(app) {
     return c.json(result);
   });
 
+  app.get('/api/v1/organizations/:org_id/transactions/:txnId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const txnId = c.req.param('txnId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)').eq('id', txnId).eq('business_id', orgId).is('deleted_at', null).single();
+    if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
+    return c.json(data);
+  });
+
   app.post('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => {
     const limitErr = await subscriptionLimitCheck(c, 'transactions');
     if (limitErr) return limitErr;
@@ -431,6 +440,15 @@ export function registerBusinessRoutes(app) {
     const { data, error } = await db.from('services').select('*').eq('business_id', orgId).order('created_at', { ascending: false });
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json({ services: data || [] });
+  });
+
+  app.get('/api/v1/organizations/:org_id/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
+    const orgId = c.get('organizationId');
+    const serviceId = c.req.param('serviceId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data, error } = await db.from('services').select('*').eq('id', serviceId).eq('business_id', orgId).single();
+    if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Service not found' });
+    return c.json(data);
   });
 
   app.post('/api/v1/organizations/:org_id/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageServices'), async (c) => {
