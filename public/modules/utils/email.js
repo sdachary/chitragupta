@@ -1,24 +1,18 @@
-export async function sendEmail(env, { to, subject, html, from }) {
-  const apiKey = env.RESEND_API_KEY
-  if (!apiKey) {
-    console.warn('[email] RESEND_API_KEY not configured')
-    return false
-  }
+// Email via the shared mail-relay (Gmail SMTP) on oradb — replaces Resend.
+// Edge apps can't reach SMTP directly, so we POST to the nginx /mail/ route
+// (→ /opt/mail-relay /send), which sends via the shared Gmail sender.
+const RELAY_URL = 'https://acharylab.140.245.227.176.nip.io/mail/send'
 
-  from = from || env.EMAIL_FROM
-
+export async function sendEmail(env, { to, subject, html }) {
   try {
-    const response = await fetch('https://api.resend.com/emails', {
+    const response = await fetch(RELAY_URL, {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ from, to, subject, html }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, subject, html }),
     })
 
     if (!response.ok) {
-      console.error('[email] Resend error:', await response.text())
+      console.error('[email] relay error:', await response.text())
       return false
     }
     return true
