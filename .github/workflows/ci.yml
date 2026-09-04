@@ -15,7 +15,7 @@ jobs:
   check:
     uses: sdachary/portfolio/.github/workflows/ci-reusable.yml@main
     with:
-      lint-cmd: npx eslint public/ src/ tests/ --ext .js,.ts
+      lint-cmd: npx eslint public/ src/ tests/
       typecheck-cmd: ''
       test-cmd: npm run test:unit
       build-cmd: npm run build

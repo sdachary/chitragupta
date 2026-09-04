@@ -30,6 +30,7 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@jest/globals": "^30.4.1",
     "@playwright/test": "^1.60.0",
     "@types/jest": "^30.0.0",
