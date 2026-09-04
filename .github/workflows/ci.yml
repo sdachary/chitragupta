@@ -46,7 +46,6 @@ jobs:
 
   scale:
     needs: check
-    if: ${{ secrets.AUTH_TOKEN != '' && secrets.ORG_ID != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
