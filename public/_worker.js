@@ -108,11 +108,12 @@ export default {
       return app.fetch(request, env, ctx);
     }
 
-    // Better-Auth Proxy (oradb:4000 via cloudflared tunnel → HTTPS preferred, nip.io fallback)
+    // Better-Auth Proxy (oradb:4000 via nginx /api/auth/*)
     if (url.pathname.startsWith('/auth/v2/')) {
       try {
         const ORADB = env.ORADB_URL || "http://acharylab.140.245.227.176.nip.io";
-        const proxyUrl = `${ORADB}${url.pathname}${url.search}`;
+        const baPath = url.pathname.replace(/^\/auth\/v2/, '/api/auth');
+        const proxyUrl = `${ORADB}${baPath}${url.search}`;
 
         const modifiedHeaders = new Headers(request.headers);
         modifiedHeaders.delete("host");
@@ -127,8 +128,8 @@ export default {
         const rid = crypto.randomUUID().slice(0, 8);
 
         // App isolation: validate user.app for auth endpoints
-        const appCheckPaths = ['/auth/v2/sign-in/email', '/auth/v2/session', '/auth/v2/sign-up/email', '/auth/v2/verify'];
-        const isAppCheck = appCheckPaths.some(p => url.pathname === p || url.pathname.startsWith(p));
+        const appCheckPaths = ['/api/auth/sign-in/email', '/api/auth/session', '/api/auth/sign-up/email', '/api/auth/verify'];
+        const isAppCheck = appCheckPaths.some(p => baPath === p || baPath.startsWith(p));
         if (isAppCheck && response.ok && response.headers.get('content-type')?.includes('json')) {
           const body = await response.json()
           const user = body?.user || body?.data?.user || null
@@ -160,7 +161,7 @@ export default {
           if (!newHeaders.has(k)) newHeaders.set(k, v);
         });
         // Force clear all session cookies on sign-out regardless of Better-Auth response
-        if (url.pathname === '/auth/v2/sign-out') {
+        if (baPath === '/api/auth/sign-out') {
           const clear = ['chitragupta_token', 'better-auth.session_token', 'better-auth.session_data', 'better-auth.dont_remember'];
           clear.forEach(n => newHeaders.append('Set-Cookie', `${n}=; Path=/; Max-Age=0; SameSite=Lax; Secure`));
         }

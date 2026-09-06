@@ -1,6 +1,6 @@
 import { errorResponse } from '../utils/errors.js';
 
-const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/auth/v2';
+const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/api/auth';
 
 function extractToken(c) {
   // 1. Authorization: Bearer <token> (legacy)
@@ -11,7 +11,7 @@ function extractToken(c) {
   const chitraguptaCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
   if (chitraguptaCookie) return chitraguptaCookie;
 
-  // 3. Better-Auth session cookie (set by proxy via same-origin /auth/v2).
+  // 3. Better-Auth session cookie (set via the same-origin proxy).
   //    Cookie is `shortToken.signature` (URL-encoded); /verify matches ONLY the short token.
   const baCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('better-auth.session_token='))?.split('=')[1];
   if (baCookie) return decodeURIComponent(baCookie).split('.')[0];
