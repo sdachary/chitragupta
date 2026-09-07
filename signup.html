@@ -90,9 +90,11 @@
   <script type="module">
     import { auth } from './src/auth.ts';
 
-    if (auth.isAuthenticated()) {
-      window.location.href = 'dashboard.html';
-    }
+    (async () => {
+      if (await auth.isAuthenticated()) {
+        window.location.href = 'dashboard.html';
+      }
+    })();
 
     const form = document.getElementById('signup-form');
     const btn = document.getElementById('submit-btn');
@@ -123,7 +125,8 @@
 
       try {
         const inviteCode = new URLSearchParams(window.location.search).get('invite') || undefined;
-        await auth.signup({ fullName, businessName, email, password });
+        const res = await auth.signup({ fullName, businessName, email, password });
+        if (res.error) throw res.error;
         await auth.bootstrapOrg(inviteCode);
         window.location.href = 'dashboard.html';
       } catch (err) {
