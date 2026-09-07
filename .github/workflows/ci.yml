@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main]
     paths-ignore: ['*.md', 'docs/**', '.github/**']
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -39,7 +40,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SCHEMA: chitragupta
       - name: Wait for server
-        run: npx wait-on http://localhost:8787
+        run: for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787 && break; sleep 1; done && curl -s -o /dev/null http://localhost:8787
       - run: npm run test:e2e
         env:
           BASE_URL: http://localhost:8787
@@ -62,7 +63,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SCHEMA: chitragupta
       - name: Wait for server
-        run: npx wait-on http://localhost:8787
+        run: for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787 && break; sleep 1; done && curl -s -o /dev/null http://localhost:8787
       - run: npm run test:scale
         env:
           BASE_URL: http://localhost:8787
