@@ -2,9 +2,9 @@
 
 ## Key Decisions
 - Hono + TypeScript for lightweight edge-native API
-- Anonymous grievance submission with DPDP-compliant consent
+- Partnership business ledger (transactions, settlements, GST/TDS) with DPDP-compliant consent management
 - Supabase RLS for per-user data isolation
-- httpOnly cookies for session management (DPDP Phase 28)
+- Better-Auth (cookies) for session management via shared auth origin
 
 ## Data Flow
 User → Hono routes → Supabase (RLS-scoped) → Response

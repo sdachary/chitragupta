@@ -15,19 +15,13 @@
 
 ```bash
 # Supabase
-wrangler pages secret put SUPABASE_URL
-wrangler pages secret put SUPABASE_ANON_KEY
+wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY
 
-# Auth (optional — Better-Auth JWKS used by default)
-wrangler pages secret put JWT_SECRET
-
-# SMTP for email invites
-wrangler pages secret put SMTP_HOST
-wrangler pages secret put SMTP_PORT
-wrangler pages secret put SMTP_USER
-wrangler pages secret put SMTP_PASSWORD
-wrangler pages secret put SMTP_FROM
+# Cron (protects /api/v1/cron/generate-reports)
+wrangler pages secret put CRON_SECRET
 ```
+
+> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is handled by shared Better-Auth (no `JWT_SECRET` needed). Email is sent via the shared mail-relay (`POST https://acharylab.140.245.227.176.nip.io/mail/send` — no SMTP secrets).
 
 ### Non-sensitive (set in `wrangler.toml` `[vars]`)
 
@@ -38,10 +32,12 @@ wrangler pages secret put SMTP_FROM
 
 ### KV Namespaces
 
-| Binding | ID | Purpose |
-|---------|-----|---------|
-| `AUTH_KEYS` | `49ffb8f9475b4920b7985c460793a29e` | EdDSA key storage |
-| `CACHE` | `7161d251dfc142a6a66b92b84c5c71b6` | Rate limiting + caching |
+Bindings are configured in the Cloudflare Pages dashboard (Functions → KV namespace bindings) — `wrangler.toml` does not use `[[kv_namespaces]]`.
+
+| Binding | Purpose |
+|---------|---------|
+| `AUTH_KEYS` | Sync key storage (HMAC, 30-day rotation) |
+| `CACHE` | Rate limiting + caching |
 
 ---
 
@@ -111,8 +107,8 @@ jobs:
 ## Health Check
 
 ```bash
-curl https://chitragupta.pages.dev/api/health
-# Expected: {"status":"ok","timestamp":"..."}
+curl https://chitragupta.pages.dev/api/openapi.json
+# Expected: OpenAPI spec JSON for the API
 ```
 
 ---
@@ -123,6 +119,6 @@ curl https://chitragupta.pages.dev/api/health
 |-------|----------|
 | Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
 | 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set |
-| Auth fails (401) | Check JWT secrets match between auth service and worker |
-| KV errors | Verify KV namespace bindings in `wrangler.toml` |
+| Auth fails (401) | Check Better-Auth reachability (`acharylab.140.245.227.176.nip.io/api/auth`) |
+| KV errors | Verify KV namespace bindings in the Pages dashboard |
 | Schema errors | Run migrations (`supabase db push`) |

@@ -1,6 +1,6 @@
 # Chitragupta
 
-> Anonymous grievance & feedback platform with DPDP-compliant consent management.
+> Business ledger & tax compliance platform for Indian partnerships — transactions, partner settlements, GST/TDS — with DPDP-compliant consent management.
 
 ## Stack
 

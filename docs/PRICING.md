@@ -8,7 +8,7 @@
 
 ## Starter — ₹499/month (₹4,999/year)
 - 1,000 transactions per month
-- Up to 20 members
+- Up to 10 members
 - Up to 3 organizations
 - Advanced reporting & export
 

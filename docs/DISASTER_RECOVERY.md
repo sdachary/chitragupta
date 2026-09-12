@@ -115,7 +115,7 @@ wrangler pages deploy dist --branch main --commit-hash <previous-stable-hash>
 2. **Verify health:**
 
 ```bash
-curl https://chitragupta.pages.dev/api/health
+curl https://chitragupta.pages.dev/api/openapi.json
 ```
 
 ### Scenario C: KV Data Loss (S2)
@@ -140,8 +140,8 @@ curl https://chitragupta.pages.dev/api/v1/organizations/{org_id}/reports/partner
 
 ### Health Check Endpoint
 ```bash
-# Monitor every 5 minutes
-curl -f https://chitragupta.pages.dev/api/health
+# Monitor every 5 minutes (API self-documentation doubles as liveness probe)
+curl -f https://chitragupta.pages.dev/api/openapi.json
 ```
 
 ### Alert Thresholds

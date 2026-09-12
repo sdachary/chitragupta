@@ -35,7 +35,7 @@ We use the following third-party services:
 Each third-party service has its own privacy policy governing the use of your data.
 
 ## 4. Data Storage & Security
-- Data is stored on Supabase servers (Google Cloud, multi-region)
+- Data is stored on the project's self-hosted Supabase (PostgreSQL 16, OCI VM Mumbai)
 - We implement encryption in transit (TLS 1.3) and at rest
 - Access controls and RLS policies restrict data access
 - Backups are performed daily with 7-day retention
