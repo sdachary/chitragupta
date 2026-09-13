@@ -314,11 +314,11 @@ export function registerDpdpRoutes(app) {
     }
   });
 
-  // Check grievance status
+  // Check grievance status (anonymous by DPDP design — return status only, never PII).
   app.get('/api/v1/dpdp/grievance/:id', async (c) => {
     try {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const { data } = await db.from('grievances').select('*').eq('id', c.req.param('id')).single();
+      const { data } = await db.from('grievances').select('id, reference_number, status, created_at, acknowledged_at, resolved_at, expected_response').eq('id', c.req.param('id')).single();
       if (!data) return errorResponse(c, 'NOT_FOUND', { message: 'Grievance not found' });
       return c.json(data);
     } catch (e) {
