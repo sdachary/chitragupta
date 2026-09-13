@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    uses: sdachary/portfolio/.github/workflows/ci-reusable.yml@main
+    uses: sdachary/sdachary.github.io/.github/workflows/ci-reusable.yml@main
     with:
       lint-cmd: npx eslint public/ src/ tests/
       typecheck-cmd: ''
