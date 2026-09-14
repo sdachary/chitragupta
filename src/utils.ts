@@ -29,8 +29,9 @@ export function debounce<T extends (...args: any[]) => any>(fn: T, delay: number
   } as T;
 }
 
-export function generateQRSVG(text: string, size = 200): string {
-  // Minimal QR-like representation using a simple grid pattern
+export function generateQRSVG(text: string, size = 200): SVGSVGElement {
+  // Minimal QR-like representation using a simple grid pattern.
+  // Built as DOM nodes so the QR text never reaches innerHTML.
   const modules = 21;
   const cellSize = size / modules;
   const encodeText = (s: string): string[][] => {
@@ -49,9 +50,28 @@ export function generateQRSVG(text: string, size = 200): string {
     }
     return grid;
   };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('xmlns', SVG_NS);
+  svg.style.color = 'var(--foreground)';
+  svg.style.width = '200px';
+  svg.style.height = '200px';
+  const bg = document.createElementNS(SVG_NS, 'rect');
+  bg.setAttribute('width', String(size));
+  bg.setAttribute('height', String(size));
+  bg.setAttribute('fill', 'transparent');
+  svg.appendChild(bg);
   const grid = encodeText(text);
-  const rects = grid.map((row, y) => row.map((cell, x) =>
-    cell === 'black' ? `<rect x="${x * cellSize}" y="${y * cellSize}" width="${cellSize}" height="${cellSize}" fill="currentColor"/>` : ''
-  ).join('')).join('');
-  return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" style="color:var(--foreground);width:200px;height:200px;"><rect width="${size}" height="${size}" fill="transparent"/>${rects}</svg>`;
+  grid.forEach((row, y) => row.forEach((cell, x) => {
+    if (cell !== 'black') return;
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('x', String(x * cellSize));
+    rect.setAttribute('y', String(y * cellSize));
+    rect.setAttribute('width', String(cellSize));
+    rect.setAttribute('height', String(cellSize));
+    rect.setAttribute('fill', 'currentColor');
+    svg.appendChild(rect);
+  }));
+  return svg;
 }

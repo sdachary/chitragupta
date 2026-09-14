@@ -1,7 +1,7 @@
 import { state } from '../state';
 import { api } from '../api';
-import { escHtml, formatMoney } from '../utils';
-import { showToast, setLoading } from '../ui-utils';
+import { formatMoney } from '../utils';
+import { el, showToast, setLoading } from '../ui-utils';
 import { renderDashboard } from './dashboard';
 
 export async function downloadInvoice(txnId: string) {
@@ -19,6 +19,7 @@ export async function downloadInvoice(txnId: string) {
     window.URL.revokeObjectURL(url);
     showToast('Invoice downloaded', 'success');
   } catch (err) {
+    console.error('Failed to download invoice', err);
     showToast('Failed to download invoice', 'error');
   } finally {
     setLoading(false);
@@ -134,21 +135,19 @@ export async function loadTdsEntries() {
     if (!tbody) return;
 
     if (entries.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No TDS entries yet.</td></tr>';
+      tbody.replaceChildren(el('tr', null, el('td', { colspan: '7', className: 'empty-state', text: 'No TDS entries yet.' })));
       return;
     }
 
-    tbody.innerHTML = entries.map((t: any) => `
-      <tr>
-        <td>${escHtml(t.recipient_name || '-')}</td>
-        <td><span class="badge badge-section">${t.section_code || '-'}</span></td>
-        <td>${formatMoney(Number(t.amount))}</td>
-        <td>${t.tds_rate}%</td>
-        <td>${formatMoney(Number(t.tds_amount))}</td>
-        <td>${escHtml(t.filing_period || '-')}</td>
-        <td>${new Date(t.created_at).toLocaleDateString()}</td>
-      </tr>
-    `).join('');
+    tbody.replaceChildren(...entries.map((t: any) => el('tr', null,
+      el('td', { text: t.recipient_name || '-' }),
+      el('td', null, el('span', { className: 'badge badge-section', text: t.section_code || '-' })),
+      el('td', { text: formatMoney(Number(t.amount)) }),
+      el('td', { text: `${t.tds_rate}%` }),
+      el('td', { text: formatMoney(Number(t.tds_amount)) }),
+      el('td', { text: t.filing_period || '-' }),
+      el('td', { text: new Date(t.created_at).toLocaleDateString() })
+    )));
     renderTaxSummary();
   } catch (err) {
     console.error('Failed to load TDS entries:', err);
@@ -168,24 +167,26 @@ export async function runReconciliation() {
     container.style.display = 'block';
 
     if (res.healthy) {
-      container.innerHTML = '<div class="recon-healthy"><span class="material-icons-round" style="font-size:2rem;display:block;margin-bottom:0.5rem;">check_circle</span>All checks passed — your books are healthy.</div>';
+      container.replaceChildren(el('div', { className: 'recon-healthy' },
+        el('span', { className: 'material-icons-round', style: 'font-size:2rem;display:block;margin-bottom:0.5rem;', text: 'check_circle' }),
+        'All checks passed — your books are healthy.'
+      ));
       return;
     }
 
-    container.innerHTML = `
-      <div style="margin-bottom:1rem;font-size:0.875rem;font-weight:600;">Found ${res.total} issue(s)</div>
-      ${res.issues.map((issue: any) => `
-        <div class="recon-issue recon-${issue.severity}">
-          <span class="recon-severity ${issue.severity}">${escHtml(issue.severity)}</span>
-          <div>
-            <div style="font-weight:600;text-transform:capitalize;margin-bottom:2px;">${escHtml(issue.type.replace(/_/g, ' '))}</div>
-            <div style="color:var(--mutedForeground);">${escHtml(issue.message)}</div>
-          </div>
-        </div>
-      `).join('')}
-    `;
+    container.replaceChildren(
+      el('div', { style: 'margin-bottom:1rem;font-size:0.875rem;font-weight:600;', text: `Found ${res.total} issue(s)` }),
+      ...(res.issues || []).map((issue: any) => el('div', { className: `recon-issue recon-${issue.severity}` },
+        el('span', { className: `recon-severity ${issue.severity}`, text: issue.severity }),
+        el('div', null,
+          el('div', { style: 'font-weight:600;text-transform:capitalize;margin-bottom:2px;', text: issue.type.replace(/_/g, ' ') }),
+          el('div', { style: 'color:var(--mutedForeground);', text: issue.message })
+        )
+      ))
+    );
     showToast('Reconciliation complete', 'success');
   } catch (err) {
+    console.error('Reconciliation check failed', err);
     showToast('Reconciliation check failed', 'error');
   } finally {
     setLoading(false);

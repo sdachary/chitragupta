@@ -265,7 +265,6 @@ async function init() {
     // Initial render
     render();
 
-    console.log('Chitragupta Initialized Successfully');
   } catch (err) {
     console.error('Initialization Error:', err);
     showToast('Failed to initialize application', 'error');

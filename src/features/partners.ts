@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { state } from '../state';
-import { formatMoney, escHtml } from '../utils';
-import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
+import { formatMoney } from '../utils';
+import { showToast, setLoading, openModal, closeModal, el, populateSelect as populateSelectEl } from '../ui-utils';
 
 export async function loadPartners() {
   const organizationId = localStorage.getItem('organizationId');
@@ -30,44 +30,49 @@ export function renderPartners(containerId: string = 'partners-list') {
   const container = document.getElementById(containerId);
   if (!container) return;
 
-  let html = '';
-  state.members.forEach(m => {
+  const cards = state.members.map(m => {
     const partnerTxns = state.transactions.filter(t => t.partner_id === m.id);
     const invested = partnerTxns.filter(t => t.type === 'investment').reduce((acc, t) => acc + Number(t.amount), 0);
     const withdrawn = partnerTxns.filter(t => t.type === 'withdrawal').reduce((acc, t) => acc + Number(t.amount), 0);
-    
-    const silentBadge = m.is_silent ? '<span class="gst-badge" style="margin-left:6px;font-size:0.6rem;">SILENT</span>' : '';
-    const gstinBadge = m.gstin ? `<span class="gst-badge" style="margin-left:6px;font-size:0.6rem;background:var(--glow-info);border-color:var(--info);color:var(--info);">GST: ${m.gstin}</span>` : '';
-    html += `
-       <div class="partner-card" data-id="${m.id}">
-         <div class="partner-header">
-           <div class="avatar large">${m.member_name.substring(0, 2).toUpperCase()}</div>
-           <div>
-             <div class="partner-name-display">${m.member_name}${silentBadge}${gstinBadge}</div>
-             <div class="partner-role">${m.role} (${m.ownership_percentage}%)</div>
-           </div>
-         </div>
-        <div class="partner-stats">
-          <div class="p-stat">
-            <span class="p-label">Invested</span>
-            <span class="p-val green">${formatMoney(invested)}</span>
-          </div>
-          <div class="p-stat">
-            <span class="p-label">Withdrawn</span>
-            <span class="p-val orange">${formatMoney(withdrawn)}</span>
-          </div>
-          <div class="p-stat highlight">
-            <span class="p-label">Net Equity</span>
-            <span class="p-val">${formatMoney(invested - withdrawn)}</span>
-          </div>
-          <div class="p-stat edit-ownership">
-            <button class="icon-btn edit-ownership-btn" title="Edit Ownership"><span class="material-icons-round">edit</span></button>
-          </div>
-        </div>
-      </div>
-    `;
+
+    const silentBadge = m.is_silent ? el('span', { className: 'gst-badge', style: 'margin-left:6px;font-size:0.6rem;', text: 'SILENT' }) : null;
+    const gstinBadge = m.gstin ? el('span', { className: 'gst-badge', style: 'margin-left:6px;font-size:0.6rem;background:var(--glow-info);border-color:var(--info);color:var(--info);', text: `GST: ${m.gstin}` }) : null;
+
+    return el('div', { className: 'partner-card', 'data-id': m.id },
+      el('div', { className: 'partner-header' },
+        el('div', { className: 'avatar large', text: m.member_name.substring(0, 2).toUpperCase() }),
+        el('div', {},
+          el('div', { className: 'partner-name-display' }, m.member_name, silentBadge, gstinBadge),
+          el('div', { className: 'partner-role', text: `${m.role} (${m.ownership_percentage}%)` })
+        )
+      ),
+      el('div', { className: 'partner-stats' },
+        el('div', { className: 'p-stat' },
+          el('span', { className: 'p-label', text: 'Invested' }),
+          el('span', { className: 'p-val green', text: formatMoney(invested) })
+        ),
+        el('div', { className: 'p-stat' },
+          el('span', { className: 'p-label', text: 'Withdrawn' }),
+          el('span', { className: 'p-val orange', text: formatMoney(withdrawn) })
+        ),
+        el('div', { className: 'p-stat highlight' },
+          el('span', { className: 'p-label', text: 'Net Equity' }),
+          el('span', { className: 'p-val', text: formatMoney(invested - withdrawn) })
+        ),
+        el('div', { className: 'p-stat edit-ownership' },
+          el('button', { className: 'icon-btn edit-ownership-btn', type: 'button', title: 'Edit Ownership', 'aria-label': 'Edit Ownership' },
+            el('span', { className: 'material-icons-round', text: 'edit' })
+          )
+        )
+      )
+    );
   });
-  container.innerHTML = html || '<div class="empty-state">No partners yet.</div>';
+
+  if (cards.length === 0) {
+    container.replaceChildren(el('div', { className: 'empty-state', text: 'No partners yet.' }));
+  } else {
+    container.replaceChildren(...cards);
+  }
 
   container.querySelectorAll('.edit-ownership-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -264,20 +269,9 @@ export function initSettlementFlow() {
 
   const updateSelects = () => {
     const type = (form.querySelector('input[name="settleFlowType"]:checked') as HTMLInputElement).value;
-    let fromOptions = '';
-    let toOptions = '';
-
-    activeMembers.forEach(m => {
-      fromOptions += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
-      toOptions += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
-    });
-
-    if (type === 'p2b') {
-      toOptions = '<option value="business">Business Account</option>';
-    }
-
-    fromSelect.innerHTML = fromOptions;
-    toSelect.innerHTML = toOptions;
+    const options = activeMembers.map(m => ({ value: m.id, text: m.member_name }));
+    populateSelectEl(fromSelect, options);
+    populateSelectEl(toSelect, type === 'p2b' ? [{ value: 'business', text: 'Business Account' }] : options);
   };
 
   flowTypes.forEach(radio => {
@@ -392,24 +386,8 @@ export function openQuickSettleModal(txnId: string) {
 
 function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
   const members = state.members;
-  let html = '';
 
-  // 1. Operational Settlement Card — shows expense-sharing balance
-  html += `
-    <div id="operational-settlement-card" class="stat-card" style="padding:1.5rem;margin-bottom:1.5rem;border:1px solid var(--border);border-radius:16px;">
-      <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;">
-        <span class="material-icons-round" style="color:var(--info);">account_balance_wallet</span>
-        Net Settlement Position
-      </h3>
-      <p style="font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;">
-        Combined balance: expense-sharing imbalance + profit earned vs withdrawals taken.
-        Positive = owed by business; Negative = owes others.
-      </p>
-      
-      <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:1.25rem;">
-  `;
-
-  for (const [memberId, balance] of Object.entries(res.combinedBalances || res.operationalBalances || {})) {
+  const balanceCards = Object.entries(res.combinedBalances || res.operationalBalances || {}).map(([memberId, balance]) => {
     const member = members.find(m => m.id === memberId);
     const name = member?.member_name || memberId.substring(0, 8);
     const ownership = member?.ownership_percentage || 0;
@@ -418,147 +396,125 @@ function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
     const share = (res.expectedExpenseShare?.[memberId] || 0) as number;
     const opBal = (res.operationalBalances?.[memberId] || 0) as number;
     const profitBal = (res.profitBalances?.[memberId] || 0) as number;
-    
+
     const actionText = bal > 0.01 ? 'Net Creditor — To Receive' : bal < -0.01 ? 'Net Debtor — Owes Settlement' : 'Fully Settled';
     const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';
     const balanceSign = bal > 0.01 ? '+' : '';
 
-    html += `
-      <div style="padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);">
-        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:8px;font-weight:700;">
-          <span>${escHtml(name)} <span style="font-weight:400;font-size:0.75rem;color:var(--mutedForeground);">(${ownership}%)</span></span>
-          <span style="font-family:var(--font-mono);font-weight:800;font-size:1.1rem;color:${actionColor}">
-            ${balanceSign}${formatMoney(bal)}
-          </span>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;opacity:0.85;margin-bottom:8px;">
-          <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Expenses Paid:</span><br>
-            <b style="color:var(--foreground);">${formatMoney(paid)}</b>
-          </div>
-          <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Expected Share:</span><br>
-            <b style="color:var(--foreground);">${formatMoney(share)}</b>
-          </div>
-          <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Expense Δ:</span><br>
-            <b style="color:${opBal >= 0 ? 'var(--success)' : 'var(--error)'};">${opBal >= 0 ? '+' : ''}${formatMoney(opBal)}</b>
-          </div>
-          <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Profit Balance:</span><br>
-            <b style="color:${profitBal >= 0 ? 'var(--success)' : 'var(--error)'};">${profitBal >= 0 ? '+' : ''}${formatMoney(profitBal)}</b>
-          </div>
-          <div style="font-size:0.7rem;grid-column:span 2;">
-            <span style="color:var(--mutedForeground);">Net (Combined):</span><br>
-            <b style="color:${actionColor};">${balanceSign}${formatMoney(bal)}</b>
-          </div>
-        </div>
-        <div style="font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);">
-          ${actionText}
-        </div>
-      </div>
-    `;
-  }
+    return el('div', { style: 'padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);' },
+      el('div', { style: 'display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:8px;font-weight:700;' },
+        el('span', null, name, el('span', { style: 'font-weight:400;font-size:0.75rem;color:var(--mutedForeground);', text: `(${ownership}%)` })),
+        el('span', { style: `font-family:var(--font-mono);font-weight:800;font-size:1.1rem;color:${actionColor}`, text: `${balanceSign}${formatMoney(bal)}` })
+      ),
+      el('div', { style: 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;opacity:0.85;margin-bottom:8px;' },
+        el('div', { style: 'font-size:0.7rem;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Expenses Paid:' }),
+          el('br', null),
+          el('b', { style: 'color:var(--foreground);', text: formatMoney(paid) })
+        ),
+        el('div', { style: 'font-size:0.7rem;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Expected Share:' }),
+          el('br', null),
+          el('b', { style: 'color:var(--foreground);', text: formatMoney(share) })
+        ),
+        el('div', { style: 'font-size:0.7rem;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Expense Δ:' }),
+          el('br', null),
+          el('b', { style: `color:${opBal >= 0 ? 'var(--success)' : 'var(--error)'};`, text: `${opBal >= 0 ? '+' : ''}${formatMoney(opBal)}` })
+        ),
+        el('div', { style: 'font-size:0.7rem;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Profit Balance:' }),
+          el('br', null),
+          el('b', { style: `color:${profitBal >= 0 ? 'var(--success)' : 'var(--error)'};`, text: `${profitBal >= 0 ? '+' : ''}${formatMoney(profitBal)}` })
+        ),
+        el('div', { style: 'font-size:0.7rem;grid-column:span 2;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Net (Combined):' }),
+          el('br', null),
+          el('b', { style: `color:${actionColor};`, text: `${balanceSign}${formatMoney(bal)}` })
+        )
+      ),
+      el('div', { style: `font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);`, text: actionText })
+    );
+  });
 
-  html += `
-      </div>
-      
-      <div style="margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border);">
-        <h4 style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);display:flex;align-items:center;gap:6px;">
-          <span class="material-icons-round" style="font-size:1rem;color:var(--info);">swap_horiz</span>
-          Peer-to-Peer Direct Settlements
-        </h4>
-  `;
+  const p2pItems = (res.p2pSettlements && res.p2pSettlements.length > 0)
+    ? res.p2pSettlements.map((s: any) =>
+        el('div', { style: 'padding:12px;background:var(--glow-info);border-radius:12px;border:1px solid var(--info);margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,0.05);' },
+          el('div', { style: 'font-size:0.875rem;display:flex;justify-content:space-between;align-items:center;' },
+            el('span', { style: 'display:flex;align-items:center;gap:6px;' },
+              el('b', { style: 'color:var(--foreground)', text: s.fromName }),
+              el('span', { className: 'material-icons-round', style: 'font-size:1rem;color:var(--info);', text: 'arrow_forward' }),
+              el('b', { style: 'color:var(--foreground)', text: s.toName })
+            ),
+            el('span', { style: 'font-family:var(--font-mono);font-weight:800;color:var(--info);', text: formatMoney(s.amount) })
+          ),
+          el('div', { style: 'font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--info);margin-top:4px;opacity:0.8;display:flex;justify-content:space-between;align-items:center;' },
+            el('span', { text: 'Direct Peer Transfer' }),
+            el('a', { href: '#', className: 'quick-settle-link', 'data-from': s.from, 'data-to': s.to, 'data-amount': String(s.amount), style: 'color:var(--info);text-decoration:underline;font-weight:700;', text: 'Record Settle Up' })
+          )
+        )
+      )
+    : [el('div', { style: 'padding:1rem;text-align:center;color:var(--mutedForeground);font-size:0.75rem;border:1px dashed var(--border);border-radius:12px;', text: 'No peer-to-peer transfers required. All operational expense shares are balanced.' })];
 
-  if (res.p2pSettlements && res.p2pSettlements.length > 0) {
-    res.p2pSettlements.forEach((s: any) => {
-      html += `
-        <div style="padding:12px;background:var(--glow-info);border-radius:12px;border:1px solid var(--info);margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
-          <div style="font-size:0.875rem;display:flex;justify-content:space-between;align-items:center;">
-            <span style="display:flex;align-items:center;gap:6px;">
-              <b style="color:var(--foreground)">${escHtml(s.fromName)}</b> 
-              <span class="material-icons-round" style="font-size:1rem;color:var(--info);">arrow_forward</span>
-              <b style="color:var(--foreground)">${escHtml(s.toName)}</b>
-            </span>
-            <span style="font-family:var(--font-mono);font-weight:800;color:var(--info);">${formatMoney(s.amount)}</span>
-          </div>
-          <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--info);margin-top:4px;opacity:0.8;display:flex;justify-content:space-between;align-items:center;">
-            <span>Direct Peer Transfer</span>
-            <a href="#" class="quick-settle-link" data-from="${escHtml(s.from)}" data-to="${escHtml(s.to)}" data-amount="${s.amount}" style="color:var(--info);text-decoration:underline;font-weight:700;">Record Settle Up</a>
-          </div>
-        </div>
-      `;
-    });
-  } else {
-    html += `
-      <div style="padding:1rem;text-align:center;color:var(--mutedForeground);font-size:0.75rem;border:1px dashed var(--border);border-radius:12px;">
-        No peer-to-peer transfers required. All operational expense shares are balanced.
-      </div>
-    `;
-  }
-
-  html += `
-      </div>
-    </div>
-  `;
-
-  // 2. Profit & Withdrawal Ledger Card
-  html += `
-    <div id="profit-withdrawal-ledger-card" class="stat-card" style="padding:1.5rem;border:1px solid var(--border);border-radius:16px;background:var(--background-soft);">
-      <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;">
-        <span class="material-icons-round" style="color:var(--success);">trending_up</span>
-        Profit & Withdrawal Ledger
-      </h3>
-      <p style="font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;">
-        Tracks accumulated profit earnings based on equity share minus any actual withdrawals or capital payout transactions.
-      </p>
-      
-      <div style="display:flex;flex-direction:column;gap:12px;">
-  `;
-
-  for (const [memberId, balance] of Object.entries(res.profitBalances || {})) {
+  const ledgerCards = Object.entries(res.profitBalances || {}).map(([memberId, balance]) => {
     const member = members.find(m => m.id === memberId);
     const name = member?.member_name || memberId.substring(0, 8);
     const ownership = member?.ownership_percentage || 0;
     const bal = balance as number;
     const share = (res.profitShares?.[memberId] || 0) as number;
     const withdrawn = (res.withdrawals?.[memberId] || 0) as number;
-    
+
     const actionText = bal > 0.01 ? 'Business Owes Partner' : bal < -0.01 ? 'Partner Overwithdrew' : 'No Unpaid Profit';
     const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';
     const balanceSign = bal > 0.01 ? '+' : '';
 
-    html += `
-      <div style="padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);">
-        <div style="display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:6px;font-weight:700;">
-          <span>${escHtml(name)} <span style="font-weight:400;font-size:0.75rem;color:var(--mutedForeground);">(${ownership}%)</span></span>
-          <span style="font-family:var(--font-mono);font-weight:800;color:${actionColor}">
-            ${balanceSign}${formatMoney(bal)}
-          </span>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;opacity:0.85;margin-bottom:6px;">
-          <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Earned Profit Share:</span><br>
-            <b style="color:var(--foreground);">${formatMoney(share)}</b>
-          </div>
-          <div style="font-size:0.7rem;">
-            <span style="color:var(--mutedForeground);">Withdrawn to Date:</span><br>
-            <b style="color:var(--foreground);">${formatMoney(withdrawn)}</b>
-          </div>
-        </div>
-        <div style="font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);">
-          ${actionText}
-        </div>
-      </div>
-    `;
-  }
+    return el('div', { style: 'padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--background);' },
+      el('div', { style: 'display:flex;justify-content:space-between;font-size:0.875rem;margin-bottom:6px;font-weight:700;' },
+        el('span', null, name, el('span', { style: 'font-weight:400;font-size:0.75rem;color:var(--mutedForeground);', text: `(${ownership}%)` })),
+        el('span', { style: `font-family:var(--font-mono);font-weight:800;color:${actionColor}`, text: `${balanceSign}${formatMoney(bal)}` })
+      ),
+      el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px;opacity:0.85;margin-bottom:6px;' },
+        el('div', { style: 'font-size:0.7rem;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Earned Profit Share:' }),
+          el('br', null),
+          el('b', { style: 'color:var(--foreground);', text: formatMoney(share) })
+        ),
+        el('div', { style: 'font-size:0.7rem;' },
+          el('span', { style: 'color:var(--mutedForeground);', text: 'Withdrawn to Date:' }),
+          el('br', null),
+          el('b', { style: 'color:var(--foreground);', text: formatMoney(withdrawn) })
+        )
+      ),
+      el('div', { style: `font-size:0.65rem; color:${actionColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; background:var(--background-soft); padding:3px 6px; border-radius:4px; display:inline-block; border:1px solid var(--border);`, text: actionText })
+    );
+  });
 
-  html += `
-      </div>
-    </div>
-  `;
+  const operationalCard = el('div', { id: 'operational-settlement-card', className: 'stat-card', style: 'padding:1.5rem;margin-bottom:1.5rem;border:1px solid var(--border);border-radius:16px;' },
+    el('h3', { style: 'font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;' },
+      el('span', { className: 'material-icons-round', style: 'color:var(--info);', text: 'account_balance_wallet' }),
+      'Net Settlement Position'
+    ),
+    el('p', { style: 'font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;', text: 'Combined balance: expense-sharing imbalance + profit earned vs withdrawals taken. Positive = owed by business; Negative = owes others.' }),
+    el('div', { style: 'display:flex;flex-direction:column;gap:12px;margin-bottom:1.25rem;' }, ...balanceCards),
+    el('div', { style: 'margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border);' },
+      el('h4', { style: 'font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.75rem;color:var(--mutedForeground);display:flex;align-items:center;gap:6px;' },
+        el('span', { className: 'material-icons-round', style: 'font-size:1rem;color:var(--info);', text: 'swap_horiz' }),
+        'Peer-to-Peer Direct Settlements'
+      ),
+      ...p2pItems
+    )
+  );
 
-  balancesEl.innerHTML = html;
+  const ledgerCard = el('div', { id: 'profit-withdrawal-ledger-card', className: 'stat-card', style: 'padding:1.5rem;border:1px solid var(--border);border-radius:16px;background:var(--background-soft);' },
+    el('h3', { style: 'font-size:1rem;font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:8px;' },
+      el('span', { className: 'material-icons-round', style: 'color:var(--success);', text: 'trending_up' }),
+      'Profit & Withdrawal Ledger'
+    ),
+    el('p', { style: 'font-size:0.75rem; color:var(--mutedForeground); margin-bottom:1.25rem; line-height:1.4;', text: 'Tracks accumulated profit earnings based on equity share minus any actual withdrawals or capital payout transactions.' }),
+    el('div', { style: 'display:flex;flex-direction:column;gap:12px;' }, ...ledgerCards)
+  );
+
+  balancesEl.replaceChildren(operationalCard, ledgerCard);
 
   // Bind quick record settle up click event links
   balancesEl.querySelectorAll('.quick-settle-link').forEach(link => {
@@ -596,32 +552,30 @@ export async function loadSettlementSchedules() {
     const container = document.getElementById('settlement-schedules-list');
     if (!container) return;
     if (schedules.length === 0) {
-      container.innerHTML = '<div class="empty-state">No settlement schedules configured.</div>';
+      container.replaceChildren(el('div', { className: 'empty-state', text: 'No settlement schedules configured.' }));
       return;
     }
-    container.innerHTML = schedules.map(s => {
+    const scheduleCards = schedules.map(s => {
       const freqDetail = s.frequency === 'weekly' ? ` (${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][s.day_of_week || 0]})` :
                          s.frequency === 'monthly' || s.frequency === 'quarterly' ? ` (day ${s.day_of_month || 1})` : '';
-      return `
-        <div class="budget-card" data-id="${escHtml(s.id)}" style="margin-bottom:0.75rem;">
-          <div class="budget-card-header">
-            <div>
-              <div class="budget-card-name" style="text-transform:capitalize;">${escHtml(s.frequency)}${escHtml(freqDetail)}</div>
-              <div style="font-size:0.75rem;color:var(--mutedForeground);">
-                Runs at ${escHtml(s.run_time?.substring(0, 5))} · Next: ${s.next_run_at ? new Date(s.next_run_at).toLocaleString() : 'N/A'}
-                ${s.last_run_at ? ` · Last: ${new Date(s.last_run_at).toLocaleString()}` : ''}
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:0.625rem;letter-spacing:0.1em;text-transform:uppercase;padding:2px 8px;border:1px solid ${s.is_active ? 'var(--success)' : 'var(--border)'};color:${s.is_active ? 'var(--success)' : 'var(--mutedForeground)'}">
-                ${s.is_active ? 'Active' : 'Inactive'}
-              </span>
-              <button class="icon-btn delete-schedule-btn" title="Delete"><span class="material-icons-round">delete</span></button>
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
+      const runInfo = `Runs at ${s.run_time?.substring(0, 5)} · Next: ${s.next_run_at ? new Date(s.next_run_at).toLocaleString() : 'N/A'}`;
+      const lastRun = s.last_run_at ? ` · Last: ${new Date(s.last_run_at).toLocaleString()}` : '';
+      return el('div', { className: 'budget-card', 'data-id': s.id, style: 'margin-bottom:0.75rem;' },
+        el('div', { className: 'budget-card-header' },
+          el('div', {},
+            el('div', { className: 'budget-card-name', style: 'text-transform:capitalize;', text: `${s.frequency}${freqDetail}` }),
+            el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: `${runInfo}${lastRun}` })
+          ),
+          el('div', { style: 'display:flex;align-items:center;gap:8px;' },
+            el('span', { style: `font-size:0.625rem;letter-spacing:0.1em;text-transform:uppercase;padding:2px 8px;border:1px solid ${s.is_active ? 'var(--success)' : 'var(--border)'};color:${s.is_active ? 'var(--success)' : 'var(--mutedForeground)'}`, text: s.is_active ? 'Active' : 'Inactive' }),
+            el('button', { className: 'icon-btn delete-schedule-btn', type: 'button', title: 'Delete', 'aria-label': 'Delete schedule' },
+              el('span', { className: 'material-icons-round', text: 'delete' })
+            )
+          )
+        )
+      );
+    });
+    container.replaceChildren(...scheduleCards);
 
     container.querySelectorAll('.delete-schedule-btn').forEach(btn => {
       btn.addEventListener('click', async (e) => {
@@ -645,14 +599,14 @@ export async function loadSettlementSchedules() {
 function populateSelect(id: string) {
   const select = document.getElementById(id) as HTMLSelectElement;
   if (!select) return;
-  let options = '';
+  const options: Array<{ value: string; text: string }> = [];
   if (state.members.length > 1 && state.shopEnabled) {
-    options = '<option value="shop">Shop / Both</option>';
+    options.push({ value: 'shop', text: 'Shop / Both' });
   }
   state.members.forEach(m => {
-    options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
+    options.push({ value: m.id, text: m.member_name });
   });
-  select.innerHTML = options;
+  populateSelectEl(select, options);
 }
 
 export function populateEditPartnerSelect() {
@@ -666,14 +620,14 @@ export function populateRecurringPartnerSelect() {
 export function populatePartnerSelect() {
   const partnerSelect = document.getElementById('txnPartner') as HTMLSelectElement;
   if (partnerSelect) {
-    let options = '';
+    const options: Array<{ value: string; text: string }> = [];
     if (state.members.length > 1 && state.shopEnabled) {
-      options = '<option value="shop">Shop / Both</option>';
+      options.push({ value: 'shop', text: 'Shop / Both' });
     }
     state.members.forEach(m => {
-      options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
+      options.push({ value: m.id, text: m.member_name });
     });
-    partnerSelect.innerHTML = options;
+    populateSelectEl(partnerSelect, options);
 
     const type = (document.querySelector('input[name="txnType"]:checked') as HTMLInputElement)?.value;
     if (state.members.length > 1 && state.shopEnabled) {
@@ -695,11 +649,10 @@ export function populatePartnerSelect() {
 
   const filterPartner = document.getElementById('filter-partner') as HTMLSelectElement;
   if (filterPartner) {
-    let options = '<option value="all">All Partners</option>';
-    state.members.forEach(m => {
-      options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
-    });
-    filterPartner.innerHTML = options;
+    populateSelectEl(filterPartner, [
+      { value: 'all', text: 'All Partners' },
+      ...state.members.map(m => ({ value: m.id, text: m.member_name }))
+    ]);
   }
 }
 
@@ -717,15 +670,15 @@ export function populateEnhancedIncomeSelects() {
       const val = s.value;
       const isAmountReceived = s.id.includes('AmountReceivedBy');
       
-      let options = isAmountReceived ? '<option value="pending">Pending</option>' : '<option value="">None</option>';
+      const opts: Array<{ value: string; text: string }> = [];
+      opts.push(isAmountReceived ? { value: 'pending', text: 'Pending' } : { value: '', text: 'None' });
       if (state.shopEnabled) {
-        options += '<option value="shop">Shop / Central Cash Box</option>';
+        opts.push({ value: 'shop', text: 'Shop / Central Cash Box' });
       }
-      
       state.members.forEach(m => {
-        options += `<option value="${m.id}">${escHtml(m.member_name)}</option>`;
+        opts.push({ value: m.id, text: m.member_name });
       });
-      s.innerHTML = options;
+      populateSelectEl(s, opts);
       
       if (state.members.length === 1) {
         s.value = state.members[0].id;

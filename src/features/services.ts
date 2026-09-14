@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { state } from '../state';
-import { formatMoney, escHtml } from '../utils';
-import { showToast, setLoading, closeModal } from '../ui-utils';
+import { formatMoney } from '../utils';
+import { el, populateSelect, showToast, setLoading, closeModal } from '../ui-utils';
 
 export async function loadServices() {
   const organizationId = localStorage.getItem('organizationId');
@@ -23,25 +23,24 @@ export function renderServices() {
   state.services.sort((a, b) => a.name.localeCompare(b.name));
 
   if (state.services.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:2rem;color:var(--mutedForeground);">No services added yet.</td></tr>';
+    tbody.replaceChildren(el('tr', null, el('td', { colspan: '4', style: 'text-align:center;padding:2rem;color:var(--mutedForeground);', text: 'No services added yet.' })));
     return;
   }
 
-  let html = '';
-  state.services.forEach(s => {
-    html += `
-      <tr>
-        <td style="padding:12px;border-bottom:1px solid var(--border);">${escHtml(s.name)}</td>
-        <td style="padding:12px;border-bottom:1px solid var(--border);">${formatMoney(s.price_per_unit)}</td>
-        <td style="padding:12px;border-bottom:1px solid var(--border);">per ${escHtml(s.unit || 'unit')}</td>
-        <td style="padding:12px;border-bottom:1px solid var(--border);">
-          <button class="icon-btn edit-service-btn" data-id="${s.id}" title="Edit"><span class="material-icons-round">edit</span></button>
-          <button class="icon-btn delete-service-btn" data-id="${s.id}" title="Delete"><span class="material-icons-round">delete</span></button>
-        </td>
-      </tr>
-    `;
-  });
-  tbody.innerHTML = html;
+  const rows = state.services.map(s => el('tr', null,
+    el('td', { style: 'padding:12px;border-bottom:1px solid var(--border);', text: s.name }),
+    el('td', { style: 'padding:12px;border-bottom:1px solid var(--border);', text: formatMoney(s.price_per_unit) }),
+    el('td', { style: 'padding:12px;border-bottom:1px solid var(--border);', text: `per ${s.unit || 'unit'}` }),
+    el('td', { style: 'padding:12px;border-bottom:1px solid var(--border);' },
+      el('button', { className: 'icon-btn edit-service-btn', type: 'button', 'data-id': s.id, 'aria-label': `Edit ${s.name}`, title: 'Edit' },
+        el('span', { className: 'material-icons-round', text: 'edit' })
+      ),
+      el('button', { className: 'icon-btn delete-service-btn', type: 'button', 'data-id': s.id, 'aria-label': `Delete ${s.name}`, title: 'Delete' },
+        el('span', { className: 'material-icons-round', text: 'delete' })
+      )
+    )
+  ));
+  tbody.replaceChildren(...rows);
 
   tbody.querySelectorAll('.edit-service-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -99,11 +98,10 @@ export function populateServiceSelect() {
   state.services.sort((a, b) => a.name.localeCompare(b.name));
   serviceSelects.forEach(select => {
     if (select) {
-      let html = '<option value="">Select Service (Optional)</option>';
-      state.services.forEach(s => {
-        html += `<option value="${s.id}">${escHtml(s.name)} (₹${s.price_per_unit})</option>`;
-      });
-      (select as HTMLSelectElement).innerHTML = html;
+      populateSelect(select, [
+        { value: '', text: 'Select Service (Optional)' },
+        ...state.services.map(s => ({ value: s.id, text: `${s.name} (₹${s.price_per_unit})` }))
+      ]);
     }
   });
 }

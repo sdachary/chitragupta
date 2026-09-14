@@ -42,8 +42,6 @@ app.onError((err, c) => {
 // MIDDLEWARE
 // ════════════════════════════════════════════════════════════════════════
 
-
-
 app.use('*', async (c, next) => {
   const requestId = `req-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   c.set('requestId', requestId);
@@ -202,7 +200,6 @@ export default {
         .lte('next_run_at', now);
       
       if (schedules && schedules.length > 0) {
-        console.log(`⚖️ Processing ${schedules.length} due settlement schedule(s)`);
         
         for (const schedule of schedules) {
           try {
@@ -347,7 +344,6 @@ export default {
                 created_at: now
               }));
               await db.from('transactions').insert(settlements);
-              console.log(`  ✅ Created ${settlements.length} settlement transaction(s) for org ${orgId}`);
             }
 
             await db.from('settlement_schedules').update({
@@ -373,7 +369,6 @@ export default {
         .lte('next_occurrence', today);
 
       if (recurring && recurring.length > 0) {
-        console.log(`🔄 Processing ${recurring.length} due recurring transaction(s)`);
 
         for (const rt of recurring) {
           try {
@@ -413,7 +408,6 @@ export default {
               updated_at: new Date().toISOString(),
             }).eq('id', rt.id);
 
-            console.log(`  ✅ Created ${rt.frequency} "${rt.description || rt.type}" for org ${rt.organization_id}`);
           } catch (rtErr) {
             console.error(`  ❌ Failed recurring txn ${rt.id}:`, rtErr.message);
           }
@@ -432,7 +426,6 @@ export default {
         .lte('scheduled_for', now);
 
       if (requests && requests.length > 0) {
-        console.log(`🗑️ Processing ${requests.length} due deletion request(s)`);
 
         for (const req of requests) {
           try {
@@ -461,7 +454,6 @@ export default {
               status: 'deleted', completed_at: now, updated_at: now
             }).eq('id', req.id);
 
-            console.log(`  ✅ Deletion completed for user ${req.user_id}`);
           } catch (reqErr) {
             console.error(`  ❌ Failed deletion request ${req.id}:`, reqErr.message);
             await db.from('deletion_requests').update({ status: 'failed', updated_at: now }).eq('id', req.id);

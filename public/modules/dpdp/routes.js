@@ -26,10 +26,6 @@ function getUserAgent(c) {
 
 export function registerDpdpRoutes(app) {
 
-  // ────────────────────────────────────────────────────────────────
-  // Consent Management
-  // ────────────────────────────────────────────────────────────────
-
   // Get consent version + all user consents
   app.get('/api/v1/dpdp/consent', authMiddleware, async (c) => {
     try {
@@ -95,10 +91,6 @@ export function registerDpdpRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // Right to Access — Export all user data
-  // ────────────────────────────────────────────────────────────────
-
   app.get('/api/v1/dpdp/access', authMiddleware, async (c) => {
     try {
       const user = c.get('user');
@@ -136,10 +128,6 @@ export function registerDpdpRoutes(app) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Right to Erasure — Request deletion with 48h delay
-  // ────────────────────────────────────────────────────────────────
 
   app.post('/api/v1/dpdp/erasure', authMiddleware, async (c) => {
     try {
@@ -277,10 +265,6 @@ export function registerDpdpRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // Grievance Filing (DPDP Section 14)
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/v1/dpdp/grievance', async (c) => {
     try {
       const body = GrievanceSchema.parse(await c.req.json());
@@ -325,10 +309,6 @@ export function registerDpdpRoutes(app) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Data Subject Rights (unauthenticated)
-  // ────────────────────────────────────────────────────────────────
 
   // Correction request
   app.post('/api/v1/dpdp/correction', authMiddleware, async (c) => {

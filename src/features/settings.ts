@@ -1,6 +1,5 @@
 import { api } from '../api';
-import { showToast, setLoading } from '../ui-utils';
-import { showPromptDialog } from '../ui-utils';
+import { el, showToast, setLoading, showPromptDialog } from '../ui-utils';
 import { generateQRSVG } from '../utils';
 
 export async function check2FAStatus() {
@@ -105,29 +104,27 @@ export function initSubscriptionListeners() {
       return p ? Number(p.price) : 0
     }
 
-    container.innerHTML = plans
+    container.replaceChildren(...plans
       .filter((p: any) => p.tier !== res.tier)
       .map((p: any) => {
         const price = cyclePrice(p.tier)
         const periodLabel = currentBillingCycle === 'monthly' ? '/mo' : '/yr'
-        return `
-          <div style="border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;">
-            <div style="font-weight:700;font-size:1.125rem;">${p.name}</div>
-            <div style="font-size:1.5rem;font-weight:700;color:var(--primary);">
-              ${price === 0 ? 'Free' : `₹${price.toLocaleString('en-IN')}<span style="font-size:0.75rem;font-weight:400;color:var(--mutedForeground);">${periodLabel}</span>`}
-            </div>
-            <div style="font-size:0.75rem;color:var(--mutedForeground);">
-              ${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members
-            </div>
-            <ul style="list-style:none;padding:0;margin:0;font-size:0.8125rem;">
-              ${(p.features || []).map((f: string) => `<li style="padding:2px 0;">✓ ${f}</li>`).join('')}
-            </ul>
-            <button class="btn btn-primary sub-confirm-upgrade" data-tier="${p.tier}" style="margin-top:auto;">
-              ${price === 0 ? 'Downgrade to ' + p.name : 'Upgrade to ' + p.name}
-            </button>
-          </div>
-        `
-      }).join('')
+        const priceNode = price === 0
+          ? el('div', { style: 'font-size:1.5rem;font-weight:700;color:var(--primary);', text: 'Free' })
+          : el('div', { style: 'font-size:1.5rem;font-weight:700;color:var(--primary);' },
+              `₹${price.toLocaleString('en-IN')}`,
+              el('span', { style: 'font-size:0.75rem;font-weight:400;color:var(--mutedForeground);', text: periodLabel })
+            )
+        return el('div', { style: 'border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;' },
+          el('div', { style: 'font-weight:700;font-size:1.125rem;', text: p.name }),
+          priceNode,
+          el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: `${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members` }),
+          el('ul', { style: 'list-style:none;padding:0;margin:0;font-size:0.8125rem;' },
+            ...(p.features || []).map((f: string) => el('li', { style: 'padding:2px 0;', text: `✓ ${f}` }))
+          ),
+          el('button', { className: 'btn btn-primary sub-confirm-upgrade', type: 'button', 'data-tier': p.tier, style: 'margin-top:auto;', text: `${price === 0 ? 'Downgrade to ' : 'Upgrade to '}${p.name}` })
+        )
+      }))
 
     container.querySelectorAll('.sub-confirm-upgrade').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -173,7 +170,7 @@ export function initSettingsListeners() {
       const qrContainer = document.getElementById('tfa-qr-code');
       const setupSection = document.getElementById('tfa-setup-section');
       if (secretText) secretText.textContent = `Secret: ${res.secret}`;
-      if (qrContainer) qrContainer.innerHTML = generateQRSVG(res.otpauth_url);
+      if (qrContainer) qrContainer.replaceChildren(generateQRSVG(res.otpauth_url));
       if (setupSection) setupSection.style.display = 'block';
       const setupBtn = document.getElementById('tfa-setup-btn');
       if (setupBtn) setupBtn.style.display = 'none';
@@ -253,17 +250,16 @@ export async function initScheduledReports() {
 
   async function load() {
     const { scheduled }: any = await api.get('/v1/organizations/current/scheduled-reports');
-    listEl.innerHTML = (scheduled || []).map((s: any) => `
-      <div class="report-item" data-id="${s.id}">
-        <span class="report-type">${s.report_type.toUpperCase()}</span>
-        <span class="report-freq">${s.frequency}</span>
-        <span class="report-format">${s.format}</span>
-        <span class="report-status ${s.is_active ? 'active' : 'inactive'}">${s.is_active ? 'Active' : 'Disabled'}</span>
-        <span class="report-last">${s.last_generated_at ? new Date(s.last_generated_at).toLocaleDateString() : 'Never'}</span>
-        <button class="btn-sm toggle-btn" data-id="${s.id}" data-active="${s.is_active}">${s.is_active ? 'Disable' : 'Enable'}</button>
-        <button class="btn-sm delete-btn" data-id="${s.id}">Delete</button>
-      </div>
-    `).join('') || '<p>No scheduled reports</p>';
+    const items = (scheduled || []).map((s: any) => el('div', { className: 'report-item', 'data-id': s.id },
+      el('span', { className: 'report-type', text: s.report_type.toUpperCase() }),
+      el('span', { className: 'report-freq', text: s.frequency }),
+      el('span', { className: 'report-format', text: s.format }),
+      el('span', { className: `report-status ${s.is_active ? 'active' : 'inactive'}`, text: s.is_active ? 'Active' : 'Disabled' }),
+      el('span', { className: 'report-last', text: s.last_generated_at ? new Date(s.last_generated_at).toLocaleDateString() : 'Never' }),
+      el('button', { className: 'btn-sm toggle-btn', type: 'button', 'data-id': s.id, 'data-active': s.is_active, text: s.is_active ? 'Disable' : 'Enable' }),
+      el('button', { className: 'btn-sm delete-btn', type: 'button', 'data-id': s.id, text: 'Delete' })
+    ));
+    listEl.replaceChildren(items.length ? items : [el('p', { text: 'No scheduled reports' })]);
 
     listEl.querySelectorAll('.toggle-btn').forEach(btn => {
       btn.addEventListener('click', async () => {

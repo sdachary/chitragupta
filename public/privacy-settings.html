@@ -193,21 +193,42 @@
 
     function renderConsents() {
       const list = document.getElementById('consentList');
-      list.innerHTML = FEATURES.map(f => {
+      list.replaceChildren(...FEATURES.map(f => {
         const granted = getConsentState(f.key);
         const lastUpd = getLastUpdated(f.key);
-        return '<div class="consent-card">' +
-          '<div class="consent-info">' +
-            '<h3>' + f.label + '</h3>' +
-            '<p>' + f.desc + '</p>' +
-            (lastUpd ? '<div class="last-updated">Last updated: ' + lastUpd + '</div>' : '') +
-          '</div>' +
-          '<label class="toggle" data-feature="' + f.key + '">' +
-            '<input type="checkbox" ' + (granted ? 'checked' : '') + ' onchange="toggleConsent(\'' + f.key + '\', this.checked)">' +
-            '<div class="toggle-slider"></div>' +
-          '</label>' +
-        '</div>';
-      }).join('');
+
+        const card = document.createElement('div');
+        card.className = 'consent-card';
+
+        const info = document.createElement('div');
+        info.className = 'consent-info';
+        const h3 = document.createElement('h3');
+        h3.textContent = f.label;
+        const p = document.createElement('p');
+        p.textContent = f.desc;
+        info.append(h3, p);
+        if (lastUpd) {
+          const upd = document.createElement('div');
+          upd.className = 'last-updated';
+          upd.textContent = 'Last updated: ' + lastUpd;
+          info.append(upd);
+        }
+
+        const label = document.createElement('label');
+        label.className = 'toggle';
+        label.dataset.feature = f.key;
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = granted;
+        input.setAttribute('aria-label', 'Toggle consent for ' + f.label);
+        input.onchange = function() { toggleConsent(f.key, this.checked); };
+        const slider = document.createElement('div');
+        slider.className = 'toggle-slider';
+        label.append(input, slider);
+
+        card.append(info, label);
+        return card;
+      }));
     }
 
     async function toggleConsent(feature, granted) {

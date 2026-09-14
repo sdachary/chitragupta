@@ -3,7 +3,7 @@ import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { CacheService } from '../utils/cache-service.js';
 import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { OrganizationSchema, OrganizationUpdateSchema, TransactionSchema, InvitePartnerSchema } from '../utils/schemas.js';
+import { OrganizationSchema, TransactionSchema, InvitePartnerSchema } from "../utils/schemas.js";
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { toPaise } from '../utils/crypto.js';
@@ -12,10 +12,6 @@ import { updateDynamicOwnership } from '../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
 
 export function registerBusinessRoutes(app) {
-
-  // ────────────────────────────────────────────────────────────────
-  // Organizations V1
-  // ────────────────────────────────────────────────────────────────
 
   app.get('/api/v1/organizations', authMiddleware, async (c) => {
     const user = c.get('user');
@@ -127,10 +123,6 @@ export function registerBusinessRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // Members
-  // ────────────────────────────────────────────────────────────────
-
   app.get('/api/v1/organizations/:org_id/members', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -162,10 +154,6 @@ export function registerBusinessRoutes(app) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Transactions
-  // ────────────────────────────────────────────────────────────────
 
   app.get('/api/v1/organizations/:org_id/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
@@ -356,10 +344,6 @@ export function registerBusinessRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // E-Invoice / E-Waybill
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/v1/organizations/:org_id/transactions/:txn_id/e-invoice', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
     try {
       const orgId = c.get('organizationId');
@@ -430,10 +414,6 @@ export function registerBusinessRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // Services
-  // ────────────────────────────────────────────────────────────────
-
   app.get('/api/v1/organizations/:org_id/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -500,10 +480,6 @@ export function registerBusinessRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // GST Config
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), async (c) => {
     try {
       const body = await c.req.json();
@@ -531,10 +507,6 @@ export function registerBusinessRoutes(app) {
     const { data } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).maybeSingle();
     return c.json(data || {});
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Settlements
-  // ────────────────────────────────────────────────────────────────
 
   app.get('/api/v1/organizations/:org_id/settlements/calculate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
@@ -637,10 +609,6 @@ export function registerBusinessRoutes(app) {
     return c.json(result);
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // Members (edit, invite partner)
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/v1/organizations/:org_id/invite-partner', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
       const orgId = c.get('organizationId');
@@ -703,10 +671,6 @@ export function registerBusinessRoutes(app) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Reports
-  // ────────────────────────────────────────────────────────────────
 
   app.get('/api/v1/organizations/:org_id/reports/partner-summary', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
@@ -846,10 +810,6 @@ export function registerBusinessRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // Subscription
-  // ────────────────────────────────────────────────────────────────
-
   app.get('/api/v1/organizations/:org_id/subscription', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const org = c.get('organization');
@@ -901,10 +861,6 @@ export function registerBusinessRoutes(app) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Sync Check
-  // ────────────────────────────────────────────────────────────────
 
   app.get('/api/v1/organizations/:org_id/sync-check', authMiddleware, organizationContextMiddleware, async (c) => {
     const orgId = c.get('organizationId');

@@ -1,5 +1,5 @@
 import { api } from '../api';
-import { showToast } from '../ui-utils';
+import { el, showToast } from '../ui-utils';
 
 let userConsents: Record<string, any> = {};
 const consentFeatures: string[] = [
@@ -11,7 +11,6 @@ const consentFeatures: string[] = [
   'marketing',
 ];
 
-// Load current consent state from API
 async function loadConsents() {
   try {
     const res = await api.get('/dpdp/consent');
@@ -57,7 +56,6 @@ async function toggleConsent(feature: string, granted: boolean) {
   }
 }
 
-// Render consent toggles in settings
 function renderConsentSettings() {
   const container = document.getElementById('consent-settings-list');
   if (!container) return;
@@ -80,29 +78,28 @@ function renderConsentSettings() {
     marketing: 'Promotional emails and feature announcements',
   };
 
-  let html = '<div style="margin-bottom:12px;"><p style="font-size:13px;color:var(--muted-fg);">Granular consent per DPDP Act 2023. Your choices are recorded with IP and timestamp for audit.</p></div>';
+  const items: Node[] = [
+    el('div', { style: 'margin-bottom:12px;' }, el('p', { style: 'font-size:13px;color:var(--muted-fg);', text: 'Granular consent per DPDP Act 2023. Your choices are recorded with IP and timestamp for audit.' }))
+  ];
   for (const feature of consentFeatures) {
     const consent = userConsents[feature];
     const granted = consent ? consent.granted : false;
     const label = featureLabels[feature] || feature;
     const desc = featureDescriptions[feature] || '';
-    const checkedAttr = granted ? 'checked' : '';
-    html += `
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);">
-        <div>
-          <div style="font-size:14px;font-weight:500;">${label}</div>
-          <div style="font-size:12px;color:var(--muted-fg);">${desc}</div>
-        </div>
-        <label style="position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0;margin-left:16px;">
-          <input type="checkbox" data-feature="${feature}" ${checkedAttr} style="opacity:0;width:0;height:0;">
-          <span style="position:absolute;cursor:pointer;inset:0;background:${granted ? 'var(--accent)' : 'var(--muted)'};border-radius:24px;transition:0.3s;">
-            <span style="position:absolute;content:'';height:18px;width:18px;border-radius:50%;background:white;top:3px;left:${granted ? '23px' : '3px'};transition:0.3s;"></span>
-          </span>
-        </label>
-      </div>
-    `;
+    items.push(el('div', { style: 'display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);' },
+      el('div', null,
+        el('div', { style: 'font-size:14px;font-weight:500;', text: label }),
+        el('div', { style: 'font-size:12px;color:var(--muted-fg);', text: desc })
+      ),
+      el('label', { style: 'position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0;margin-left:16px;' },
+        el('input', { type: 'checkbox', 'data-feature': feature, checked: granted || undefined, 'aria-label': label, style: 'opacity:0;width:0;height:0;' }),
+        el('span', { style: `position:absolute;cursor:pointer;inset:0;background:${granted ? 'var(--accent)' : 'var(--muted)'};border-radius:24px;transition:0.3s;` },
+          el('span', { style: `position:absolute;content:'';height:18px;width:18px;border-radius:50%;background:white;top:3px;left:${granted ? '23px' : '3px'};transition:0.3s;` })
+        )
+      )
+    ));
   }
-  container.innerHTML = html;
+  container.replaceChildren(...items);
 
   container.querySelectorAll('input[type="checkbox"]').forEach(el => {
     el.addEventListener('change', async (e) => {
@@ -113,7 +110,6 @@ function renderConsentSettings() {
   });
 }
 
-// Check pending deletion status
 async function checkDeletionStatus() {
   try {
     const res = await api.get('/dpdp/deletion-status');
@@ -182,7 +178,6 @@ async function requestDeletion() {
 }
 
 export function initDpdpListeners() {
-  // Load consents on init
   loadConsents().then(() => {
     checkConsentBanner();
   });
@@ -192,7 +187,6 @@ export function initDpdpListeners() {
     await acceptEssentialConsents();
   });
 
-  // Settings tab — render consent toggles
   document.addEventListener('settings-tab-changed', () => {
     const privacyTab = document.querySelector('[data-settings-tab="privacy"]');
     if (privacyTab) renderConsentSettings();

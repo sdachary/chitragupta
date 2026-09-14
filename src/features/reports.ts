@@ -1,6 +1,6 @@
 import { api } from '../api';
-import { formatMoney, escHtml } from '../utils';
-import { showToast, setLoading } from '../ui-utils';
+import { formatMoney } from '../utils';
+import { el, showToast, setLoading } from '../ui-utils';
 
 export function initReportListeners() {
   const reportPeriod = document.getElementById('report-period') as HTMLSelectElement;
@@ -68,6 +68,7 @@ export async function loadReport() {
 
     renderProfitLoss(report);
   } catch (error: any) {
+    console.error('Failed to load report', error);
     showToast('Failed to load report', 'error');
   } finally {
     setLoading(false);
@@ -92,28 +93,24 @@ function renderProfitLoss(report: any) {
   const topExpensesEl = document.getElementById('top-expenses-list');
   if (topExpensesEl) {
     if (report.topExpenses && report.topExpenses.length > 0) {
-      topExpensesEl.innerHTML = report.topExpenses.map((e: any) => `
-        <div class="top-expense-item">
-          <span>${escHtml(e.category)}</span>
-          <b>${formatMoney(e.amount)}</b>
-        </div>
-      `).join('');
+      topExpensesEl.replaceChildren(...report.topExpenses.map((e: any) => el('div', { className: 'top-expense-item' },
+        el('span', { text: e.category }),
+        el('b', { text: formatMoney(e.amount) })
+      )));
     } else {
-      topExpensesEl.innerHTML = '<div class="empty-state">No expenses recorded.</div>';
+      topExpensesEl.replaceChildren(el('div', { className: 'empty-state', text: 'No expenses recorded.' }));
     }
   }
 
   const partnerDistEl = document.getElementById('partner-distribution-list');
   if (partnerDistEl) {
     if (report.partnerBreakdown && report.partnerBreakdown.length > 0) {
-      partnerDistEl.innerHTML = report.partnerBreakdown.map((p: any) => `
-        <div class="partner-dist-item">
-          <span>${escHtml(p.member_name)}</span>
-          <b>${formatMoney(p.net_equity)}</b>
-        </div>
-      `).join('');
+      partnerDistEl.replaceChildren(...report.partnerBreakdown.map((p: any) => el('div', { className: 'partner-dist-item' },
+        el('span', { text: p.member_name }),
+        el('b', { text: formatMoney(p.net_equity) })
+      )));
     } else {
-      partnerDistEl.innerHTML = '<div class="empty-state">No partner data.</div>';
+      partnerDistEl.replaceChildren(el('div', { className: 'empty-state', text: 'No partner data.' }));
     }
   }
 }

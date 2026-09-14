@@ -1,15 +1,11 @@
 import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
-import { CacheService } from '../utils/cache-service.js';
 import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { LoginSchema, SignupSchema, ForgotPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationSchema, OrganizationUpdateSchema, TransactionSchema, BaseTransactionSchema, RegisterSchema, ServiceSchema, InvitePartnerSchema } from '../utils/schemas.js';
+import { LoginSchema, SignupSchema, ForgotPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationUpdateSchema, TransactionSchema } from "../utils/schemas.js";
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
-import { toPaise } from '../utils/crypto.js';
-import { checkOrgLimit, subscriptionLimitCheck } from '../utils/subscription.js';
-import { updateDynamicOwnership } from '../utils/ownership.js';
-import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
+import { subscriptionLimitCheck } from "../utils/subscription.js";
 
 const BatchTransactionSchema = z.object({
   transactions: z.array(TransactionSchema).min(1, 'At least one transaction required').max(100, 'Max 100 transactions per batch'),
@@ -89,10 +85,6 @@ async function getUserMemberships(db, userId) {
 }
 
 export function registerAuthRoutes(app) {
-
-  // ────────────────────────────────────────────────────────────────
-  // SIGNUP — Create user via Better-Auth + create local user record
-  // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/signup', async (c) => {
     try {
@@ -193,10 +185,6 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // LOGIN — Authenticate via Better-Auth, return local user info
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/auth/login', async (c) => {
     try {
       const body = await c.req.json();
@@ -274,10 +262,6 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // REFRESH — Exchange session token for new Better-Auth session
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/auth/refresh', async (c) => {
     try {
       const { refreshToken } = await c.req.json();
@@ -310,10 +294,6 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // FORGOT PASSWORD — Send recovery email via Better-Auth
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/auth/recover', async (c) => {
     try {
       const { email } = ForgotPasswordSchema.parse(await c.req.json());
@@ -326,10 +306,6 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // GET USER — Return current user info from Better-Auth session
-  // ────────────────────────────────────────────────────────────────
-
   app.get('/api/auth/user', async (c) => {
     const authHeader = c.req.header('Authorization');
     if (!authHeader?.startsWith('Bearer ')) return errorResponse(c, 'UNAUTHORIZED', { message: 'Token required' });
@@ -339,10 +315,6 @@ export function registerAuthRoutes(app) {
     if (!baRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid token' });
     return c.json(baRes.data);
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // LOGOUT — Revoke Better-Auth session + audit log
-  // ────────────────────────────────────────────────────────────────
 
   app.post('/api/auth/logout', async (c) => {
     try {
@@ -357,10 +329,6 @@ export function registerAuthRoutes(app) {
       return c.json({ success: true });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // SWITCH ORG
-  // ────────────────────────────────────────────────────────────────
 
   app.post('/api/v1/auth/switch-org', authMiddleware, async (c) => {
     try {
@@ -391,10 +359,6 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // LIST ORGS
-  // ────────────────────────────────────────────────────────────────
-
   app.get('/api/v1/auth/orgs', authMiddleware, async (c) => {
     const user = c.get('user');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -403,10 +367,6 @@ export function registerAuthRoutes(app) {
     const orgsWithRole = orgs.map(o => ({ ...o, role: user.organizations.find(uo => uo.id === o.id)?.role }));
     return c.json(orgsWithRole);
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // INVITE
-  // ────────────────────────────────────────────────────────────────
 
   app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers'), async (c, next) => {
     const user = c.get('user');
@@ -499,17 +459,9 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // LEGACY: ensure-auth-user (deprecated, Better-Auth handles this)
-  // ────────────────────────────────────────────────────────────────
-
   app.post('/api/auth/ensure-auth-user', async (c) => {
     return c.json({ success: true });
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // ORGANIZATION CRUD
-  // ────────────────────────────────────────────────────────────────
 
   app.get('/api/v1/organizations', authMiddleware, async (c) => {
     const user = c.get('user');

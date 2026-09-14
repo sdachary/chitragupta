@@ -1,8 +1,8 @@
 import { api } from '../api';
 import { auth } from '../auth';
 import { state, type Transaction, type PaginatedResponse } from '../state';
-import { escHtml, formatMoney } from '../utils';
-import { showToast, setLoading, openModal, closeModal, showPromptDialog } from '../ui-utils';
+import { formatMoney } from '../utils';
+import { el, type ElChild, showToast, setLoading, openModal, closeModal, showPromptDialog } from '../ui-utils';
 import { openQuickSettleModal } from './partners';
 
 export function isAuthorizedToManageTransactions(): boolean {
@@ -62,51 +62,73 @@ export function renderTransactions(containerId: string = 'all-transactions', pag
 }
 
 export function renderTransactionList(txns: Transaction[], container: HTMLElement) {
-  let html = '';
   const canManage = isAuthorizedToManageTransactions();
-  
-  txns.forEach(t => {
+
+  const items = txns.map(t => {
     const partnerName = t.partner?.member_name || 'Shop';
-    const serviceName = t.service?.name ? `<span class="txn-service-tag">${escHtml(t.service.name)}</span>` : '';
-    const gstInfo = state.gstEnabled && t.hsn_sac_code ? `<span class="txn-service-tag gst-badge-small">GST</span>` : '';
     const isB2b = state.gstEnabled && t.hsn_sac_code && t.gst_rate && t.customer_name;
-    const customerInfo = t.customer_name ? `<span class="txn-service-tag" style="background:var(--glow-info);border-color:var(--info);color:var(--info);">${escHtml(t.customer_name)}</span>` : '';
     const refinementClass = t.needs_refinement ? 'needs-refinement' : '';
-    const refinementBadge = t.needs_refinement ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);">NEEDS REFINEMENT</span>' : '';
     const revenueAmt = t.revenue_amount || t.amount;
     const costAmt = t.cost_amount || 0;
     const netAmount = t.type === 'income' ? Number(revenueAmt) - Number(costAmt) : (t.type === 'expense' ? -t.amount : t.amount);
-    
+
     const isLoss = t.type === 'income' && (t.revenue_amount || t.cost_amount) && netAmount < 0;
     const displayClass = (isLoss || t.type === 'expense') ? 'expense' : t.type;
     const displayAmount = Math.abs(netAmount);
 
-    html += `
-      <div class="txn-item ${refinementClass}" data-id="${t.id}">
-        <div class="txn-icon ${displayClass}">
-          <span class="material-icons-round">${getTxnIcon(t.type)}</span>
-        </div>
-        <div class="txn-details">
-          <h4>${escHtml(t.description)} ${serviceName} ${customerInfo} ${gstInfo} ${refinementBadge} ${t.status === 'pending' ? '<span class="gst-badge" style="font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);">PENDING</span>' : ''}</h4>
-          <p>${new Date(t.created_at).toLocaleDateString('en-IN')}</p>
-        </div>
-        <div class="txn-partner">${escHtml(partnerName)}</div>
-        <div class="txn-amount ${displayClass}">
-          ${formatMoney(displayAmount)}
-        </div>
-        ${canManage ? `
-          <div class="txn-actions">
-            <button class="icon-btn quick-settle-btn" title="Quick Settle Share"><span class="material-icons-round">handshake</span></button>
-            ${isB2b ? `<button class="icon-btn einvoice-btn" title="Generate E-Invoice" data-id="${t.id}"><span class="material-icons-round">receipt</span></button>` : ''}
-            ${state.gstEnabled && t.hsn_sac_code ? `<button class="icon-btn ewaybill-btn" title="Generate E-Way Bill" data-id="${t.id}"><span class="material-icons-round">local_shipping</span></button>` : ''}
-            <button class="icon-btn edit-txn-btn" title="Edit"><span class="material-icons-round">edit</span></button>
-            <button class="icon-btn delete-txn-btn" title="Delete"><span class="material-icons-round">delete</span></button>
-          </div>
-        ` : ''}
-      </div>
-    `;
+    const h4Children: ElChild[] = [t.description];
+    if (t.service?.name) {
+      h4Children.push(el('span', { className: 'txn-service-tag', text: t.service.name }));
+    }
+    if (state.gstEnabled && t.hsn_sac_code) {
+      h4Children.push(el('span', { className: 'txn-service-tag gst-badge-small', text: 'GST' }));
+    }
+    if (t.customer_name) {
+      h4Children.push(el('span', { className: 'txn-service-tag', style: 'background:var(--glow-info);border-color:var(--info);color:var(--info);', text: t.customer_name }));
+    }
+    if (t.needs_refinement) {
+      h4Children.push(el('span', { className: 'gst-badge', style: 'font-size:0.6rem;margin-left:4px;background:var(--glow-warning);border-color:var(--warning);color:var(--warning);', text: 'NEEDS REFINEMENT' }));
+    }
+    if (t.status === 'pending') {
+      h4Children.push(el('span', { className: 'gst-badge', style: 'font-size:0.6rem;margin-left:4px;background:var(--glow-error);border-color:var(--error);color:var(--error);', text: 'PENDING' }));
+    }
+
+    const actions: ElChild[] = [];
+    if (canManage) {
+      actions.push(el('div', { className: 'txn-actions' },
+        el('button', { className: 'icon-btn quick-settle-btn', type: 'button', 'aria-label': 'Quick Settle Share', title: 'Quick Settle Share' },
+          el('span', { className: 'material-icons-round', text: 'handshake' })
+        ),
+        isB2b ? el('button', { className: 'icon-btn einvoice-btn', type: 'button', 'aria-label': 'Generate E-Invoice', title: 'Generate E-Invoice', 'data-id': t.id },
+          el('span', { className: 'material-icons-round', text: 'receipt' })
+        ) : null,
+        state.gstEnabled && t.hsn_sac_code ? el('button', { className: 'icon-btn ewaybill-btn', type: 'button', 'aria-label': 'Generate E-Way Bill', title: 'Generate E-Way Bill', 'data-id': t.id },
+          el('span', { className: 'material-icons-round', text: 'local_shipping' })
+        ) : null,
+        el('button', { className: 'icon-btn edit-txn-btn', type: 'button', 'aria-label': `Edit ${t.description}`, title: 'Edit' },
+          el('span', { className: 'material-icons-round', text: 'edit' })
+        ),
+        el('button', { className: 'icon-btn delete-txn-btn', type: 'button', 'aria-label': `Delete ${t.description}`, title: 'Delete' },
+          el('span', { className: 'material-icons-round', text: 'delete' })
+        )
+      ));
+    }
+
+    return el('div', { className: `txn-item ${refinementClass}`, 'data-id': t.id },
+      el('div', { className: `txn-icon ${displayClass}` },
+        el('span', { className: 'material-icons-round', text: getTxnIcon(t.type) })
+      ),
+      el('div', { className: 'txn-details' },
+        el('h4', null, ...h4Children),
+        el('p', { text: new Date(t.created_at).toLocaleDateString('en-IN') })
+      ),
+      el('div', { className: 'txn-partner', text: partnerName }),
+      el('div', { className: `txn-amount ${displayClass}`, text: formatMoney(displayAmount) }),
+      ...actions
+    );
   });
-  container.innerHTML = html || '<div class="empty-state">No transactions yet.</div>';
+
+  container.replaceChildren(items.length ? items : [el('div', { className: 'empty-state', text: 'No transactions yet.' })]);
 
   // Click handler for details
   container.querySelectorAll('.txn-item').forEach(item => {
@@ -201,36 +223,34 @@ export async function generateEWayBill(txnId: string) {
 export function renderPagination(totalItems: number, container: HTMLElement) {
   const totalPages = Math.ceil(totalItems / state.pagination.pageSize);
   if (totalPages <= 1) {
-    container.innerHTML = '';
+    container.replaceChildren();
     return;
   }
 
-  let html = `
-    <button class="page-btn prev" ${state.pagination.currentPage === 1 ? 'disabled' : ''}>
-      <span class="material-icons-round">chevron_left</span>
-    </button>
-  `;
+  const nodes: ElChild[] = [
+    el('button', { className: 'page-btn prev', type: 'button', 'aria-label': 'Previous page', disabled: state.pagination.currentPage === 1 || undefined },
+      el('span', { className: 'material-icons-round', text: 'chevron_left' })
+    )
+  ];
 
   for (let i = 1; i <= totalPages; i++) {
     if (i === 1 || i === totalPages || (i >= state.pagination.currentPage - 1 && i <= state.pagination.currentPage + 1)) {
-      html += `
-        <button class="page-btn ${state.pagination.currentPage === i ? 'active' : ''}" data-page="${i}">
-          ${i}
-        </button>
-      `;
+      nodes.push(
+        el('button', { className: `page-btn ${state.pagination.currentPage === i ? 'active' : ''}`, type: 'button', 'data-page': i, 'aria-label': `Page ${i}`, 'aria-current': state.pagination.currentPage === i ? 'page' : undefined, text: String(i) })
+      );
     } else if (i === state.pagination.currentPage - 2 || i === state.pagination.currentPage + 2) {
-      html += '<span class="page-ellipsis">...</span>';
+      nodes.push(el('span', { className: 'page-ellipsis', text: '...' }));
     }
   }
 
-  html += `
-    <button class="page-btn next" ${state.pagination.currentPage === totalPages ? 'disabled' : ''}>
-      <span class="material-icons-round">chevron_right</span>
-    </button>
-    <div class="page-info">Page ${state.pagination.currentPage} of ${totalPages}</div>
-  `;
+  nodes.push(
+    el('button', { className: 'page-btn next', type: 'button', 'aria-label': 'Next page', disabled: state.pagination.currentPage === totalPages || undefined },
+      el('span', { className: 'material-icons-round', text: 'chevron_right' })
+    ),
+    el('div', { className: 'page-info', text: `Page ${state.pagination.currentPage} of ${totalPages}` })
+  );
 
-  container.innerHTML = html;
+  container.replaceChildren(...nodes);
 
   // Add event listeners
   container.querySelectorAll('.page-btn').forEach(btn => {
@@ -825,10 +845,11 @@ export async function downloadInvoice(txnId: string) {
     const orgName = res.organization?.name || 'Business';
     const gstConfig = res.gst_config || {};
 
-    const [{ default: jsPDF }, _] = await Promise.all([
+    const [{ default: jsPDF }, autotableModule] = await Promise.all([
       import('jspdf'),
       import('jspdf-autotable'),
     ]);
+    void autotableModule; // side-effect: registers autoTable on jsPDF.prototype
 
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();

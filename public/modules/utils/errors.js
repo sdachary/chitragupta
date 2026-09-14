@@ -32,22 +32,7 @@ export function errorResponse(c, code, details = {}) {
   }, status);
 }
 
-export function successResponse(c, data, status = 200) {
-  return c.json({
-    success: true,
-    data,
-    timestamp: timestamp(),
-  }, status);
-}
 
-export function listResponse(c, data, pagination) {
-  return c.json({
-    success: true,
-    data,
-    pagination,
-    timestamp: timestamp(),
-  }, 200);
-}
 
 export function validationErrorResponse(c, zodErrors) {
   return c.json({

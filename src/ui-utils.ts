@@ -1,4 +1,60 @@
-import { escHtml } from './utils';
+export type ElChild = Node | string | number | null | undefined | false;
+
+export interface ElProps {
+  className?: string;
+  id?: string;
+  style?: string | Record<string, string | number>;
+  text?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Builds a DOM element. String/number children become text nodes, so no
+ * user-supplied string can ever be parsed as markup. Event props use the
+ * on* naming (onClick, onChange, ...). `data-*` keys set attributes.
+ */
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: ElProps | null,
+  ...children: ElChild[]
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (props) {
+    for (const [key, value] of Object.entries(props)) {
+      if (value == null || value === false) continue;
+      if (key === 'className') node.className = String(value);
+      else if (key === 'id') node.id = String(value);
+      else if (key === 'text') node.textContent = String(value);
+      else if (key === 'style') {
+        if (typeof value === 'string') node.style.cssText = value;
+        else Object.assign(node.style, value);
+      } else if (key.startsWith('on') && typeof value === 'function') {
+        node.addEventListener(key.slice(2).toLowerCase(), value as EventListener);
+      } else if (value === true) node.setAttribute(key, '');
+      else node.setAttribute(key, String(value));
+    }
+  }
+  for (const child of children) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : String(child));
+  }
+  return node;
+}
+
+/** Replaces a <select>'s options with safe <option> elements (textContent only). */
+export function populateSelect(
+  select: HTMLSelectElement,
+  options: Array<{ value: string; text: string; selected?: boolean; disabled?: boolean }>
+) {
+  select.replaceChildren(...options.map((o) => {
+    const opt = document.createElement('option');
+    opt.value = o.value;
+    opt.textContent = o.text;
+    if (o.selected) opt.selected = true;
+    if (o.disabled) opt.disabled = true;
+    return opt;
+  }));
+}
 
 export function showToast(message: string, type: 'success' | 'error' | 'info' = 'success', action?: { label: string; onClick: () => void; timeout?: number }) {
   const container = document.getElementById('toast-container');
@@ -6,11 +62,14 @@ export function showToast(message: string, type: 'success' | 'error' | 'info' = 
 
   const toast = document.createElement('div');
   toast.className = `toast ${type} flex items-center justify-between gap-4`;
-  
+
   const content = document.createElement('div');
   content.className = 'flex items-center gap-2';
   const icon = type === 'success' ? 'check_circle' : type === 'error' ? 'error' : 'info';
-  content.innerHTML = `<span class="material-icons-round text-sm">${icon}</span><span>${escHtml(message)}</span>`;
+  content.append(
+    el('span', { className: 'material-icons-round text-sm', text: icon }),
+    el('span', { text: message })
+  );
   toast.appendChild(content);
 
   if (action) {
@@ -57,6 +116,8 @@ export function openModal(id: string) {
   const modal = document.getElementById(id);
   if (modal) {
     modal.classList.add('active');
+    if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
     const handler = (e: KeyboardEvent) => trapFocus(e, modal);
     modal.addEventListener('keydown', handler);
     modal.addEventListener('focusout', () => modal.removeEventListener('keydown', handler), { once: true });
@@ -73,27 +134,33 @@ export function closeModal(modal: HTMLElement) {
 
 export function showPromptDialog(options: { title: string; fields: { label: string; name: string; required?: boolean; placeholder?: string }[] }): Promise<Record<string, string> | null> {
   return new Promise((resolve) => {
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay active';
-    overlay.innerHTML = `
-      <div class="modal" style="max-width: 400px;">
-        <div class="modal-header">
-          <h3>${escHtml(options.title)}</h3>
-          <button class="close-modal material-icons-round" type="button">close</button>
-        </div>
-        <form class="modal-body">
-          ${options.fields.map(f => `
-            <div class="input-group">
-              <label for="prompt-${f.name}">${escHtml(f.label)}</label>
-              <input id="prompt-${f.name}" name="${f.name}" type="text" ${f.required ? 'required' : ''} placeholder="${escHtml(f.placeholder || '')}" autocomplete="off">
-            </div>
-          `).join('')}
-          <div class="flex gap-2 justify-end mt-6">
-            <button type="button" class="btn btn-secondary btn-cancel">Cancel</button>
-            <button type="submit" class="btn btn-primary">Submit</button>
-          </div>
-        </form>
-      </div>`;
+    const overlay = el('div', { className: 'modal-overlay active' },
+      el('div', { className: 'modal', style: 'max-width: 400px;' },
+        el('div', { className: 'modal-header' },
+          el('h3', { text: options.title }),
+          el('button', { className: 'close-modal material-icons-round', type: 'button', text: 'close', 'aria-label': 'Close' })
+        ),
+        el('form', { className: 'modal-body' },
+          ...options.fields.map(f =>
+            el('div', { className: 'input-group' },
+              el('label', { for: `prompt-${f.name}`, text: f.label }),
+              el('input', {
+                id: `prompt-${f.name}`,
+                name: f.name,
+                type: 'text',
+                ...(f.required ? { required: true } : {}),
+                placeholder: f.placeholder || '',
+                autocomplete: 'off'
+              })
+            )
+          ),
+          el('div', { className: 'flex gap-2 justify-end mt-6' },
+            el('button', { type: 'button', className: 'btn btn-secondary btn-cancel', text: 'Cancel' }),
+            el('button', { type: 'submit', className: 'btn btn-primary', text: 'Submit' })
+          )
+        )
+      )
+    );
     document.body.appendChild(overlay);
 
     const form = overlay.querySelector('form')!;

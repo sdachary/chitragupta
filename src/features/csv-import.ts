@@ -1,6 +1,6 @@
 import { api } from '../api';
 import { state } from '../state';
-import { showToast, setLoading, openModal } from '../ui-utils';
+import { el, showToast, setLoading, openModal } from '../ui-utils';
 
 
 let csvParsedRows: any[] = [];
@@ -34,13 +34,15 @@ export function parseCsvFile(file: File) {
     
     const preview = document.getElementById('csv-import-preview-body');
     if (preview) {
-      preview.innerHTML = rows.slice(0, 5).map(r => `
-        <tr>
-          <td>${r.type}</td>
-          <td>${r.amount}</td>
-          <td>${r.description}</td>
-        </tr>
-      `).join('') + (rows.length > 5 ? `<tr><td colspan="3">... and ${rows.length - 5} more</td></tr>` : '');
+      const rowsEl = rows.slice(0, 5).map(r => el('tr', null,
+        el('td', { text: String(r.type) }),
+        el('td', { text: String(r.amount) }),
+        el('td', { text: String(r.description) })
+      ));
+      if (rows.length > 5) {
+        rowsEl.push(el('tr', null, el('td', { colspan: '3', text: `... and ${rows.length - 5} more` })));
+      }
+      preview.replaceChildren(...rowsEl);
     }
 
     document.getElementById('csv-import-step-upload')!.style.display = 'none';

@@ -5,14 +5,18 @@ export const CacheService = {
     try {
       const cached = await c.env.CACHE.get(`cache:${key}`);
       if (cached) return JSON.parse(cached);
-    } catch (e) {}
+    } catch (e) {
+      console.error(`[cache] get failed for ${key}`, e);
+    }
     return null;
   },
   async set(c, key, data, ttlSeconds) {
     if (!c.env.CACHE) return;
     try {
       await c.env.CACHE.put(`cache:${key}`, JSON.stringify(data), { expirationTtl: ttlSeconds });
-    } catch (e) {}
+    } catch (e) {
+      console.error(`[cache] set failed for ${key}`, e);
+    }
   },
 
 };

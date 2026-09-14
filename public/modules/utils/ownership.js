@@ -5,6 +5,7 @@ export async function updateDynamicOwnership(orgId, db) {
     const { error } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
     if (!error) return;
   } catch (e) {
+    console.warn(`[ownership] RPC failed for org ${orgId}; computing ownership locally`, e);
   }
 
   const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);

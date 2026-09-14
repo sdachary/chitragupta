@@ -226,9 +226,3 @@ export const InvitePartnerSchema = z.object({
   consent_accepted: z.boolean().refine(v => v === true, { message: 'You must confirm the partner has consented to data storage per the Privacy Policy.' }),
 })
 
-export function generateInvoiceNumber() {
-  const now = new Date();
-  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
-  return `INV-${dateStr}-${random}`;
-}

@@ -1,4 +1,5 @@
 import { api } from '../api';
+import { el } from '../ui-utils';
 
 export async function loadMonitoring() {
   try {
@@ -43,20 +44,20 @@ export async function loadMonitoring() {
       if (errorEl) errorEl.textContent = String(errors?.count || 0);
       if (errorListEl) {
         if (errors?.errors?.length) {
-          errorListEl.innerHTML = errors.errors.slice(0, 10).map((e: any) =>
-            `<div style="padding:6px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;">
-              <span style="color:var(--mutedForeground);font-size:0.75rem;white-space:nowrap;">${new Date(e.created_at).toLocaleDateString('en-IN')}</span>
-              <span style="flex:1;">${e.message || e.error || 'Unknown error'}</span>
-              <span style="font-size:0.7rem;padding:1px 6px;border-radius:4px;background:${e.severity === 'error' ? 'var(--glow-error)' : 'var(--glow-warning)'};color:${e.severity === 'error' ? 'var(--error)' : 'var(--warning)'};">${e.severity || 'info'}</span>
-            </div>`
-          ).join('');
+          errorListEl.replaceChildren(...errors.errors.slice(0, 10).map((e: any) =>
+            el('div', { style: 'padding:6px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;' },
+              el('span', { style: 'color:var(--mutedForeground);font-size:0.75rem;white-space:nowrap;', text: new Date(e.created_at).toLocaleDateString('en-IN') }),
+              el('span', { style: 'flex:1;', text: e.message || e.error || 'Unknown error' }),
+              el('span', { style: `font-size:0.7rem;padding:1px 6px;border-radius:4px;background:${e.severity === 'error' ? 'var(--glow-error)' : 'var(--glow-warning)'};color:${e.severity === 'error' ? 'var(--error)' : 'var(--warning)'};`, text: e.severity || 'info' })
+            )
+          ));
         } else {
-          errorListEl.innerHTML = '<p style="color:var(--mutedForeground);">No recent errors</p>';
+          errorListEl.replaceChildren(el('p', { style: 'color:var(--mutedForeground);', text: 'No recent errors' }));
         }
       }
     } catch {
       if (errorEl) errorEl.textContent = 'N/A';
-      if (errorListEl) errorListEl.innerHTML = '<p style="color:var(--mutedForeground);">Error log unavailable</p>';
+      if (errorListEl) errorListEl.replaceChildren(el('p', { style: 'color:var(--mutedForeground);', text: 'Error log unavailable' }));
     }
 
     // Worker uptime (estimated from current time minus session start)

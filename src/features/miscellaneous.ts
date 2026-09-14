@@ -1,6 +1,6 @@
 import { api } from '../api';
-import { showToast, setLoading, openModal, closeModal } from '../ui-utils';
-import { escHtml, formatMoney } from '../utils';
+import { el, showToast, setLoading, openModal, closeModal } from '../ui-utils';
+import { formatMoney } from '../utils';
 
 // AUDIT LOGS
 interface AuditLogEntry {
@@ -57,6 +57,7 @@ export async function loadAuditLogs(append = false) {
     renderAuditLogs();
     renderAuditPagination();
   } catch (err) {
+    console.error('Failed to load audit logs', err);
     showToast('Failed to load audit logs', 'error');
   } finally {
     setLoading(false);
@@ -68,37 +69,37 @@ export function renderAuditLogs() {
   if (!container) return;
 
   if (auditState.entries.length === 0) {
-    container.innerHTML = '<div class="empty-state">No audit log entries found.</div>';
+    container.replaceChildren(el('div', { className: 'empty-state', text: 'No audit log entries found.' }));
     return;
   }
 
-  let html = '';
-  auditState.entries.forEach(entry => {
+  const items = auditState.entries.map(entry => {
     const details = entry.old_values || entry.new_values
       ? JSON.stringify({ old: entry.old_values || {}, new: entry.new_values || {} })
       : '-';
     const userName = entry.user?.name || entry.user?.email || 'System';
     const time = new Date(entry.created_at).toLocaleString();
 
-    html += `
-      <div class="audit-item">
-        <div class="audit-header">
-          <span class="audit-action audit-action-${entry.action}">${escHtml(entry.action.toUpperCase())}</span>
-          <span class="audit-time">${escHtml(time)}</span>
-        </div>
-        <div class="audit-body">
-          <p><b>Entity:</b> ${escHtml(entry.entity_type)} (${escHtml(entry.entity_id)})</p>
-          <p><b>User:</b> ${escHtml(userName)}</p>
-          <p><b>IP:</b> ${escHtml(entry.ip_address)}</p>
-          <div class="audit-details">
-            <button class="btn-link view-audit-details-btn">View Changes</button>
-            <pre class="audit-json" style="display:none;">${escHtml(details)}</pre>
-          </div>
-        </div>
-      </div>
-    `;
+    return el('div', { className: 'audit-item' },
+      el('div', { className: 'audit-header' },
+        el('span', { className: `audit-action audit-action-${entry.action}`, text: entry.action.toUpperCase() }),
+        el('span', { className: 'audit-time', text: time })
+      ),
+      el('div', { className: 'audit-body' },
+        el('p', null,
+          el('b', { text: 'Entity:' }),
+          ` ${entry.entity_type} (${entry.entity_id})`
+        ),
+        el('p', null, el('b', { text: 'User:' }), ` ${userName}`),
+        el('p', null, el('b', { text: 'IP:' }), ` ${entry.ip_address}`),
+        el('div', { className: 'audit-details' },
+          el('button', { className: 'btn-link view-audit-details-btn', type: 'button', text: 'View Changes' }),
+          el('pre', { className: 'audit-json', style: 'display:none;', text: details })
+        )
+      )
+    );
   });
-  container.innerHTML = html;
+  container.replaceChildren(...items);
 
   container.querySelectorAll('.view-audit-details-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -113,12 +114,16 @@ export function renderAuditPagination() {
   if (!container) return;
 
   if (auditState.total <= auditState.limit) {
-    container.innerHTML = '';
+    container.replaceChildren();
     return;
   }
 
   const hasMore = auditState.offset + auditState.limit < auditState.total;
-  container.innerHTML = hasMore ? `<button class="btn btn-secondary" id="load-more-audit-btn">Load More</button>` : '<p style="text-align:center;color:var(--mutedForeground);font-size:0.75rem;">End of logs</p>';
+  container.replaceChildren(
+    hasMore
+      ? el('button', { className: 'btn btn-secondary', id: 'load-more-audit-btn', type: 'button', text: 'Load More' })
+      : el('p', { style: 'text-align:center;color:var(--mutedForeground);font-size:0.75rem;', text: 'End of logs' })
+  );
 
   document.getElementById('load-more-audit-btn')?.addEventListener('click', () => {
     auditState.offset += auditState.limit;
@@ -156,50 +161,49 @@ export function renderBudgets(budgets: Budget[]) {
   if (!container) return;
 
   if (budgets.length === 0) {
-    container.innerHTML = '<div class="empty-state">No budgets created yet. Click "New Budget" to set spending limits.</div>';
+    container.replaceChildren(el('div', { className: 'empty-state', text: 'No budgets created yet. Click "New Budget" to set spending limits.' }));
     return;
   }
 
-  let html = '';
-  budgets.forEach(budget => {
+  const cards = budgets.map(budget => {
     const limit = Number(budget.limit_amount);
     const spent = Number(budget.current_spent || 0);
     const percentage = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0;
     const remaining = limit - spent;
     const progressClass = percentage >= 100 ? 'danger' : percentage >= 75 ? 'warning' : '';
 
-    html += `
-      <div class="budget-card" data-id="${escHtml(budget.id)}">
-        <div class="budget-card-header">
-          <div>
-            <div class="budget-card-name">${escHtml(budget.name)}</div>
-            <div style="font-size:0.75rem;color:var(--mutedForeground);text-transform:capitalize;">${escHtml(budget.budget_type)} · ${escHtml(budget.category)}</div>
-          </div>
-          <span class="budget-card-category">${escHtml(budget.category)}</span>
-        </div>
-        <div class="budget-card-stats">
-          <div>
-            <div class="budget-stat-label">Spent</div>
-            <div class="budget-stat-value" style="color:${percentage >= 100 ? 'var(--error)' : 'var(--foreground)'}">${formatMoney(spent)}</div>
-          </div>
-          <div style="text-align:right;">
-            <div class="budget-stat-label">Limit</div>
-            <div class="budget-stat-value">${formatMoney(limit)}</div>
-          </div>
-        </div>
-        <div class="budget-progress-bar">
-          <div class="budget-progress-fill ${progressClass}" style="width:${percentage}%"></div>
-        </div>
-        <div class="budget-card-footer">
-          <span>${percentage.toFixed(0)}% used · ${formatMoney(Math.max(remaining, 0))} remaining</span>
-          <div class="budget-card-actions">
-            <button class="icon-btn edit-budget-btn" title="Edit"><span class="material-icons-round">edit</span></button>
-          </div>
-        </div>
-      </div>
-    `;
+    return el('div', { className: 'budget-card', 'data-id': budget.id },
+      el('div', { className: 'budget-card-header' },
+        el('div', null,
+          el('div', { className: 'budget-card-name', text: budget.name }),
+          el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);text-transform:capitalize;', text: `${budget.budget_type} · ${budget.category}` })
+        ),
+        el('span', { className: 'budget-card-category', text: budget.category })
+      ),
+      el('div', { className: 'budget-card-stats' },
+        el('div', null,
+          el('div', { className: 'budget-stat-label', text: 'Spent' }),
+          el('div', { className: 'budget-stat-value', style: `color:${percentage >= 100 ? 'var(--error)' : 'var(--foreground)'}`, text: formatMoney(spent) })
+        ),
+        el('div', { style: 'text-align:right;' },
+          el('div', { className: 'budget-stat-label', text: 'Limit' }),
+          el('div', { className: 'budget-stat-value', text: formatMoney(limit) })
+        )
+      ),
+      el('div', { className: 'budget-progress-bar' },
+        el('div', { className: `budget-progress-fill ${progressClass}`, style: `width:${percentage}%` })
+      ),
+      el('div', { className: 'budget-card-footer' },
+        el('span', { text: `${percentage.toFixed(0)}% used · ${formatMoney(Math.max(remaining, 0))} remaining` }),
+        el('div', { className: 'budget-card-actions' },
+          el('button', { className: 'icon-btn edit-budget-btn', type: 'button', 'aria-label': `Edit ${budget.name}`, title: 'Edit' },
+            el('span', { className: 'material-icons-round', text: 'edit' })
+          )
+        )
+      )
+    );
   });
-  container.innerHTML = html;
+  container.replaceChildren(...cards);
 
   container.querySelectorAll('.edit-budget-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -250,17 +254,15 @@ export async function loadBudgetAlerts() {
     }
 
     section.style.display = 'block';
-    list.innerHTML = alerts.map(alert => `
-      <div class="budget-alert-item" data-id="${escHtml(alert.id)}">
-        <div class="alert-info">
-          <span class="material-icons-round">warning_amber</span>
-          <span>${escHtml(alert.budget?.name || 'Budget')} exceeded ${alert.threshold}% threshold (${formatMoney(alert.current_spent)})</span>
-        </div>
-        <span class="alert-time">${new Date(alert.created_at).toLocaleString()}</span>
-      </div>
-    `).join('');
-  } catch {
-    console.error('Failed to load budget alerts');
+    list.replaceChildren(...alerts.map(alert => el('div', { className: 'budget-alert-item', 'data-id': alert.id },
+      el('div', { className: 'alert-info' },
+        el('span', { className: 'material-icons-round', text: 'warning_amber' }),
+        el('span', { text: `${alert.budget?.name || 'Budget'} exceeded ${alert.threshold}% threshold (${formatMoney(alert.current_spent)})` })
+      ),
+      el('span', { className: 'alert-time', text: new Date(alert.created_at).toLocaleString() })
+    )));
+  } catch (e) {
+    console.error('Failed to load budget alerts', e);
   }
 }
 
@@ -276,26 +278,28 @@ export async function loadRecurringTransactions() {
     if (!container) return;
 
     if (items.length === 0) {
-      container.innerHTML = '<div class="empty-state">No recurring transactions configured.</div>';
+      container.replaceChildren(el('div', { className: 'empty-state', text: 'No recurring transactions configured.' }));
       return;
     }
 
-    container.innerHTML = items.map(t => `
-      <div class="txn-item" data-id="${escHtml(t.id)}">
-        <div class="txn-icon ${escHtml(t.type)}">
-          <span class="material-icons-round">update</span>
-        </div>
-        <div class="txn-details">
-          <h4>${escHtml(t.description)}</h4>
-          <p>Every ${escHtml(t.frequency)} · Next: ${new Date(t.next_occurrence).toLocaleDateString()}</p>
-        </div>
-        <div class="txn-amount ${escHtml(t.type)}">${formatMoney(t.amount)}</div>
-        <div class="txn-actions">
-          <button class="icon-btn edit-recurring-btn" title="Edit"><span class="material-icons-round">edit</span></button>
-          <button class="icon-btn delete-recurring-btn" title="Delete"><span class="material-icons-round">delete</span></button>
-        </div>
-      </div>
-    `).join('');
+    container.replaceChildren(...items.map(t => el('div', { className: 'txn-item', 'data-id': t.id },
+      el('div', { className: `txn-icon ${t.type}` },
+        el('span', { className: 'material-icons-round', text: 'update' })
+      ),
+      el('div', { className: 'txn-details' },
+        el('h4', { text: t.description }),
+        el('p', { text: `Every ${t.frequency} · Next: ${new Date(t.next_occurrence).toLocaleDateString()}` })
+      ),
+      el('div', { className: `txn-amount ${t.type}`, text: formatMoney(t.amount) }),
+      el('div', { className: 'txn-actions' },
+        el('button', { className: 'icon-btn edit-recurring-btn', type: 'button', 'aria-label': `Edit ${t.description}`, title: 'Edit' },
+          el('span', { className: 'material-icons-round', text: 'edit' })
+        ),
+        el('button', { className: 'icon-btn delete-recurring-btn', type: 'button', 'aria-label': `Delete ${t.description}`, title: 'Delete' },
+          el('span', { className: 'material-icons-round', text: 'delete' })
+        )
+      )
+    )));
 
     container.querySelectorAll('.edit-recurring-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -340,29 +344,29 @@ export async function loadApprovalRequests() {
     }
 
     if (requests.length === 0) {
-      container.innerHTML = '<div class="empty-state">No pending approval requests.</div>';
+      container.replaceChildren(el('div', { className: 'empty-state', text: 'No pending approval requests.' }));
       return;
     }
 
-    container.innerHTML = requests.map(req => `
-      <div class="approval-card" data-id="${escHtml(req.id)}">
-        <div class="approval-header">
-          <div class="avatar">${escHtml(req.requested_by?.name?.substring(0, 2).toUpperCase() || '??')}</div>
-          <div>
-            <b>${escHtml(req.requested_by?.name || 'User')}</b> requested <b>${escHtml(req.action.replace('_', ' '))}</b>
-            <div style="font-size:0.75rem;color:var(--mutedForeground);">${new Date(req.created_at).toLocaleString()}</div>
-          </div>
-        </div>
-        <div class="approval-body">
-          <p>${escHtml(req.reason || 'No reason provided')}</p>
-          <pre class="approval-data">${escHtml(JSON.stringify(req.payload, null, 2))}</pre>
-        </div>
-        <div class="approval-footer">
-          <button class="btn btn-secondary btn-sm reject-btn">Reject</button>
-          <button class="btn btn-primary btn-sm approve-btn">Approve</button>
-        </div>
-      </div>
-    `).join('');
+    container.replaceChildren(...requests.map(req => el('div', { className: 'approval-card', 'data-id': req.id },
+      el('div', { className: 'approval-header' },
+        el('div', { className: 'avatar', text: req.requested_by?.name?.substring(0, 2).toUpperCase() || '??' }),
+        el('div', null,
+          el('b', { text: req.requested_by?.name || 'User' }),
+          ' requested ',
+          el('b', { text: req.action.replace('_', ' ') }),
+          el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: new Date(req.created_at).toLocaleString() })
+        )
+      ),
+      el('div', { className: 'approval-body' },
+        el('p', { text: req.reason || 'No reason provided' }),
+        el('pre', { className: 'approval-data', text: JSON.stringify(req.payload, null, 2) })
+      ),
+      el('div', { className: 'approval-footer' },
+        el('button', { className: 'btn btn-secondary btn-sm reject-btn', type: 'button', text: 'Reject' }),
+        el('button', { className: 'btn btn-primary btn-sm approve-btn', type: 'button', text: 'Approve' })
+      )
+    )));
 
     container.querySelectorAll('.approve-btn').forEach(btn => {
       btn.addEventListener('click', () => handleApproval(btn, 'approve'));
@@ -370,8 +374,8 @@ export async function loadApprovalRequests() {
     container.querySelectorAll('.reject-btn').forEach(btn => {
       btn.addEventListener('click', () => handleApproval(btn, 'reject'));
     });
-  } catch {
-    console.error('Failed to load approvals');
+  } catch (e) {
+    console.error('Failed to load approvals', e);
   }
 }
 

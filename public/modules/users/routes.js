@@ -1,12 +1,9 @@
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
-import { CacheService } from '../utils/cache-service.js';
 import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { securityHeaders } from '../utils/security-headers.js';
-import { TDS_RATES, KarmaTransactionSchema, KarmaPayoutSchema, AssetSchema, RegisterSchema, UpdateProfileSchema, OrgInviteSchema } from '../utils/schemas.js';
+import { KarmaTransactionSchema, KarmaPayoutSchema, AssetSchema, RegisterSchema, UpdateProfileSchema, OrgInviteSchema } from "../utils/schemas.js";
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
-import { toPaise, fromPaise } from '../utils/crypto.js';
 import { subscriptionLimitCheck } from '../utils/subscription.js';
 import { z } from 'zod';
 
@@ -588,10 +585,6 @@ export function registerUserRoutes(app) {
     }
   });
 
-  // ────────────────────────────────────────────────────────────────
-  // GDPR / CCPA Compliance Endpoints
-  // ────────────────────────────────────────────────────────────────
-
   // Export all user data (GDPR right to access)
   app.get('/api/v1/users/me/export', authMiddleware, async (c) => {
     try {
@@ -622,10 +615,6 @@ export function registerUserRoutes(app) {
       message: 'Please use POST /api/v1/dpdp/erasure for DPDP-compliant account deletion with 48-hour delay and data export.'
     }, 400);
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Monitoring Endpoints
-  // ────────────────────────────────────────────────────────────────
 
   // Recent errors for monitoring view
   app.get('/api/v1/organizations/:org_id/monitoring/errors', authMiddleware, organizationContextMiddleware, async (c) => {
@@ -842,10 +831,6 @@ export function registerUserRoutes(app) {
       generated_at: new Date().toISOString()
     });
   });
-
-  // ==============================================================
-  // SYNC ENDPOINTS - Receive data from Karma/Vishwakarma
-  // ==============================================================
 
   // Helper: Get valid sync keys (current + previous for rotation)
   async function getSyncKeys(env) {

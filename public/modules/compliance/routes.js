@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
-import { CacheService } from '../utils/cache-service.js';
 import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { TransactionSchema, BaseTransactionSchema, InvoiceSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema, generateInvoiceNumber } from '../utils/schemas.js';
+import { TransactionSchema, BaseTransactionSchema, ServiceSchema, GstConfigSchema, OrgGstConfigSchema, TDS_RATES, TdsSchema, InvitePartnerSchema } from "../utils/schemas.js";
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { updateDynamicOwnership } from '../utils/ownership.js';
@@ -11,7 +10,6 @@ import { checkBudgetsAfterTransaction } from '../utils/budgets.js';
 import { subscriptionLimitCheck } from '../utils/subscription.js';
 
 export function registerComplianceRoutes(app) {
-  // --- Custom Reports ---
   const CustomReportSchema = z.object({
     filters: z.object({
       dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
@@ -468,9 +466,6 @@ export function registerComplianceRoutes(app) {
     return c.json({ tdsEntries: data, totalTds: Math.round(totalTds * 100) / 100 });
   });
 
-  // --- Legacy Business Routes ---
-  // DEPRECATED: These routes are deprecated. Use /api/v1/organizations/:org_id instead.
-
   app.get('/api/businesses/:businessId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const organization = c.get('organization');
     c.header('Deprecation', 'true');
@@ -919,7 +914,6 @@ export function registerComplianceRoutes(app) {
     }
   });
 
-  // --- Legacy Service CRUD ---
   app.get('/api/businesses/:businessId/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -961,8 +955,6 @@ export function registerComplianceRoutes(app) {
     try { await logAudit(c, 'delete', 'service', serviceId, null, null); } catch (_) {}
     return c.json({ success: true });
   });
-
-  // --- Recurring Transactions ---
 
   const RecurringTransactionSchema = z.object({
     type: z.enum(['income', 'expense', 'investment', 'withdrawal']),
@@ -1068,10 +1060,6 @@ export function registerComplianceRoutes(app) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
-
-  // ────────────────────────────────────────────────────────────────
-  // Scheduled Compliance Reports
-  // ────────────────────────────────────────────────────────────────
 
   // List scheduled reports
   app.get('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {

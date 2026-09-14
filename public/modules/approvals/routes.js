@@ -1,6 +1,5 @@
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../utils/errors.js';
-import { logAudit } from '../utils/audit-log.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { subscriptionLimitCheck } from '../utils/subscription.js';
