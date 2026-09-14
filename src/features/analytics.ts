@@ -1,4 +1,5 @@
 import { api } from '../api';
+import { type Member } from '../state';
 import {
   createCashFlowForecastChart,
   createPartnerTrendChart,
@@ -22,7 +23,7 @@ export async function loadAdvancedAnalytics() {
     ]);
 
     const transactions = (txns as any).transactions || [];
-    const members = (partners as any).members || [];
+    const members = (partners as { members: Member[] }).members || [];
 
     const now = new Date();
     const cutoff = new Date(now.getFullYear(), now.getMonth() - months, 1);

@@ -166,7 +166,7 @@ export function applyChartSettings() {
   chartToggles.forEach(toggle => {
     const track = document.getElementById(toggle.track);
     if (track) {
-      if ((state.chartVisibility as any)[toggle.id]) track.classList.add('active');
+      if (state.chartVisibility[toggle.id as keyof typeof state.chartVisibility]) track.classList.add('active');
       else track.classList.remove('active');
     }
   });
@@ -175,7 +175,7 @@ export function applyChartSettings() {
   chartCards.forEach(card => {
     const type = (card as HTMLElement).dataset.chart;
     if (type) {
-      (card as HTMLElement).style.display = (state.chartVisibility as any)[type] ? 'block' : 'none';
+      (card as HTMLElement).style.display = state.chartVisibility[type as keyof typeof state.chartVisibility] ? 'block' : 'none';
     }
   });
 }
@@ -191,10 +191,11 @@ export function initDashboardListeners() {
 
   chartToggles.forEach(t => {
     document.getElementById(t.toggle)?.addEventListener('click', () => {
-      (state.chartVisibility as any)[t.id] = !(state.chartVisibility as any)[t.id];
+      const key = t.id as keyof typeof state.chartVisibility;
+      state.chartVisibility[key] = !state.chartVisibility[key];
       localStorage.setItem('chartVisibility', JSON.stringify(state.chartVisibility));
       applyChartSettings();
-      if ((state.chartVisibility as any)[t.id]) renderCharts();
+      if (state.chartVisibility[key]) renderCharts();
     });
   });
 

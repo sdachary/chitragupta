@@ -5,6 +5,17 @@ import { organizationContextMiddleware, organizationValidationMiddleware } from 
 import { subscriptionLimitCheck } from '../utils/subscription.js';
 import { z } from 'zod';
 
+async function updateApprovalStatus(db, requestId, user, status, review_note) {
+  const { data, error } = await db.from('approval_requests').update({
+    status,
+    reviewed_by: user.userId,
+    review_note: review_note || null,
+    reviewed_at: new Date().toISOString()
+  }).eq('id', requestId).select().single();
+  if (error) throw error;
+  return data;
+}
+
 export function registerApprovalRoutes(app) {
 
   // ════════════════════════════════════════════════════════════════════════
@@ -111,66 +122,67 @@ export function registerApprovalRoutes(app) {
           const expensePartner = t.expense_borne_by ? members.find(m => m.id === t.expense_borne_by) : null;
           const revenuePartner = t.amount_received_by ? members.find(m => m.id === t.amount_received_by) : null;
 
-          if (expensePartner && revenuePartner) {
-            const expSilent = !!expensePartner.is_silent;
-            const revSilent = !!revenuePartner.is_silent;
-
-            if (!expSilent && revSilent) {
-              const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
-              activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
-              balances[revenuePartner.id] -= revenue;
-            } else if (expSilent && revSilent) {
-              const profitDist = distributeAmount(profit, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
-              activeMembers.forEach(am => { balances[am.id] += profitDist[am.id]; });
-              balances[revenuePartner.id] -= profit;
-            } else if (!expSilent && !revSilent) {
-              // Both active — no external settlement needed
-            } else if (expSilent && !revSilent) {
-              const costDist = distributeAmount(cost, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
-              activeMembers.forEach(am => { balances[am.id] -= costDist[am.id]; });
-              balances[expensePartner.id] += cost;
-            }
-          } else if (expensePartner && !revenuePartner) {
+          if (!expensePartner && !revenuePartner) return;
+          if (expensePartner && !revenuePartner) {
             const expenseVal = cost > 0 ? cost : amount;
             const ownDist = distributeAmount(expenseVal, members, m => Number(m.ownership_percentage || 0));
-            members.forEach(m => {
-              if (m.id === expensePartner.id) {
-                balances[m.id] += expenseVal - ownDist[m.id];
-              } else {
-                balances[m.id] -= ownDist[m.id];
-              }
-            });
-          } else if (!expensePartner && revenuePartner) {
-            if (revenuePartner.is_silent) {
-              const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
-              activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
-              balances[revenuePartner.id] -= revenue;
-            } else {
-              const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
-              activeMembers.forEach(am => { balances[am.id] += revDist[am.id]; });
-            }
+            for (const m of members) balances[m.id] += m.id === expensePartner.id ? expenseVal - ownDist[m.id] : -ownDist[m.id];
+            return;
           }
-        } else if (t.type === 'expense') {
+          if (!expensePartner && revenuePartner) {
+            const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+            for (const am of activeMembers) balances[am.id] += revDist[am.id];
+            if (!revenuePartner.is_silent) return;
+            balances[revenuePartner.id] -= revenue;
+            return;
+          }
+
+          const expSilent = !!expensePartner.is_silent;
+          const revSilent = !!revenuePartner.is_silent;
+
+          if (expSilent && revSilent) {
+            const profitDist = distributeAmount(profit, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+            for (const am of activeMembers) balances[am.id] += profitDist[am.id];
+            balances[revenuePartner.id] -= profit;
+            return;
+          }
+          if (expSilent && !revSilent) {
+            const costDist = distributeAmount(cost, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+            for (const am of activeMembers) balances[am.id] -= costDist[am.id];
+            balances[expensePartner.id] += cost;
+            return;
+          }
+          if (!expSilent && !revSilent) {
+            // Both active — no external settlement needed
+            return;
+          }
+          const revDist = distributeAmount(revenue, activeMembers, am => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) : 1);
+          for (const am of activeMembers) balances[am.id] += revDist[am.id];
+          balances[revenuePartner.id] -= revenue;
+          return;
+        }
+        if (t.type === 'expense') {
           const payerId = t.expense_borne_by || t.partner_id;
           const payer = payerId ? members.find(m => m.id === payerId) : null;
 
           if (payer) {
             const ownDist = distributeAmount(amount, members, m => Number(m.ownership_percentage || 0));
-            members.forEach(m => {
-              if (m.id === payer.id) {
-                balances[m.id] += amount - ownDist[m.id];
-              } else {
-                balances[m.id] -= ownDist[m.id];
-              }
-            });
+            for (const m of members) balances[m.id] += m.id === payer.id ? amount - ownDist[m.id] : -ownDist[m.id];
           }
-        } else if (t.type === 'investment' && t.partner_id) {
+          return;
+        }
+        if (t.type === 'investment' && t.partner_id) {
           if (balances[t.partner_id] !== undefined) balances[t.partner_id] += amount;
-        } else if (t.type === 'withdrawal' && t.partner_id) {
+          return;
+        }
+        if (t.type === 'withdrawal' && t.partner_id) {
           if (balances[t.partner_id] !== undefined) balances[t.partner_id] -= amount;
-        } else if (t.type === 'settlement') {
+          return;
+        }
+        if (t.type === 'settlement') {
           if (t.partner_id && balances[t.partner_id] !== undefined) balances[t.partner_id] += amount;
           if (t.amount_received_by && balances[t.amount_received_by] !== undefined) balances[t.amount_received_by] -= amount;
+          return;
         }
       });
 
@@ -314,13 +326,7 @@ export function registerApprovalRoutes(app) {
         if (!txn) throw new Error('Failed to create transaction');
       }
 
-      const { data, error } = await db.from('approval_requests').update({
-        status: 'approved',
-        reviewed_by: user.userId,
-        review_note: review_note || null,
-        reviewed_at: new Date().toISOString()
-      }).eq('id', requestId).select().single();
-      if (error) throw error;
+      const data = await updateApprovalStatus(db, requestId, user, 'approved', review_note);
       return c.json(data);
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -333,13 +339,7 @@ export function registerApprovalRoutes(app) {
       const user = c.get('user');
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { review_note } = await c.req.json();
-      const { data, error } = await db.from('approval_requests').update({
-        status: 'rejected',
-        reviewed_by: user.userId,
-        review_note: review_note || null,
-        reviewed_at: new Date().toISOString()
-      }).eq('id', requestId).select().single();
-      if (error) throw error;
+      const data = await updateApprovalStatus(db, requestId, user, 'rejected', review_note);
       return c.json(data);
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });

@@ -160,6 +160,19 @@ export function initSubscriptionListeners() {
   });
 }
 
+async function submit2FACode(endpoint: string, code: string, successMessage: string, errorMessage: string) {
+  try {
+    setLoading(true);
+    await api.post(endpoint, { code });
+    showToast(successMessage, 'success');
+    check2FAStatus();
+  } catch (err: any) {
+    showToast(err.message || errorMessage, 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
 export function initSettingsListeners() {
   // 2FA Setup button
   document.getElementById('tfa-setup-btn')?.addEventListener('click', async () => {
@@ -185,16 +198,7 @@ export function initSettingsListeners() {
   document.getElementById('tfa-verify-btn')?.addEventListener('click', async () => {
     const code = (document.getElementById('tfa-verify-code') as HTMLInputElement).value;
     if (!code || code.length !== 6) { showToast('Enter a valid 6-digit code', 'error'); return; }
-    try {
-      setLoading(true);
-      await api.post('/v1/auth/2fa/verify', { code });
-      showToast('2FA enabled successfully', 'success');
-      check2FAStatus();
-    } catch (err: any) {
-      showToast(err.message || 'Verification failed', 'error');
-    } finally {
-      setLoading(false);
-    }
+    await submit2FACode('/v1/auth/2fa/verify', code, '2FA enabled successfully', 'Verification failed');
   });
 
   // 2FA Disable button
@@ -205,16 +209,7 @@ export function initSettingsListeners() {
     });
     const code = result?.code;
     if (!code || code.length !== 6) { showToast('Invalid code', 'error'); return; }
-    try {
-      setLoading(true);
-      await api.post('/v1/auth/2fa/disable', { code });
-      showToast('2FA disabled', 'success');
-      check2FAStatus();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to disable 2FA', 'error');
-    } finally {
-      setLoading(false);
-    }
+    await submit2FACode('/v1/auth/2fa/disable', code, '2FA disabled', 'Failed to disable 2FA');
   });
 
   // GDPR / Privacy actions

@@ -194,7 +194,7 @@ export async function exportGstr3b() {
 
     const rows = ['Quarter,Revenue,Tax Collected'];
     for (const [q, qData] of Object.entries(data.quarterlyBreakup || {})) {
-      const qd = qData as any;
+      const qd = qData as { revenue: number; taxCollected: number };
       rows.push(`${q},${qd.revenue},${qd.taxCollected}`);
     }
     rows.push(`Annual,${data.totalRevenue},${data.totalTaxCollected}`);

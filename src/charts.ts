@@ -355,10 +355,10 @@ export function registerChart(chart: Chart) {
 
 export function createCashFlowProjectionChart(canvas: HTMLCanvasElement, historicalLabels: string[], historicalIncome: number[], historicalExpense: number[], projectedLabels: string[], projectedIncome: number[], projectedExpense: number[]): Chart {
   const allLabels = [...historicalLabels, ...projectedLabels];
-  const incomeData = [...historicalIncome, ...projectedIncome.map(() => null as any)];
-  const expenseData = [...historicalExpense, ...projectedExpense.map(() => null as any)];
-  const projectedIncomeData = [...historicalIncome.map(() => null as any), ...projectedIncome];
-  const projectedExpenseData = [...historicalExpense.map(() => null as any), ...projectedExpense];
+  const incomeData = [...historicalIncome, ...projectedIncome.map(() => null)];
+  const expenseData = [...historicalExpense, ...projectedExpense.map(() => null)];
+  const projectedIncomeData = [...historicalIncome.map(() => null), ...projectedIncome];
+  const projectedExpenseData = [...historicalExpense.map(() => null), ...projectedExpense];
 
   const config: ChartConfiguration = {
     type: 'line',
