@@ -50,12 +50,12 @@ export function registerUserRoutes(app) {
       const email = user.email || 'user@chitragupta.app';
       const otpauth = `otpauth://totp/Chitragupta:${encodeURIComponent(email)}?secret=${secret}&issuer=Chitragupta&algorithm=SHA1&digits=6&period=30`;
 
-      const { data, error } = await db.from('user_totp_secrets').upsert({
+      const { error } = await db.from('user_totp_secrets').upsert({
         user_id: user.userId, secret, is_enabled: false
       }, { onConflict: 'user_id' }).select().single();
       if (error) throw error;
 
-      try { await logAudit(c, 'create', 'two_factor', user.userId, null, { is_enabled: false }); } catch (_) {}
+      try { await logAudit(c, 'create', 'two_factor', user.userId, null, { is_enabled: false }); } catch { /* best-effort audit */ }
       return c.json({ secret, otpauth_url: otpauth });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -76,7 +76,7 @@ export function registerUserRoutes(app) {
       if (code !== expected) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid code' });
 
       await db.from('user_totp_secrets').update({ is_enabled: true }).eq('user_id', user.userId);
-      try { await logAudit(c, 'update', 'two_factor', user.userId, null, { is_enabled: true }); } catch (_) {}
+      try { await logAudit(c, 'update', 'two_factor', user.userId, null, { is_enabled: true }); } catch { /* best-effort audit */ }
       return c.json({ message: '2FA enabled successfully' });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -97,7 +97,7 @@ export function registerUserRoutes(app) {
       if (code !== expected) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid code' });
 
       await db.from('user_totp_secrets').delete().eq('user_id', user.userId);
-      try { await logAudit(c, 'delete', 'two_factor', user.userId, null, null); } catch (_) {}
+      try { await logAudit(c, 'delete', 'two_factor', user.userId, null, null); } catch { /* best-effort audit */ }
       return c.json({ message: '2FA disabled' });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -191,7 +191,7 @@ export function registerUserRoutes(app) {
         limit_amount: body.limit_amount,
       }).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch (_) {}
+      try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch { /* best-effort audit */ }
       return c.json(data, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -232,7 +232,7 @@ export function registerUserRoutes(app) {
       if (body.limit_amount !== undefined) updateData.limit_amount = body.limit_amount;
       const { data, error } = await db.from('budgets').update(updateData).eq('id', budgetId).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'update', 'budget', budgetId, null, data); } catch (_) {}
+      try { await logAudit(c, 'update', 'budget', budgetId, null, data); } catch { /* best-effort audit */ }
       return c.json(data);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -457,7 +457,7 @@ export function registerUserRoutes(app) {
 
       if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
-      try { await logAudit(c, 'update', 'user_settings', userId, null, updates); } catch (_) {}
+      try { await logAudit(c, 'update', 'user_settings', userId, null, updates); } catch { /* best-effort audit */ }
       return c.json({ success: true, user: data });
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -482,8 +482,8 @@ export function registerUserRoutes(app) {
     const clients = users?.filter(u => u.user_type === 'vishwakarma_client') || [];
 
     // Calculate stats
-    const providerStats = await calculateProviderStats(providers, db);
-    const clientStats = await calculateClientStats(clients, db);
+    const providerStats = await calculateProviderStats(providers);
+    const clientStats = await calculateClientStats(clients);
 
     return c.json({
       organization_id: orgId,
@@ -501,7 +501,7 @@ export function registerUserRoutes(app) {
   });
 
   // Helper: Calculate provider stats
-  async function calculateProviderStats(providers, db) {
+  async function calculateProviderStats(providers) {
     if (!providers?.length) return { total_earnings: 0, active: 0 };
 
     const earnings = providers.reduce((sum, p) => {
@@ -519,7 +519,7 @@ export function registerUserRoutes(app) {
   }
 
   // Helper: Calculate client stats
-  async function calculateClientStats(clients, db) {
+  async function calculateClientStats(clients) {
     if (!clients?.length) return { total_spent: 0, active: 0 };
 
     const spent = clients.reduce((sum, c) => {
@@ -548,15 +548,12 @@ export function registerUserRoutes(app) {
         .eq('email', email)
         .single();
 
-      let userId;
-
       if (existing) {
         if (existing.organization_id) {
           return errorResponse(c, 'INVALID_INPUT', { message: 'User already belongs to another organization' });
         }
         await db.from('users').update({ organization_id: orgId }).eq('id', existing.id);
-        userId = existing.id;
-        try { await logAudit(c, 'update', 'member', existing.id, null, { organization_id: orgId }); } catch (_) {}
+        try { await logAudit(c, 'update', 'member', existing.id, null, { organization_id: orgId }); } catch { /* best-effort audit */ }
       } else {
         const inviteToken = crypto.randomUUID();
         const { data: invite, error } = await db.from('user_invites').insert({
@@ -569,7 +566,7 @@ export function registerUserRoutes(app) {
 
         if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
-        try { await logAudit(c, 'invite', 'member', invite.id, null, { email, user_type }); } catch (_) {}
+        try { await logAudit(c, 'invite', 'member', invite.id, null, { email, user_type }); } catch { /* best-effort audit */ }
         return c.json({
           success: true,
           invite_sent: true,
@@ -625,7 +622,7 @@ export function registerUserRoutes(app) {
       const { data, error } = await db.from('error_logs').select('*').eq('organization_id', orgId).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
       if (error) return c.json({ count: 0, errors: [] });
       return c.json({ count: data?.length || 0, errors: data || [] });
-    } catch (e) {
+    } catch {
       return c.json({ count: 0, errors: [] });
     }
   });
@@ -641,7 +638,7 @@ export function registerUserRoutes(app) {
 
     if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
-    try { await logAudit(c, 'delete', 'user', userId, null, { status: 'deactivated' }); } catch (_) {}
+    try { await logAudit(c, 'delete', 'user', userId, null, { status: 'deactivated' }); } catch { /* best-effort audit */ }
     return c.json({ success: true, message: 'User deactivated' });
   });
 
@@ -835,7 +832,6 @@ export function registerUserRoutes(app) {
   // Helper: Get valid sync keys (current + previous for rotation)
   async function getSyncKeys(env) {
     const KEYS_NAMESPACE = 'AUTH_KEYS';  // Reuse existing KV
-    const GRACE_PERIOD_DAYS = 7;
 
     // Get from KV or initialize
     const stored = await env[KEYS_NAMESPACE]?.get('sync_keys', 'json');
@@ -923,14 +919,14 @@ export function registerUserRoutes(app) {
     }
 
     const {
-      month, source, task_count, total_earnings,
+      month, task_count, total_earnings,
       total_commission, net_earnings, gst_collected
     } = await c.req.json();
 
     const db = getSupabase(c.env);
 
     // Store the summary in transactions
-    const { data, error } = await db.from('transactions').insert({
+    const { error } = await db.from('transactions').insert({
       organization_id: c.env.MAIN_ORG_ID || 'default',
       type: 'income',
       category: 'compute',
@@ -974,13 +970,13 @@ export function registerUserRoutes(app) {
     }
 
     const {
-      month, source, total_cost, depreciation,
+      month, total_cost, depreciation,
       assets_added
     } = await c.req.json();
 
     const db = getSupabase(c.env);
 
-    const { data, error } = await db.from('transactions').insert({
+    const { error } = await db.from('transactions').insert({
       organization_id: c.env.MAIN_ORG_ID || 'default',
       type: 'expense',
       category: 'infrastructure',

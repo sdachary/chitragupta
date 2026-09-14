@@ -49,7 +49,7 @@ async function handleResponse(res: Response, endpoint: string, options: RequestI
   try {
     const json = JSON.parse(text)
     throw json
-  } catch (e) {
+  } catch {
     throw new Error(text || res.statusText)
   }
 }

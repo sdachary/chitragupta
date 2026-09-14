@@ -14,7 +14,7 @@ async function getPlanLimits(env) {
       }
       return PLANS_CACHE
     }
-  } catch {}
+  } catch { /* DB unreachable — use fallback plan */ }
 
   const FALLBACK = {
     FREE: { max_transactions: 100, max_members: 5, max_organizations: 1 },
@@ -110,7 +110,6 @@ export async function subscriptionLimitCheck(c, resource) {
   const result = await checkOrgLimit(c.env, orgId, resource)
   if (result.allowed) return
 
-  const tierLabel = result.tier.charAt(0) + result.tier.slice(1).toLowerCase()
   const upgradeTo = result.tier === 'FREE' ? 'STARTER' : 'PRO'
 
   return c.json({

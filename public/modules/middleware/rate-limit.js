@@ -70,7 +70,7 @@ export const orgRateLimitMiddleware = (windowSeconds = 60) => {
     if (count === 0 || count >= orgMaxRequests - 5 || count % 10 === 0) {
       try {
         await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
-      } catch {}
+      } catch { /* continue on cache failure */ }
     }
     c.header('X-Org-RateLimit-Limit', String(orgMaxRequests));
     c.header('X-Org-RateLimit-Remaining', String(orgMaxRequests - count - 1));

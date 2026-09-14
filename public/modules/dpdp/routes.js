@@ -211,7 +211,7 @@ export function registerDpdpRoutes(app) {
       const { token } = await c.req.json();
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      const { data: request, error } = await db.from('deletion_requests')
+      const { data: request } = await db.from('deletion_requests')
         .update({ status: 'cancelled', updated_at: new Date().toISOString() })
         .eq('cancel_token', token)
         .eq('status', 'pending')
@@ -241,7 +241,7 @@ export function registerDpdpRoutes(app) {
       const user = c.get('user');
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-      const { data: request, error } = await db.from('deletion_requests')
+      const { data: request } = await db.from('deletion_requests')
         .update({ status: 'cancelled', updated_at: new Date().toISOString() })
         .eq('user_id', user.userId)
         .in('status', ['pending', 'exporting', 'exported'])

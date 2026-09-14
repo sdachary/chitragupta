@@ -89,7 +89,6 @@ export function registerBusinessRoutes(app) {
 
   app.put('/api/v1/organizations/:org_id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     try {
-      const user = c.get('user');
       const body = await c.req.json();
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
@@ -812,7 +811,6 @@ export function registerBusinessRoutes(app) {
 
   app.get('/api/v1/organizations/:org_id/subscription', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c) => {
     const orgId = c.get('organizationId');
-    const org = c.get('organization');
     const result = await checkOrgLimit(c.env, orgId, 'transactions');
     const memberResult = await checkOrgLimit(c.env, orgId, 'members');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
@@ -848,7 +846,7 @@ export function registerBusinessRoutes(app) {
       if (currentTier === targetTier) return errorResponse(c, 'INVALID_INPUT', { message: `Already on ${targetTier} plan.` });
 
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const { data, error } = await db.from('businesses').update({ subscription_tier: targetTier }).eq('id', orgId).select().single();
+      const { error } = await db.from('businesses').update({ subscription_tier: targetTier }).eq('id', orgId).select().single();
       if (error) throw error;
 
       await db.from('subscription_events').insert({

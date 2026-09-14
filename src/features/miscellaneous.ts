@@ -151,7 +151,7 @@ export async function loadBudgets() {
   try {
     const budgets: Budget[] = await api.get(`/v1/organizations/${organizationId}/budgets`);
     renderBudgets(budgets);
-  } catch (err) {
+  } catch {
     showToast('Failed to load budgets', 'error');
   }
 }

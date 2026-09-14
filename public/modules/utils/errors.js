@@ -2,7 +2,7 @@ function timestamp() {
   return new Date().toISOString();
 }
 
-export const ERROR_CODES = {
+const ERROR_CODES = {
   MEMBERSHIP_NOT_FOUND: { status: 403, message: 'Access denied' },
   MEMBER_INACTIVE: { status: 403, message: 'Membership is inactive' },
   ORG_NOT_FOUND: { status: 404, message: 'Organization not found' },

@@ -2,24 +2,10 @@ import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { logAudit } from '../utils/audit-log.js';
-import { LoginSchema, SignupSchema, ForgotPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationUpdateSchema, TransactionSchema } from "../utils/schemas.js";
+import { LoginSchema, SignupSchema, ForgotPasswordSchema, SwitchOrgSchema, InviteSchema, OrganizationUpdateSchema } from "../utils/schemas.js";
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { subscriptionLimitCheck } from "../utils/subscription.js";
-
-const BatchTransactionSchema = z.object({
-  transactions: z.array(TransactionSchema).min(1, 'At least one transaction required').max(100, 'Max 100 transactions per batch'),
-});
-
-const CustomReportSchema = z.object({
-  filters: z.object({
-    dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
-    types: z.array(z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement'])).optional(),
-    partners: z.array(z.string().uuid()).optional(),
-    services: z.array(z.string().uuid()).optional(),
-  }),
-  groupBy: z.enum(['partner', 'service', 'month', 'type', 'none']).default('none'),
-});
 
 const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/api/auth';
 
@@ -29,7 +15,7 @@ async function betterAuthFetch(path, options = {}) {
     method: options.method || 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers || {}),
+      ...options.headers,
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
@@ -241,7 +227,7 @@ export function registerAuthRoutes(app) {
         entity_id: userData.id,
         ip_address: ipAddress || null,
         user_agent: userAgent || null,
-      }); } catch (_) {}
+      }); } catch { /* best-effort audit */ }
 
       const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
       c.header('Set-Cookie', `chitragupta_token=${token}; ${cookieOpts}`);
@@ -350,7 +336,7 @@ export function registerAuthRoutes(app) {
         entity_type: 'organization',
         entity_id: organizationId,
         new_values: { role: member.role },
-      }); } catch (_) {}
+      }); } catch { /* best-effort audit */ }
 
       return c.json({ organizationId, role: member.role });
     } catch (e) {
@@ -394,13 +380,13 @@ export function registerAuthRoutes(app) {
           entity_type: 'member',
           entity_id: existingUser.id,
           new_values: { email, role, member_name: memberName },
-        }); } catch (_) {}
+        }); } catch { /* best-effort audit */ }
         return c.json({ message: 'User added to organization', userId: existingUser.id }, 201);
       }
 
       const inviteCode = crypto.randomUUID();
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await db.from('organization_invites').insert({ business_id: orgId, organization_id: orgId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
+      const { error } = await db.from('organization_invites').insert({ business_id: orgId, organization_id: orgId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
       if (error) throw error;
 
       try { await db.from('audit_logs').insert({
@@ -409,7 +395,7 @@ export function registerAuthRoutes(app) {
         action: 'invite',
         entity_type: 'member',
         new_values: { email, role },
-      }); } catch (_) {}
+      }); } catch { /* best-effort audit */ }
 
       if (email) {
         const { sendEmail } = await import('../utils/email.js');
@@ -479,7 +465,7 @@ export function registerAuthRoutes(app) {
       const body = OrganizationUpdateSchema.parse(await c.req.json());
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data } = await db.from('businesses').update({ ...body, updated_at: new Date().toISOString() }).eq('id', c.get('organizationId')).select().single();
-      try { await logAudit(c, 'update', 'organization', c.get('organizationId'), null, data); } catch (_) {}
+      try { await logAudit(c, 'update', 'organization', c.get('organizationId'), null, data); } catch { /* best-effort audit */ }
       return c.json(data);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -494,7 +480,7 @@ export function registerAuthRoutes(app) {
       await db.from('business_members').delete().eq('business_id', orgId);
       await db.from('transactions').delete().eq('business_id', orgId);
       await db.from('businesses').delete().eq('id', orgId);
-      try { await logAudit(c, 'delete', 'organization', orgId, null, null); } catch (_) {}
+      try { await logAudit(c, 'delete', 'organization', orgId, null, null); } catch { /* best-effort audit */ }
       return c.json({ success: true });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });

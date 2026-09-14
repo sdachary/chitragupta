@@ -83,7 +83,6 @@ export function registerApprovalRoutes(app) {
       if (activeMembers.length < 1) return errorResponse(c, 'INVALID_INPUT', { message: 'Need at least 1 active partner to settle' });
 
       const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
-      const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
       const distributeAmount = (total, mbrs, getWeight) => {
         const totalPaise = Math.round(total * 100);
         const weights = mbrs.map(getWeight);
@@ -240,7 +239,7 @@ export function registerApprovalRoutes(app) {
             });
           }
         }
-      } catch (_) {}
+      } catch { /* best-effort audit */ }
 
       return c.json({ message: 'Settlement executed', entries: entries.length, transactions: inserted }, 201);
     } catch (e) {

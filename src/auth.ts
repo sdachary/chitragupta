@@ -16,7 +16,7 @@ async function authFetch(path: string, options: RequestInit = {}) {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers || {}),
+      ...options.headers,
     },
   })
   if (!res.ok) {

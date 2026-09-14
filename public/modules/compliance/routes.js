@@ -97,7 +97,6 @@ export function registerComplianceRoutes(app) {
   // GST TAX CONFIGURATION & REPORTS
   // ════════════════════════════════════════════════════════════════════════
 
-  const GST_RATES = [0, 5, 12, 18, 28];
 
   const DEFAULT_HSN_CODES = {
     '9971': { description: 'Financial and related services', rate: 18 },
@@ -287,7 +286,7 @@ export function registerComplianceRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data, error } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: serviceId, hsn_code: body.hsn_code, gst_rate: body.gst_rate, is_inter_state: body.is_inter_state, updated_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'upsert', 'gst_config', `${orgId}_${serviceId}`, null, data); } catch (_) {}
+      try { await logAudit(c, 'upsert', 'gst_config', `${orgId}_${serviceId}`, null, data); } catch { /* best-effort audit */ }
       return c.json({ gstConfig: data }, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -323,7 +322,7 @@ export function registerComplianceRoutes(app) {
           if (config) updated.push({ service: service.name, hsnCode, gstRate });
         }
       }
-      try { await logAudit(c, 'create', 'gst_config', orgId, null, { autoCategorized: true, count: updated.length }); } catch (_) {}
+      try { await logAudit(c, 'create', 'gst_config', orgId, null, { autoCategorized: true, count: updated.length }); } catch { /* best-effort audit */ }
       return c.json({ message: 'Auto-categorization complete', updatedServices: updated });
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -345,7 +344,7 @@ export function registerComplianceRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data, error } = await db.from('organization_gst_config').upsert({ organization_id: orgId, ...body, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' }).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'upsert', 'gst_config', orgId, null, data); } catch (_) {}
+      try { await logAudit(c, 'upsert', 'gst_config', orgId, null, data); } catch { /* best-effort audit */ }
       return c.json({ gstConfig: data });
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -449,7 +448,7 @@ export function registerComplianceRoutes(app) {
         section_code: body.section_code
       }).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'create', 'tds_entry', data.id, null, data); } catch (_) {}
+      try { await logAudit(c, 'create', 'tds_entry', data.id, null, data); } catch { /* best-effort audit */ }
       return c.json({ tdsEntry: data }, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -514,9 +513,8 @@ export function registerComplianceRoutes(app) {
     try {
       const orgId = c.get('organizationId');
       const body = TransactionSchema.parse(await c.req.json());
-      const user = c.get('user');
 
-      // Enhanced income transaction handling
+      // Enhanced transaction handling
       if (body.type === 'income' && (body.revenue_amount !== undefined || body.cost_amount !== undefined)) {
         const revenue = Number(body.revenue_amount || 0);
         const cost = Number(body.cost_amount || 0);
@@ -576,11 +574,11 @@ export function registerComplianceRoutes(app) {
       const newAlerts = await checkBudgetsAfterTransaction(orgId, body.type, body.amount || body.revenue_amount || 0, body.partner_id, db);
       c.header('Deprecation', 'true');
       c.header('Link', '</api/v1/organizations/:org_id/transactions>; rel="alternate"');
-      try { await logAudit(c, 'create', 'transaction', insertedId, null, insertedData); } catch (_) {}
+      try { await logAudit(c, 'create', 'transaction', insertedId, null, insertedData); } catch { /* best-effort audit */ }
       return c.json({ ...insertedData, new_budget_alerts: newAlerts }, 201);
     } catch (e) {
       if (insertedId) {
-        try { await db.from('transactions').delete().eq('id', insertedId); } catch (_) {}
+        try { await db.from('transactions').delete().eq('id', insertedId); } catch { /* best-effort audit */ }
       }
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -721,7 +719,7 @@ export function registerComplianceRoutes(app) {
       }
       
       if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-      try { await logAudit(c, 'create', 'partner', data.id, null, data); } catch (_) {}
+      try { await logAudit(c, 'create', 'partner', data.id, null, data); } catch { /* best-effort audit */ }
       c.header('Deprecation', 'true');
       c.header('Link', '</api/v1/auth/invite>; rel="alternate"');
       return c.json(data);
@@ -763,7 +761,7 @@ export function registerComplianceRoutes(app) {
         .single();
         
       if (error) throw error;
-      try { await logAudit(c, 'update', 'member', memberId, { ownership_percentage: currentMemberOwnership }, { ownership_percentage: ownership }); } catch (_) {}
+      try { await logAudit(c, 'update', 'member', memberId, { ownership_percentage: currentMemberOwnership }, { ownership_percentage: ownership }); } catch { /* best-effort audit */ }
       return c.json(data);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -931,7 +929,7 @@ export function registerComplianceRoutes(app) {
     c.header('Deprecation', 'true');
     c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    try { await logAudit(c, 'create', 'service', data.id, null, data); } catch (_) {}
+    try { await logAudit(c, 'create', 'service', data.id, null, data); } catch { /* best-effort audit */ }
     return c.json(data, 201);
   });
 
@@ -942,7 +940,7 @@ export function registerComplianceRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    try { await logAudit(c, 'update', 'service', serviceId, null, data); } catch (_) {}
+    try { await logAudit(c, 'update', 'service', serviceId, null, data); } catch { /* best-effort audit */ }
     return c.json(data);
   });
 
@@ -952,7 +950,7 @@ export function registerComplianceRoutes(app) {
     const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
     c.header('Deprecation', 'true');
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    try { await logAudit(c, 'delete', 'service', serviceId, null, null); } catch (_) {}
+    try { await logAudit(c, 'delete', 'service', serviceId, null, null); } catch { /* best-effort audit */ }
     return c.json({ success: true });
   });
 
@@ -993,7 +991,7 @@ export function registerComplianceRoutes(app) {
         next_occurrence: body.next_occurrence, end_date: body.end_date || null, max_occurrences: body.max_occurrences || null,
       }).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'create', 'recurring_transaction', data.id, null, data); } catch (_) {}
+      try { await logAudit(c, 'create', 'recurring_transaction', data.id, null, data); } catch { /* best-effort audit */ }
       return c.json({ recurringTransaction: data }, 201);
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -1009,7 +1007,7 @@ export function registerComplianceRoutes(app) {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
       const { data, error } = await db.from('recurring_transactions').update(body).eq('id', id).eq('organization_id', orgId).select().single();
       if (error) throw error;
-      try { await logAudit(c, 'update', 'recurring_transaction', id, null, data); } catch (_) {}
+      try { await logAudit(c, 'update', 'recurring_transaction', id, null, data); } catch { /* best-effort audit */ }
       return c.json({ recurringTransaction: data });
     } catch (e) {
       if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
@@ -1022,7 +1020,7 @@ export function registerComplianceRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('recurring_transactions').update({ is_active: false }).eq('id', id);
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    try { await logAudit(c, 'delete', 'recurring_transaction', id, null, null); } catch (_) {}
+    try { await logAudit(c, 'delete', 'recurring_transaction', id, null, null); } catch { /* best-effort audit */ }
     return c.json({ success: true });
   });
 
@@ -1086,7 +1084,7 @@ export function registerComplianceRoutes(app) {
       }).select().single();
 
       if (error) throw error;
-      try { await logAudit(c, 'create', 'scheduled_report', data.id, null, data); } catch (_) {}
+      try { await logAudit(c, 'create', 'scheduled_report', data.id, null, data); } catch { /* best-effort audit */ }
       return c.json({ scheduled: data }, 201);
     } catch (e) {
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -1100,7 +1098,7 @@ export function registerComplianceRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('scheduled_reports').update({ is_active: body.is_active }).eq('id', reportId).eq('organization_id', orgId).select().single();
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    try { await logAudit(c, 'update', 'scheduled_report', reportId, null, { is_active: body.is_active }); } catch (_) {}
+    try { await logAudit(c, 'update', 'scheduled_report', reportId, null, { is_active: body.is_active }); } catch { /* best-effort audit */ }
     return c.json({ scheduled: data });
   });
 
@@ -1110,7 +1108,7 @@ export function registerComplianceRoutes(app) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { error } = await db.from('scheduled_reports').delete().eq('id', reportId).eq('organization_id', orgId);
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    try { await logAudit(c, 'delete', 'scheduled_report', reportId, null, null); } catch (_) {}
+    try { await logAudit(c, 'delete', 'scheduled_report', reportId, null, null); } catch { /* best-effort audit */ }
     return c.json({ success: true });
   });
 
@@ -1125,7 +1123,7 @@ export function registerComplianceRoutes(app) {
         return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
       }
       return c.json({ history: data || [] });
-    } catch (e) {
+    } catch {
       return c.json({ history: [] });
     }
   });

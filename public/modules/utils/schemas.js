@@ -25,17 +25,6 @@ export const ForgotPasswordSchema = z.object({
   email: z.string().email('Invalid email format')
 });
 
-export const ResetPasswordSchema = z.object({
-  email: z.string().email('Invalid email format'),
-  token: z.string().uuid('Invalid reset token'),
-  newPassword: passwordRule
-});
-
-export const SyncPasswordSchema = z.object({
-  accessToken: z.string().min(1, 'Access token required'),
-  password: passwordRule
-});
-
 export const SwitchOrgSchema = z.object({
   organizationId: z.string().uuid('Invalid organization ID')
 });
@@ -107,24 +96,6 @@ export const TransactionSchema = BaseTransactionSchema.refine(data => {
   return true;
 }, {
   message: "Amount is required for non-income transactions"
-});
-
-export const InvoiceSchema = z.object({
-  transaction_ids: z.array(z.string().uuid()).min(1, 'At least one transaction required'),
-  customer_name: z.string().min(1, 'Customer name required'),
-  customer_email: z.string().email('Invalid email').optional().or(z.literal('')),
-  items: z.array(z.object({
-    description: z.string(),
-    quantity: z.number().positive(),
-    rate: z.number().positive(),
-    amount: z.number().positive()
-  })),
-  subtotal: z.number().positive(),
-  tax_rate: z.number().min(0).max(100).default(0),
-  tax_amount: z.number().min(0).default(0),
-  total: z.number().positive(),
-  status: z.enum(['draft', 'sent', 'paid', 'overdue']).default('draft'),
-  due_date: z.string().optional()
 });
 
 export const ServiceSchema = z.object({

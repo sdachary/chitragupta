@@ -165,7 +165,7 @@ export default {
         }
 
         return new Response(response.body, { status: response.status, headers: newHeaders });
-      } catch (err) {
+      } catch {
         return new Response(JSON.stringify({ error: 'Auth server unreachable', meta: { request_id: crypto.randomUUID().slice(0, 8), timestamp: new Date().toISOString() } }), {
           status: 502,
           headers: { 'Content-Type': 'application/json' }
@@ -188,7 +188,7 @@ export default {
   },
 
   // Settlement Execution + Recurring Transactions (Cron)
-  async scheduled(event, env, ctx) {
+  async scheduled(event, env) {
     const db = getSupabaseAdmin(env) || getSupabase(env);
 
     // Process due settlement schedules
@@ -214,8 +214,7 @@ export default {
             if (activeMembers.length < 1) continue;
 
             const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
-            const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
-            const distributeAmount = (total, mbrs, getWeight) => {
+                  const distributeAmount = (total, mbrs, getWeight) => {
               const totalPaise = Math.round(total * 100);
               const weights = mbrs.map(getWeight);
               const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
