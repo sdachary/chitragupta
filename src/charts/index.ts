@@ -1,36 +1,28 @@
 import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import type { AggregatedData } from './types';
+
+export type { ChartData, AggregatedData, DashboardAggregation } from './types';
+export { aggregateDashboardData, aggregateData } from './aggregation';
 
 Chart.register(...registerables);
 
-export interface ChartData {
-  labels: string[];
-  datasets: {
-    label: string;
-    data: number[];
-    backgroundColor?: string | string[];
-    borderColor?: string | string[];
-    fill?: boolean;
-  }[];
+let chartInstances: Chart[] = [];
+
+export function destroyCharts() {
+  chartInstances.forEach(chart => chart.destroy());
+  chartInstances = [];
 }
 
-export interface AggregatedData {
-  monthlyIncome: { month: string; amount: number }[];
-  monthlyExpenses: { month: string; amount: number }[];
-  partnerDistribution: { name: string; percentage: number }[];
-  transactionTrends: { date: string; count: number }[];
-  categoryBreakdown: { category: string; amount: number }[];
+export function registerChart(chart: Chart) {
+  chartInstances.push(chart);
 }
 
-export interface DashboardAggregation {
-  balance: number;
-  invested: number;
-  withdrawn: number;
-  profit: number;
-  monthlyIncome: { month: string; amount: number }[];
-  monthlyExpenses: { month: string; amount: number }[];
-  categoryBreakdown: { category: string; amount: number }[];
-  recentTransactions: any[];
-  transactionTrends: { date: string; count: number }[];
+export function exportChartAsImage(chart: Chart, filename: string) {
+  const url = chart.toBase64Image();
+  const link = document.createElement('a');
+  link.download = `${filename}_${new Date().toISOString().split('T')[0]}.png`;
+  link.href = url;
+  link.click();
 }
 
 export function createRevenueChart(canvas: HTMLCanvasElement, data: AggregatedData): Chart {
@@ -231,126 +223,6 @@ export function createCategoryBreakdownChart(canvas: HTMLCanvasElement, data: Ag
   };
 
   return new Chart(canvas, config);
-}
-
-export function aggregateDashboardData(transactions: any[]): DashboardAggregation {
-  let balance = 0;
-  let invested = 0;
-  let withdrawn = 0;
-  let totalRevenue = 0;
-  let totalCost = 0;
-  let totalExpenses = 0;
-
-  const monthMap = new Map<string, { income: number; expense: number }>();
-  const categoryMap = new Map<string, number>();
-  const dateMap = new Map<string, number>();
-  const recentItems: any[] = [];
-
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-  for (let i = 0; i < transactions.length; i++) {
-    const t = transactions[i];
-    const amount = Number(t.amount);
-    const revenue = Number(t.revenue_amount || (t.type === 'income' ? amount : 0));
-    const cost = Number(t.cost_amount || (t.type === 'expense' ? amount : 0));
-
-    if (t.type === 'income') {
-      balance += (revenue - cost);
-      totalRevenue += revenue;
-      totalCost += cost;
-    } else if (t.type === 'investment') {
-      balance += amount;
-      invested += amount;
-    } else if (t.type === 'withdrawal') {
-      balance -= amount;
-      withdrawn += amount;
-    } else if (t.type === 'expense') {
-      balance -= amount;
-      totalExpenses += amount;
-    }
-
-    const date = new Date(t.created_at);
-    const monthKey = months[date.getMonth()];
-    let monthData = monthMap.get(monthKey);
-    if (!monthData) {
-      monthData = { income: 0, expense: 0 };
-      monthMap.set(monthKey, monthData);
-    }
-
-    if (t.type === 'income') {
-      monthData.income += revenue;
-      monthData.expense += cost;
-    } else if (t.type === 'expense') {
-      monthData.expense += amount;
-    }
-
-    if (t.type === 'income' && t.service?.name) {
-      const cat = t.service.name;
-      categoryMap.set(cat, (categoryMap.get(cat) || 0) + amount);
-    }
-
-    const dateKey = date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
-    dateMap.set(dateKey, (dateMap.get(dateKey) || 0) + 1);
-
-    recentItems.push(t);
-  }
-
-  recentItems.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  const recentTransactions = recentItems.slice(0, 5);
-
-  const monthlyIncome: { month: string; amount: number }[] = [];
-  const monthlyExpenses: { month: string; amount: number }[] = [];
-  for (let m = 0; m < months.length; m++) {
-    const data = monthMap.get(months[m]) || { income: 0, expense: 0 };
-    monthlyIncome.push({ month: months[m], amount: data.income });
-    monthlyExpenses.push({ month: months[m], amount: data.expense });
-  }
-
-  const categoryBreakdown: { category: string; amount: number }[] = [];
-  categoryMap.forEach((amt, cat) => categoryBreakdown.push({ category: cat, amount: amt }));
-  categoryBreakdown.sort((a, b) => b.amount - a.amount);
-
-  const transactionTrends: { date: string; count: number }[] = [];
-  dateMap.forEach((count, date) => transactionTrends.push({ date, count }));
-  transactionTrends.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-  const profit = totalRevenue - totalCost - totalExpenses;
-
-  return { balance, invested, withdrawn, profit, monthlyIncome, monthlyExpenses, categoryBreakdown, recentTransactions, transactionTrends };
-}
-
-export function aggregateData(transactions: any[], members: any[], _services: any[]): AggregatedData {
-  const dashData = aggregateDashboardData(transactions);
-  const partnerDistribution = members.map(m => ({
-    name: m.member_name,
-    percentage: m.ownership_percentage || 0
-  }));
-  return {
-    monthlyIncome: dashData.monthlyIncome,
-    monthlyExpenses: dashData.monthlyExpenses,
-    partnerDistribution,
-    transactionTrends: dashData.transactionTrends,
-    categoryBreakdown: dashData.categoryBreakdown
-  };
-}
-
-export function exportChartAsImage(chart: Chart, filename: string) {
-  const url = chart.toBase64Image();
-  const link = document.createElement('a');
-  link.download = `${filename}_${new Date().toISOString().split('T')[0]}.png`;
-  link.href = url;
-  link.click();
-}
-
-let chartInstances: Chart[] = [];
-
-export function destroyCharts() {
-  chartInstances.forEach(chart => chart.destroy());
-  chartInstances = [];
-}
-
-export function registerChart(chart: Chart) {
-  chartInstances.push(chart);
 }
 
 export function createCashFlowProjectionChart(canvas: HTMLCanvasElement, historicalLabels: string[], historicalIncome: number[], historicalExpense: number[], projectedLabels: string[], projectedIncome: number[], projectedExpense: number[]): Chart {
