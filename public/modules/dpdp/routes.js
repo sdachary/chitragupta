@@ -267,7 +267,19 @@ export function registerDpdpRoutes(app) {
 
   app.post('/api/v1/dpdp/grievance', async (c) => {
     try {
-      const body = GrievanceSchema.parse(await c.req.json());
+      const raw = await c.req.json();
+      // Honeypot: bots POST the hidden #website field — swallow it without
+      // persisting anything (fake success keeps them from retrying harder).
+      if (typeof raw?.website === 'string' && raw.website.length > 0) {
+        return c.json({
+          reference_number: `HP-${Date.now().toString(36)}`,
+          status: 'received',
+          expected_response: '72 hours',
+          expected_resolution: '90 days',
+          message: 'Grievance received. We will respond within 72 hours.',
+        });
+      }
+      const body = GrievanceSchema.parse(raw);
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
       const user = c.get('user');

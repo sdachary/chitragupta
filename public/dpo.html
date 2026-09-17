@@ -207,6 +207,11 @@
           <label for="message">Description</label>
           <textarea id="message" required placeholder="Please describe your grievance in detail..."></textarea>
         </div>
+        <!-- Honeypot: hidden from humans, filled by bots. -->
+        <div class="form-group" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+          <label for="website">Website</label>
+          <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+        </div>
         <button type="submit" id="grievanceSubmit">Submit Grievance</button>
       </form>
       <div id="grievanceSuccess" class="success-msg">
@@ -235,8 +240,18 @@
       error.classList.remove('visible');
       success.classList.remove('visible');
 
+      // Honeypot: bots fill the hidden #website field — fake success, no API call.
+      if (document.getElementById('website').value) {
+        success.classList.add('visible');
+        document.getElementById('grievanceRef').textContent = 'HP-' + Date.now().toString(36);
+        e.target.reset();
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Grievance';
+        return;
+      }
+
       try {
-        const res = await fetch('/api/dpdp/grievance', {
+        const res = await fetch('/api/v1/dpdp/grievance', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
