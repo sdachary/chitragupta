@@ -42,6 +42,10 @@
       </div>
       <button type="submit" id="submit-btn" aria-busy="false">Login</button>
       <p class="forgot-link"><a href="#" id="forgot-link">Forgot Password?</a></p>
+      <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+        <label for="website-login">Website</label>
+        <input type="text" id="website-login" name="website" tabindex="-1" autocomplete="off">
+      </div>
     </form>
     <form id="forgot-form" style="display:none">
       <div id="forgot-error-msg" class="error-message" role="alert" aria-live="polite"></div>
@@ -53,6 +57,10 @@
       </div>
       <button type="submit" id="forgot-btn" aria-busy="false">Send Reset Link</button>
       <p><a href="#" id="back-to-login">Back to Login</a></p>
+      <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+        <label for="website-forgot">Website</label>
+        <input type="text" id="website-forgot" name="website" tabindex="-1" autocomplete="off">
+      </div>
     </form>
     <p>Don't have an account? <a href="signup.html">Signup</a></p>
     <p class="privacy-notice" style="font-size:11px;color:var(--muted-fg);margin-top:20px;text-align:center;line-height:1.5;">
@@ -112,6 +120,10 @@
 
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (document.getElementById('website-login').value) {
+        window.location.href = 'dashboard.html';
+        return;
+      }
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
       const btn = document.getElementById('submit-btn');
@@ -150,6 +162,12 @@
 
     forgotForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (document.getElementById('website-forgot').value) {
+        document.getElementById('forgot-success-msg').textContent = 'Password reset link sent! Check your email.';
+        document.getElementById('forgot-success-msg').style.display = 'block';
+        e.target.reset();
+        return;
+      }
       const email = document.getElementById('forgot-email').value;
       const btn = document.getElementById('forgot-btn');
       const errorEl = document.getElementById('forgot-error-msg');

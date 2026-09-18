@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
+import { isHoneypotSubmission } from '../../utils/honeypot.js';
 import { LoginSchema, SignupSchema, ForgotPasswordSchema } from '../../utils/schemas.js';
 
 const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/api/auth';
@@ -271,7 +272,12 @@ export async function refreshHandler(c) {
 
 export async function recoverHandler(c) {
   try {
-    const { email } = ForgotPasswordSchema.parse(await c.req.json());
+    const raw = await c.req.json();
+    // Honeypot: bots POST the hidden `website` field — swallow server-side.
+    if (isHoneypotSubmission(raw)) {
+      return c.json({ success: true, message: 'Recovery email sent if account exists' });
+    }
+    const { email } = ForgotPasswordSchema.parse(raw);
     const baRes = await betterAuthForgetPassword(email);
     if (!baRes.ok) return errorResponse(c, 'INTERNAL_ERROR', { message: baRes.data?.message || baRes.data?.error?.message || 'Failed to send recovery email' });
     return c.json({ success: true, message: 'Recovery email sent if account exists' });

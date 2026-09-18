@@ -12,6 +12,7 @@ import { registerUserRoutes } from './modules/users/routes.js';
 import { registerBusinessRoutes } from './modules/business/routes.js';
 import { registerDpdpRoutes } from './modules/dpdp/routes.js';
 import { registerApiDocs } from './modules/api-docs.js';
+import { isHoneypotSubmission } from './modules/utils/honeypot.js';
 
 const app = new Hono();
 
@@ -115,6 +116,20 @@ export default {
 
         const modifiedHeaders = new Headers(request.headers);
         modifiedHeaders.delete("host");
+
+        // Honeypot: bots POST a hidden `website` field. Swallow server-side —
+        // fake success (no session cookie), never touch the auth service.
+        const swallowPaths = ['/api/auth/sign-in/email', '/api/auth/sign-up/email', '/api/auth/forget-password'];
+        if (request.method === 'POST' && swallowPaths.some(p => baPath === p)) {
+          let raw = null;
+          try { raw = JSON.parse(await request.clone().text()); } catch { /* not JSON */ }
+          if (isHoneypotSubmission(raw)) {
+            const fake = baPath === '/api/auth/forget-password'
+              ? { status: true }
+              : { user: null, session: null, token: null };
+            return new Response(JSON.stringify(fake), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+        }
 
         const response = await fetch(proxyUrl, {
           method: request.method,
