@@ -110,7 +110,7 @@ export default {
     // Better-Auth Proxy (oradb:4000 via nginx /api/auth/*)
     if (url.pathname.startsWith('/auth/v2/')) {
       try {
-        const ORADB = env.ORADB_URL || "http://acharylab.140.245.227.176.nip.io";
+        const ORADB = env.ORADB_URL || "https://api.vayalabs.in";
         const baPath = url.pathname.replace(/^\/auth\/v2/, '/api/auth');
         const proxyUrl = `${ORADB}${baPath}${url.search}`;
 

@@ -1,6 +1,6 @@
 import { errorResponse } from '../utils/errors.js';
 
-const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/api/auth';
+const BETTER_AUTH_URL = 'https://api.vayalabs.in/api/auth';
 
 function extractToken(c) {
   // 1. Authorization: Bearer <token> (legacy)

@@ -5,7 +5,7 @@ import { logAudit } from '../../utils/audit-log.js';
 import { isHoneypotSubmission } from '../../utils/honeypot.js';
 import { LoginSchema, SignupSchema, ForgotPasswordSchema } from '../../utils/schemas.js';
 
-const BETTER_AUTH_URL = 'http://acharylab.140.245.227.176.nip.io/api/auth';
+const BETTER_AUTH_URL = 'https://api.vayalabs.in/api/auth';
 
 async function betterAuthFetch(path, options = {}) {
   const url = `${BETTER_AUTH_URL}${path}`;
