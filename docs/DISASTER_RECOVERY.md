@@ -115,7 +115,7 @@ wrangler pages deploy dist --branch main --commit-hash <previous-stable-hash>
 2. **Verify health:**
 
 ```bash
-curl https://chitragupta.pages.dev/api/openapi.json
+curl https://chitragupta.vayalabs.in/api/openapi.json
 ```
 
 ### Scenario C: KV Data Loss (S2)
@@ -125,7 +125,7 @@ curl https://chitragupta.pages.dev/api/openapi.json
 3. **Warm cache** by triggering key report endpoints:
 
 ```bash
-curl https://chitragupta.pages.dev/api/v1/organizations/{org_id}/reports/partner-summary
+curl https://chitragupta.vayalabs.in/api/v1/organizations/{org_id}/reports/partner-summary
 ```
 
 ### Scenario D: Full Region Outage (S1)
@@ -141,7 +141,7 @@ curl https://chitragupta.pages.dev/api/v1/organizations/{org_id}/reports/partner
 ### Health Check Endpoint
 ```bash
 # Monitor every 5 minutes (API self-documentation doubles as liveness probe)
-curl -f https://chitragupta.pages.dev/api/openapi.json
+curl -f https://chitragupta.vayalabs.in/api/openapi.json
 ```
 
 ### Alert Thresholds

@@ -7,7 +7,7 @@ export function registerApiDocs(app) {
       version: '2.0.0',
     },
     servers: [
-      { url: 'https://chitragupta.pages.dev', description: 'Production' },
+      { url: 'https://chitragupta.vayalabs.in', description: 'Production' },
       { url: 'http://localhost:5173', description: 'Development' },
     ],
     components: {

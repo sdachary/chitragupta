@@ -21,7 +21,7 @@ wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY
 wrangler pages secret put CRON_SECRET
 ```
 
-> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is handled by shared Better-Auth (no `JWT_SECRET` needed). Email is sent via the shared mail-relay (`POST https://acharylab.140.245.227.176.nip.io/mail/send` — no SMTP secrets).
+> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is handled by shared Better-Auth (no `JWT_SECRET` needed). Email is sent via the shared mail-relay (`POST https://api.vayalabs.in/mail/send` — `MAIL_RELAY_TOKEN` secret, no SMTP secrets).
 
 ### Non-sensitive (set in `wrangler.toml` `[vars]`)
 
@@ -107,7 +107,7 @@ jobs:
 ## Health Check
 
 ```bash
-curl https://chitragupta.pages.dev/api/openapi.json
+curl https://chitragupta.vayalabs.in/api/openapi.json
 # Expected: OpenAPI spec JSON for the API
 ```
 
@@ -119,6 +119,6 @@ curl https://chitragupta.pages.dev/api/openapi.json
 |-------|----------|
 | Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
 | 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set |
-| Auth fails (401) | Check Better-Auth reachability (`acharylab.140.245.227.176.nip.io/api/auth`) |
+| Auth fails (401) | Check Better-Auth reachability (`https://api.vayalabs.in/api/auth`) |
 | KV errors | Verify KV namespace bindings in the Pages dashboard |
 | Schema errors | Run migrations (`supabase db push`) |

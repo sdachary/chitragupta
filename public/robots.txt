@@ -17,4 +17,4 @@ Disallow: /onboarding.html
 Disallow: /offline.html
 Disallow: /api/
 
-Sitemap: https://chitragupta.pages.dev/sitemap.xml
+Sitemap: https://chitragupta.vayalabs.in/sitemap.xml

@@ -41,7 +41,7 @@ async function betterAuthRefresh(token) {
 
 async function betterAuthForgetPassword(email) {
   return betterAuthFetch('/forget-password', {
-    body: { email, redirectTo: 'https://chitragupta.pages.dev/reset-password.html' },
+    body: { email, redirectTo: 'https://chitragupta.vayalabs.in/reset-password.html' },
   });
 }
 
