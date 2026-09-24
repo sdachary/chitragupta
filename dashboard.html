@@ -1980,10 +1980,9 @@
       try {
         const orgId = localStorage.getItem('organizationId');
         if (!orgId || localStorage.getItem('onboarding_dismissed')) return;
-        const token = localStorage.getItem('token');
-        const resp = await fetch('/api/v1/organizations/' + orgId, {
-          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
-        });
+        // ponytail: cookie-only auth — the legacy localStorage token was never
+        // set anywhere (always null), and the worker verifies session cookies.
+        const resp = await fetch('/api/v1/organizations/' + orgId);
         if (!resp.ok) return;
         const org = await resp.json();
         if (org.usage && org.usage.transactions === 0) {
@@ -2000,10 +1999,9 @@
       const name = document.getElementById('onboard-org-name').value;
       if (name) {
         const orgId = localStorage.getItem('organizationId');
-        const token = localStorage.getItem('token');
         fetch('/api/v1/organizations/' + orgId, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: name })
         }).catch(function() {});
       }
