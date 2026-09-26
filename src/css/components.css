@@ -1282,11 +1282,12 @@ select {
 /* === AUTH PAGES === */
 .auth-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
 }
 
 .auth-page::before {
@@ -1322,6 +1323,7 @@ select {
 .auth-container {
   max-width: 420px;
   width: 100%;
+  margin: auto;
   padding: 3rem;
   background: var(--surface-glass);
   backdrop-filter: blur(32px);
