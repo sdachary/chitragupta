@@ -7,7 +7,6 @@ import { TransactionSchema } from "../../utils/schemas.js";
 import { toPaise } from '../../utils/crypto.js';
 import { updateDynamicOwnership } from '../../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
-import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
 
 export async function getTransactionsHandler(c) {
   const orgId = c.get('organizationId');
