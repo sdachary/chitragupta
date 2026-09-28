@@ -3,6 +3,7 @@ import { errorResponse, validationErrorResponse } from '../utils/errors.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { subscriptionLimitCheck } from '../utils/subscription.js';
+import { distributeAmount } from '../utils/settle.js';
 import { z } from 'zod';
 
 async function updateApprovalStatus(db, requestId, user, status, review_note) {
@@ -94,19 +95,6 @@ export function registerApprovalRoutes(app) {
       if (activeMembers.length < 1) return errorResponse(c, 'INVALID_INPUT', { message: 'Need at least 1 active partner to settle' });
 
       const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
-      const distributeAmount = (total, mbrs, getWeight) => {
-        const totalPaise = Math.round(total * 100);
-        const weights = mbrs.map(getWeight);
-        const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
-        let distributed = 0;
-        const result = {};
-        mbrs.forEach((m, i) => {
-          const sharePaise = i < mbrs.length - 1 ? Math.floor(totalPaise * weights[i] / weightSum) : totalPaise - distributed;
-          result[m.id] = sharePaise / 100;
-          distributed += sharePaise;
-        });
-        return result;
-      };
 
       const balances = {};
       allMembers.forEach(m => { balances[m.id] = 0; });

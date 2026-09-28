@@ -1,4 +1,5 @@
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { distributeAmount } from '../../utils/settle.js';
 import { CacheService } from '../../utils/cache-service.js';
 import { errorResponse } from '../../utils/errors.js';
 
@@ -20,19 +21,6 @@ export async function calculateSettlementsHandler(c) {
   const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
   const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
 
-  const distributeAmount = (total, mbrs, getWeight) => {
-    const totalPaise = Math.round(total * 100);
-    const weights = mbrs.map(getWeight);
-    const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
-    let distributed = 0;
-    const result = {};
-    mbrs.forEach((m, i) => {
-      const sharePaise = i < mbrs.length - 1 ? Math.floor(totalPaise * weights[i] / weightSum) : totalPaise - distributed;
-      result[m.id] = sharePaise / 100;
-      distributed += sharePaise;
-    });
-    return result;
-  };
 
   let income = 0, expense = 0;
   const balances = {};

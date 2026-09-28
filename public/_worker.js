@@ -5,6 +5,7 @@ import { securityHeaders } from './modules/utils/security-headers.js';
 import { rateLimitMiddleware, orgRateLimitMiddleware } from './modules/middleware/rate-limit.js';
 import { validateEnv } from './modules/utils/env-validate.js';
 import { captureException } from './modules/utils/sentry.js';
+import { distributeAmount } from './modules/utils/settle.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerComplianceRoutes } from './modules/compliance/routes.js';
 import { registerApprovalRoutes } from './modules/approvals/routes.js';
@@ -232,19 +233,6 @@ export default {
             if (activeMembers.length < 1) continue;
 
             const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
-                  const distributeAmount = (total, mbrs, getWeight) => {
-              const totalPaise = Math.round(total * 100);
-              const weights = mbrs.map(getWeight);
-              const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
-              let distributed = 0;
-              const result = {};
-              mbrs.forEach((m, i) => {
-                const sharePaise = i < mbrs.length - 1 ? Math.floor(totalPaise * weights[i] / weightSum) : totalPaise - distributed;
-                result[m.id] = sharePaise / 100;
-                distributed += sharePaise;
-              });
-              return result;
-            };
 
             const balances = {};
             allM.forEach(m => { balances[m.id] = 0; });

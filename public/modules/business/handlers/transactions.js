@@ -7,6 +7,7 @@ import { TransactionSchema } from "../../utils/schemas.js";
 import { toPaise } from '../../utils/crypto.js';
 import { updateDynamicOwnership } from '../../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
+import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
 
 export async function getTransactionsHandler(c) {
   const orgId = c.get('organizationId');
@@ -85,10 +86,10 @@ export async function createTransactionHandler(c) {
 
     await logAudit(c, 'create', 'transaction', data.id, null, txnData);
     if (parsed.type !== 'settlement') {
-      await checkBudgetsAfterTransaction(c.env, orgId, parsed).catch(() => {});
+      await checkBudgetsAfterTransaction(orgId, parsed.type, parsed.amount || parsed.revenue_amount || 0, parsed.partner_id, db).catch(() => {});
     }
 
-    await updateDynamicOwnership(c, orgId, data).catch(() => {});
+    await updateDynamicOwnership(orgId, db).catch(() => {});
     return c.json(data, 201);
   } catch (e) {
     if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
