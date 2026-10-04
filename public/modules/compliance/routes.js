@@ -15,6 +15,7 @@ import {
 } from './handlers/gst.js';
 import { generateInvoiceHandler, getInvoiceJsonHandler } from './handlers/invoices.js';
 import { createTdsEntryHandler, getTdsEntriesHandler } from './handlers/tds.js';
+import { getForm26QHandler } from './handlers/form26q.js';
 import {
   getDeprecatedOrgHandler,
   getLegacyTransactionsHandler,
@@ -64,6 +65,9 @@ export function registerComplianceRoutes(app) {
 
   app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createTdsEntryHandler);
   app.get('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getTdsEntriesHandler);
+
+  // Generates the quarterly 26Q statement (JSON / CSV / print). Does not file it.
+  app.get('/api/v1/organizations/:org_id/reports/tax/26q', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getForm26QHandler);
 
   app.get('/api/businesses/:businessId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getDeprecatedOrgHandler);
   app.get('/api/businesses/:businessId/transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getLegacyTransactionsHandler);

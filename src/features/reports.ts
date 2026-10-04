@@ -50,6 +50,24 @@ export function initReportListeners() {
   document.getElementById('export-gstr1-json-btn')?.addEventListener('click', () => exportGstr1('json'));
   document.getElementById('export-gstr1-csv-btn')?.addEventListener('click', () => exportGstr1('csv'));
   document.getElementById('export-gstr3b-btn')?.addEventListener('click', () => exportGstr3b());
+
+  // 26Q FY dropdown. Not the shared .gstr-year-select class: that one lists
+  // calendar years, while the API takes the year the FY *starts* in.
+  const form26qFy = document.getElementById('form26q-fy') as HTMLSelectElement | null;
+  if (form26qFy) {
+    const now = new Date();
+    const currentFyStart = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    for (let y = currentFyStart; y >= currentFyStart - 5; y--) {
+      const opt = document.createElement('option');
+      opt.value = String(y);
+      opt.textContent = `${y}-${String(y + 1).slice(-2)}`;
+      if (y === currentFyStart) opt.selected = true;
+      form26qFy.appendChild(opt);
+    }
+  }
+  document.getElementById('export-form26q-json-btn')?.addEventListener('click', () => exportForm26Q('json'));
+  document.getElementById('export-form26q-csv-btn')?.addEventListener('click', () => exportForm26Q('csv'));
+  document.getElementById('print-form26q-btn')?.addEventListener('click', () => exportForm26Q('print'));
 }
 
 export async function loadReport() {
@@ -213,6 +231,76 @@ export async function exportGstr3b() {
   } finally {
     setLoading(false);
   }
+}
+
+/**
+ * Form 26Q quarterly statement: shows the totals and warnings, then hands back
+ * the requested file. This generates a statement for the user to upload on the
+ * TRC portal — it does not file anything.
+ */
+async function exportForm26Q(format: 'json' | 'csv' | 'print') {
+  const organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) return;
+  const fy = (document.getElementById('form26q-fy') as HTMLSelectElement)?.value;
+  const quarter = (document.getElementById('form26q-quarter') as HTMLSelectElement)?.value || '1';
+  if (!fy) { showToast('Select a financial year', 'error'); return; }
+  const endpoint = `/v1/organizations/${organizationId}/reports/tax/26q?fy=${fy}&quarter=${quarter}`;
+
+  try {
+    setLoading(true);
+    const statement: any = await api.get(endpoint);
+    renderForm26Q(statement);
+
+    const filename = `Form26Q-${statement.period.fy}-Q${quarter}`;
+    if (format === 'json') {
+      downloadBlob(new Blob([JSON.stringify(statement, null, 2)], { type: 'application/json' }), `${filename}.json`);
+    } else {
+      const raw = await api.getRaw(`${endpoint}&format=${format}`);
+      const blob = await raw.blob();
+      if (format === 'csv') {
+        downloadBlob(blob, `${filename}.csv`);
+      } else {
+        window.open(URL.createObjectURL(blob), '_blank');
+      }
+    }
+    showToast(`Form 26Q statement (${statement.period.fy} Q${quarter}) generated — not filed`, 'success');
+  } catch (err: any) {
+    showToast(err.message || 'Failed to generate the 26Q statement', 'error');
+  } finally {
+    setLoading(false);
+  }
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function renderForm26Q(statement: any) {
+  const box = document.getElementById('form26q-result');
+  if (!box) return;
+  const line = (label: string, value?: string, dim = false) =>
+    el('div', { className: 'tax-line-item', style: dim ? 'color:var(--mutedForeground);font-size:0.75rem;' : '' },
+      el('span', { text: label }), el('span', { text: value ?? '' }));
+
+  box.style.display = 'block';
+  box.replaceChildren(
+    line(
+      `${statement.period.fy} Q${statement.period.quarter} (${statement.period.startDate} to ${statement.period.endDate})`,
+      `${statement.annexureB.length} deductee${statement.annexureB.length === 1 ? '' : 's'}`
+    ),
+    line('Amount paid (GST-exclusive)', formatMoney(statement.totals.amountPaidPaise / 100)),
+    line('TDS deducted', formatMoney(statement.totals.tdsDeductedPaise / 100)),
+    line('TDS deducted but not deposited', formatMoney(statement.totals.tdsNotDepositedPaise / 100)),
+    // Warnings change what can actually be filed (a missing PAN will not match on
+    // the portal), so they are shown rather than buried in the file.
+    ...(statement.warnings || []).map((w: string) => line(w, '', true)),
+    line('Statement only — not filed with the TRC. Review with your tax professional before uploading.', '', true),
+  );
 }
 
 export async function exportArchive() {
