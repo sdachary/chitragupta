@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "wrangler pages dev dist",
     "deploy": "wrangler pages deploy dist",
-    "prebuild": "npm install",
     "lint": "eslint .",
     "build:worker": "esbuild public/_worker.js --bundle --outfile=dist/_worker.js --platform=browser --format=esm --external:cloudflare:*",
     "build": "vite build && npm run build:worker",

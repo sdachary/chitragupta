@@ -205,11 +205,13 @@ the shape.
 
 1. **26Q needs a CA review** before it is claimed anywhere public. See above.
 
-2. **`prebuild` is broken.** `npm run build` runs `prebuild` → `npm install`, which fails
-   with `EALLOWSCRIPTS` / "--allow-scripts is not allowed in project-scoped installs".
-   This predates the audit and **will affect Cloudflare Pages deploys**. Worked around
-   locally with `npx vite build && npm run build:worker`. Needs a real fix before the
-   next deploy.
+2. ~~**`prebuild` is broken.**~~ **Fixed.** `prebuild` ran `npm install` as a build
+   step, which re-enters npm's install path and trips `EALLOWSCRIPTS` ("--allow-scripts
+   is not allowed in project-scoped installs"). It was also redundant — the deploy
+   platform installs dependencies itself, so running install as a hook before build
+   accomplishes nothing except the failure. Removed from `package.json`.
+   `npm run build` now completes, which is what Cloudflare Pages runs. Present since the
+   initial commit, so this was going to fail on the next Pages deploy.
 
 3. **Signup has no age verification and no email verification.** `signup.html` collects
    name, business name, email, password, consent, and a honeypot. There is no confirm
@@ -254,6 +256,5 @@ class of drift returning.
 - Did not widen the `tds_tracking` section CHECK constraint to 194D / 194G / 194.
 - Did not add age verification or email verification.
 - Did not rewrite the settlement test.
-- Did not fix the broken `prebuild`.
 - Did not apply any migration to any database.
 - Did not invent customers, testimonials, or compliance guarantees.
