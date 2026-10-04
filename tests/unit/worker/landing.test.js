@@ -116,7 +116,13 @@ describe('landing-page claims', () => {
     expect(html).not.toContain('Join businesses');
   });
 
-  it('drops the unimplemented Form 26Q claim', () => {
+  it('does not claim Form 26Q on the landing page', () => {
+    // A 26Q statement generator now ships, but it is not portal-ready: Annexure A
+    // has no challan table behind it, so BSR code and challan date are blank, and
+    // no CA has checked a single row against a filed return. Claiming it here
+    // would be the exact failure this audit exists to prevent — the claim is
+    // what was wrong before, and building the code is not by itself a licence to
+    // advertise it. Lift this when a CA has validated a real export.
     expect(html).not.toContain('26Q');
   });
 

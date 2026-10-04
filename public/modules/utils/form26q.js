@@ -157,6 +157,21 @@ export function buildForm26Q(rows, { fyStartYear, quarter, deductor = {} } = {})
   if (undated) warnings.push(`${undated} entr${undated === 1 ? 'y has' : 'ies have'} no creation date and could not be placed in a quarter.`);
   if (noPan.size) warnings.push(`No PAN/TAN recorded for ${[...noPan].join(', ')}. Form 26Q identifies deductees by PAN, so these entries will not match on the portal.`);
 
+  // The two structural gaps, stated in the output rather than only in a source
+  // comment. Both are properties of the schema, not of this quarter's data, so
+  // they are always true — which means they belong in the document the user
+  // takes to their CA, not in a conditional.
+  warnings.push(
+    'Annexure A is grouped on the certificate number you typed, not on a bank challan. '
+    + 'Challan date, BSR code and payment bank account are blank because Chitragupta '
+    + 'does not store challans. Fill these from your bank or TRC challan receipts before filing.',
+  );
+  warnings.push(
+    'Entries are placed in a quarter by the date the TDS record was created, not by the '
+    + 'date of the underlying payment. A deduction recorded after a quarter closes will '
+    + 'land in the wrong quarter — check entries dated near a quarter boundary.',
+  );
+
   const bySection = [...sections.entries()].sort(([a], [b]) => a.localeCompare(b));
   const annexureA = [];
   const annexureB = [];

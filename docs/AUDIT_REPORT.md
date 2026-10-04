@@ -71,8 +71,21 @@ can see why nothing was deducted.
 Removed from the landing page. The owner chose to narrow rather than drop it: a **26Q
 statement generator** — quarterly challan-wise and deductee-wise data derived from the
 existing `tds_tracking` records, exportable for upload on the TRC portal. Filing to the
-portal is not buildable here; it needs portal login and a DSC. In flight on
-`feature/form-26q`.
+portal is not buildable here; it needs portal login and a DSC. Merged; see "Form 26Q —
+what it is and is not" below.
+
+### 8. Free trials never expired.
+
+`businesses` had no `trial_end` column at all, so a FREE organisation stayed free
+forever. `subscriptionBlockReason()` now enforces 14 days **or** the 100-transaction
+cap on the write path, and reads and exports stay open. The gate fails open on a DB
+error — a database hiccup must not lock a paying merchant out of their books.
+Migration `supabase/migrations/20261004001_trial_14_days.sql` adds the column and
+backfills existing FREE orgs; **not yet applied**, runbook in `docs/APPLY_MIGRATIONS.md`.
+
+The backfill is not optional in that migration. A NULL `trial_end` reads as "no expiry",
+which is the bug being fixed — so skipping it would re-grant a permanent trial to every
+organisation that exists today while shipping the gate meant to close it.
 
 ### 5. Landing sample invoice did not match the product's arithmetic.
 
@@ -143,10 +156,54 @@ it was left alone because it is not a correctness bug in the product.
 
 ---
 
+## Form 26Q — what it is and is not
+
+Merged on `audit/client-ready`. The name hides a trap: "26Q support" can mean four
+different products, and this is one of them.
+
+| | What it is | Who files | Built? |
+|---|---|---|---|
+| **Form 26Q** | Quarterly return for TDS **you deducted** | Deductor → TRC | Data prep: yes. Filing: no |
+| **Form 16A** | Annual TDS certificate the **payee** uses | Deductor → payee | No — needs a year of payee data |
+| **26AS** | Government's record of what was deducted *about you* | Nobody, you download it | Reconciliation view only |
+
+What ships: a statement generator taking `tds_tracking` rows for a quarter, grouped by
+section, producing Annexure A (payment-wise) and Annexure B (deductee-wise), exported as
+JSON / CSV / print. Integer paise throughout.
+
+**The gap that matters: Annexure A is not challan-wise, and cannot be with the current
+schema.** There is no `challans` table anywhere in the database, so `paymentBankAccount`,
+`challanDate` and `bsrCode` are always null. It groups on `certificate_no`, which is a
+number the user typed, not a receipt they hold. A CA sees blank challan columns and it
+cannot be uploaded to the TRC. Both this and the quarter-attribution caveat below are now
+emitted as unconditional warnings **in the exported statement**, not just in source
+comments — they are properties of the schema, so they are true on every run, and they
+belong in the document the user hands to their CA.
+
+Two more:
+
+- Quarter attribution keys on `tds_tracking.created_at`, not the date of the underlying
+  payment. Record a deduction in April for a March invoice and it lands in Q1, not Q4.
+  This is the most likely source of a wrong quarter and there is no deduction-date column.
+- The `tds_tracking` CHECK constraint permits only 194J, 194H, 194C, 194I, 194DA and
+  other. **194G (commission), 194D (insurance) and 194 (dividends) cannot be recorded
+  at all**, so they cannot appear on a return this generates.
+- No filed 26Q has ever been checked against this output. The field sets are a proposal.
+
+**Before any 26Q marketing claim: have a CA who files 26Q for real clients check a CSV
+export against a return they have filed.** One conversation converts this from
+"unverified" into either "ship it" or a list of what is wrong. No amount of further code
+substitutes for that.
+
+Making Annexure A real needs a `challans` table (BSR code, bank account, challan no,
+date, amount) plus an entry UI — roughly a day, but only worth it after the CA confirms
+the shape.
+
+---
+
 ## Open items
 
-1. **26Q statement generator** — in flight on `feature/form-26q`. Owner decision
-   2026-10-04: generate the statement, do not attempt TRC filing.
+1. **26Q needs a CA review** before it is claimed anywhere public. See above.
 
 2. **`prebuild` is broken.** `npm run build` runs `prebuild` → `npm install`, which fails
    with `EALLOWSCRIPTS` / "--allow-scripts is not allowed in project-scoped installs".
@@ -162,18 +219,24 @@ it was left alone because it is not a correctness bug in the product.
 
 4. **`tests/unit/worker/settlement.test.js`** should import the real module (above).
 
-5. **Annual price** — `PRICING.annualPrice` is `null` and renders "Pricing announced
-   soon". Confirm or leave.
+5. **The trial migration is unapplied.** `20261004001_trial_14_days.sql`. Until it runs,
+   the 14-day gate reads no column and FREE organisations still never expire. Check the
+   `already_expired` count in `docs/APPLY_MIGRATIONS.md` before committing.
+
+6. **Paid activation has not been walked end to end.** Nobody has run signup → first
+   transaction → payment → access. If `subscription_tier` fails to flip after the owner
+   verifies a manual payment, the client stays locked out on a paid plan. This is the
+   highest-risk untested path in the product.
 
 ---
 
 ## Verification
 
 ```
-npm run test:unit      155 passed (11 suites)
+npm run test:unit      180 passed (13 suites)
 npm run test:frontend  5 passed
 npx eslint .           0 errors (141 pre-existing warnings, none in touched files)
-npx vite build         OK, dist/index.html 28.65 kB
+npx vite build         OK
 npm run build:worker   OK
 ```
 
@@ -186,8 +249,11 @@ class of drift returning.
 
 ## What I did not do
 
-- Did not implement Form 26Q filing.
+- Did not implement Form 26Q filing, Form 16A, or 26AS reconciliation.
+- Did not add a `challans` table, so Annexure A stays structurally incomplete.
+- Did not widen the `tds_tracking` section CHECK constraint to 194D / 194G / 194.
 - Did not add age verification or email verification.
 - Did not rewrite the settlement test.
 - Did not fix the broken `prebuild`.
+- Did not apply any migration to any database.
 - Did not invent customers, testimonials, or compliance guarantees.

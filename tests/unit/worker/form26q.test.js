@@ -140,6 +140,20 @@ describe('section grouping', () => {
     expect(ANNEXURE_A_FIELDS).toEqual(Object.keys(stmt.annexureA[0]));
     expect(ANNEXURE_B_FIELDS).toEqual(Object.keys(stmt.annexureB[0]));
   });
+
+  it('states in the output that Annexure A has no challan data behind it', () => {
+    // The single most likely way this export gets filed wrong: a CA trusts the
+    // blank BSR/challan columns to mean "nothing was deposited", rather than
+    // "we have no challan table". These two warnings go in the document the
+    // user hands to their CA, so they must be unconditional.
+    const stmt = build([entry()]);
+    const text = stmt.warnings.join(' ');
+    expect(text).toContain('BSR code');
+    expect(text).toContain('does not store challans');
+    expect(text).toContain('date of the underlying payment');
+    // Present even on a clean quarter with no missing PAN and nothing undated.
+    expect(stmt.warnings).toHaveLength(2);
+  });
 });
 
 describe('not-deducted / not-deposited', () => {
