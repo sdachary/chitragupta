@@ -121,21 +121,18 @@ export const OrgGstConfigSchema = z.object({
   is_registered: z.boolean().optional()
 });
 
-export const TDS_RATES = {
-  '194J': { label: 'Professional Fees', rate: 10 },
-  '194H': { label: 'Commission / Brokerage', rate: 5 },
-  '194C': { label: 'Contract Payments', rate: 2 },
-  '194I': { label: 'Rent', rate: 10 },
-  '194DA': { label: 'Life Insurance', rate: 5 },
-  'other': { label: 'Other', rate: 10 }
-};
+// Section rates live in utils/tax.js so the handlers and the tests share one
+// definition. Re-exported for callers that already import them from here.
+export { TDS_RATES } from './tax.js';
 
 export const TdsSchema = z.object({
   transaction_id: z.string().uuid('Invalid transaction ID'),
   recipient_name: z.string().min(1, 'Recipient name required'),
   recipient_tan: z.string().optional(),
   amount: z.number().positive('Amount must be positive'),
-  tds_rate: z.number().min(0).max(100).default(10),
+  // Left undefined when the user did not pick a rate, so the section rate and
+  // the s.194J threshold can apply. A `.default(10)` would silently force 10%.
+  tds_rate: z.number().min(0).max(100).optional(),
   certificate_no: z.string().optional(),
   filing_period: z.string().optional(),
   section_code: z.enum(['194J', '194H', '194C', '194I', '194DA', 'other']).default('other')

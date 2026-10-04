@@ -11,6 +11,28 @@
   -webkit-font-feature-settings: 'liga';
 }
 
+/* Inline SVG replacement for the Material ligatures.
+   A ligature renders as the raw word ("receipt_long") whenever the font request
+   is slow or blocked, so landing-page icons are inline SVG instead. Same 1em box
+   as .material-icons-round so existing font sizes keep working. */
+.icon {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: -0.125em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
 /* === LAYOUT === */
 .app-container {
   display: flex;

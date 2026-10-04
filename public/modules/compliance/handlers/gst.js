@@ -3,6 +3,7 @@ import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { GstConfigSchema, OrgGstConfigSchema } from "../../utils/schemas.js";
+import { taxOnPaise } from '../../utils/tax.js';
 const DEFAULT_HSN_CODES = {
   '9971': { description: 'Financial and related services', rate: 18 },
   '9972': { description: 'Real estate services', rate: 18 },
@@ -25,12 +26,16 @@ function getQuarterDates(quarter, year) {
   return quarters[quarter] || quarters[1];
 }
 
+// Integer paise throughout. The previous float version split an odd tax amount
+// into two halves that no longer re-added to the tax.
 function calculateGST(amount, rate, isInterState = false) {
-  const taxAmount = amount * (rate / 100);
-  if (isInterState) {
-    return { cgst: 0, sgst: 0, igst: taxAmount, totalTax: taxAmount };
-  }
-  return { cgst: taxAmount / 2, sgst: taxAmount / 2, igst: 0, totalTax: taxAmount };
+  const t = taxOnPaise(Math.round(amount * 100), rate, isInterState ? 'inter' : 'intra');
+  return {
+    cgst: t.cgstPaise / 100,
+    sgst: t.sgstPaise / 100,
+    igst: t.igstPaise / 100,
+    totalTax: t.totalTaxPaise / 100,
+  };
 }
 
 function getFilingDueDate(quarter, year) {

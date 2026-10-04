@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
-import { TDS_RATES, TdsSchema } from "../../utils/schemas.js";
+import { TdsSchema } from "../../utils/schemas.js";
+import { calculateTdsPaise } from '../../utils/tax.js';
 
 export async function createTdsEntryHandler(c) {
   try {
@@ -10,8 +11,30 @@ export async function createTdsEntryHandler(c) {
     const body = TdsSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const effectiveRate = body.tds_rate !== 10 ? body.tds_rate : (TDS_RATES[body.section_code]?.rate || 10);
-    const tdsAmount = body.amount * (effectiveRate / 100);
+    // The 194J threshold is annual and aggregate per payee, so it needs the
+    // running total for this recipient in this financial year.
+    let fyTotalPaidPaise = 0;
+    if (body.section_code === '194J' && body.recipient_tan) {
+      const { data: prior } = await db
+        .from('tds_tracking')
+        .select('amount_paise, filing_period')
+        .eq('organization_id', orgId)
+        .eq('recipient_tan', body.recipient_tan);
+      const fy = body.filing_period || '';
+      fyTotalPaidPaise = (prior || [])
+        .filter((r) => !fy || r.filing_period === fy)
+        .reduce((s, r) => s + Number(r.amount_paise || 0), 0);
+    }
+
+    // `amount` is the GST-exclusive value of the supply, per s.2(7).
+    const taxablePaise = Math.round(body.amount * 100);
+    const { rate: effectiveRate, amountPaise: tdsAmountPaise, notes } = calculateTdsPaise({
+      taxablePaise,
+      sectionCode: body.section_code,
+      ratePercent: body.tds_rate,
+      fyTotalPaidPaise: fyTotalPaidPaise + taxablePaise,
+    });
+    const tdsAmount = tdsAmountPaise / 100;
 
     const { data, error } = await db.from('tds_tracking').insert({
       organization_id: orgId,
@@ -21,11 +44,12 @@ export async function createTdsEntryHandler(c) {
       amount: body.amount,
       tds_rate: effectiveRate,
       tds_amount: tdsAmount,
-      amount_paise: Math.round(body.amount * 100),
-      tds_amount_paise: Math.round(tdsAmount * 100),
+      amount_paise: taxablePaise,
+      tds_amount_paise: tdsAmountPaise,
       certificate_no: body.certificate_no,
       filing_period: body.filing_period,
-      section_code: body.section_code
+      section_code: body.section_code,
+      notes: notes.length ? notes.join(' ') : null
     }).select().single();
     if (error) throw error;
     try { await logAudit(c, 'create', 'tds_entry', data.id, null, data); } catch { /* best-effort audit */ }
