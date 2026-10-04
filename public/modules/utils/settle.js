@@ -5,8 +5,20 @@
 // so do NOT merge the callers without a product decision. See TASKS.md.
 export const distributeAmount = (total, mbrs, getWeight) => {
   const totalPaise = Math.round(total * 100);
-  const weights = mbrs.map(getWeight);
-  const weightSum = weights.reduce((a, b) => a + b, 0) || mbrs.length;
+  // All-zero weights means every member is being called equally — fall back to an
+  // even split. It has to fall back on the WEIGHTS, not on the divisor: the old
+  // code did `weightSum || mbrs.length` and left the weights at zero, so it
+  // divided the total by the member count and then multiplied by 0 for every
+  // member. The result was the entire amount landing on the last member.
+  // Unreachable from today's three callers (all guard on activeOwnershipTotal > 0),
+  // but a silent total-loss for one partner is not the kind of bug to leave in a
+  // money function waiting for the fourth caller.
+  let weights = mbrs.map(getWeight);
+  let weightSum = weights.reduce((a, b) => a + b, 0);
+  if (weightSum === 0) {
+    weights = weights.map(() => 1);
+    weightSum = mbrs.length;
+  }
   let distributed = 0;
   const result = {};
   mbrs.forEach((m, i) => {

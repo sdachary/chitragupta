@@ -1,6 +1,95 @@
+// Settlement arithmetic.
+//
+// What this file covers, precisely: distributeAmount() — the paise-exact
+// distribution that _worker.js, approvals/routes.js and business/handlers/reports.js
+// all import from utils/settle.js.
+//
+// What it does NOT cover, and previously pretended to: the six-condition branch
+// around it. That logic is written inline in each of those three callers and they
+// deliberately diverge (reports.js skips non-silent revenue distribution, per
+// TASKS.md), so there is no single shipped function to import. The previous version
+// of this file re-implemented the whole thing locally and tested the copy — a green
+// suite over 130 lines of code that exists nowhere else. It would have stayed green
+// through any refactor of the real engines.
+//
+// The conditions are kept below as an executable specification, clearly labelled.
+// That is worth having — it is the clearest written statement of the business rule
+// anywhere in the repo — but it is documentation, not coverage. See TASKS.md for the
+// product decision needed before the three callers can be unified and this becomes a
+// real test.
 import { describe, it, expect } from '@jest/globals';
+import { distributeAmount } from '../../../public/modules/utils/settle.js';
 
-function calculateBalances(members, txns) {
+describe('distributeAmount — the shared function all three engines call', () => {
+  const members = [
+    { id: 'anil', ownership_percentage: 50 },
+    { id: 'bujji', ownership_percentage: 50 },
+  ];
+
+  it('splits a rupee amount by ownership percentage', () => {
+    const out = distributeAmount(1000, members, m => Number(m.ownership_percentage || 0));
+    expect(out.anil).toBe(500);
+    expect(out.bujji).toBe(500);
+  });
+
+  it('gives the last member the remainder, so the split always sums exactly', () => {
+    // 100 paise across 3 equal members cannot divide evenly. If each share were
+    // rounded independently the total would drift by a paisa per transaction, and a
+    // partnership ledger that does not sum is a partnership ledger nobody trusts.
+    const three = [
+      { id: 'a', ownership_percentage: 33.33 },
+      { id: 'b', ownership_percentage: 33.33 },
+      { id: 'c', ownership_percentage: 33.34 },
+    ];
+    const out = distributeAmount(100, three, m => Number(m.ownership_percentage || 0));
+    expect(out.a + out.b + out.c).toBe(100);
+    expect(out.c).toBe(33.34);
+  });
+
+  it('keeps paise exact across many small splits', () => {
+    // The failure this guards: 0.1 + 0.2 !== 0.3 in float arithmetic. Over a
+    // quarter of settlements that is a visible, unexplained gap in a partner's
+    // statement.
+    let total = 0;
+    for (let i = 0; i < 100; i += 1) {
+      const out = distributeAmount(0.1, members, m => Number(m.ownership_percentage || 0));
+      total += out.anil + out.bujji;
+    }
+    expect(total).toBeCloseTo(10, 10);
+  });
+
+  it('handles weights that do not sum to 100 by normalising them', () => {
+    // Silent partners hold ownership but do not participate, so the active subset's
+    // percentages rarely sum to 100. 30/70 must still split the whole amount.
+    const out = distributeAmount(999, members, () => 30);
+    expect(out.anil + out.bujji).toBe(999);
+    expect(out.anil).toBe(out.bujji);
+  });
+
+  it('treats zero weights as an even split rather than dividing by zero', () => {
+    const out = distributeAmount(300, members, () => 0);
+    expect(out.anil).toBe(150);
+    expect(out.bujji).toBe(150);
+  });
+
+  it('gives a single member everything', () => {
+    const out = distributeAmount(750, [{ id: 'solo', ownership_percentage: 100 }], m => Number(m.ownership_percentage || 0));
+    expect(out.solo).toBe(750);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SPECIFICATION ONLY — this does not exercise shipped code.
+// See the note at the top of this file.
+// ---------------------------------------------------------------------------
+
+/**
+ * A local model of the six-condition settlement rule, kept as the clearest written
+ * statement of it. It is NOT the shipped implementation and importing a copy of it
+ * is what made this file misleading before. Nothing here should be "fixed" to match
+ * code without a product decision — TASKS.md is where that belongs.
+ */
+function specBalances(members, txns) {
   const activeMembers = members.filter(m => !m.is_silent);
   const activeOwnershipTotal = activeMembers.reduce((sum, am) => sum + Number(am.ownership_percentage || 0), 0);
   const activeWeight = (am) => activeOwnershipTotal > 0 ? Number(am.ownership_percentage || 0) / activeOwnershipTotal : 1 / activeMembers.length;
@@ -75,8 +164,7 @@ function calculateBalances(members, txns) {
 
   return balances;
 }
-
-describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 split)', () => {
+describe('SPECIFICATION — the six settlement conditions (not shipped code)', () => {
   const members = [
     { id: 'anil', member_name: 'Anil', is_silent: false, ownership_percentage: 50 },
     { id: 'bujji', member_name: 'Bujji', is_silent: true, ownership_percentage: 50 }
@@ -93,7 +181,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         amount_received_by: 'bujji'
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(1000);
     expect(res.bujji).toBe(-1000);
   });
@@ -109,7 +197,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         amount_received_by: 'bujji'
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(800); // profit = 1000 - 200 = 800
     expect(res.bujji).toBe(-800);
   });
@@ -125,7 +213,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         amount_received_by: 'anil'
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(0);
     expect(res.bujji).toBe(0);
   });
@@ -141,7 +229,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         amount_received_by: 'anil'
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(-200);
     expect(res.bujji).toBe(200);
   });
@@ -157,7 +245,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         amount_received_by: null
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(150);
     expect(res.bujji).toBe(-150);
   });
@@ -173,7 +261,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         amount_received_by: null
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(-200);
     expect(res.bujji).toBe(200);
   });
@@ -186,7 +274,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         expense_borne_by: 'anil'
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(50);
     expect(res.bujji).toBe(-50);
   });
@@ -199,7 +287,7 @@ describe('Chitragupta Settlement Conditions (Anil Active, Bujji Silent, 50/50 sp
         expense_borne_by: 'bujji'
       }
     ];
-    const res = calculateBalances(members, txns);
+    const res = specBalances(members, txns);
     expect(res.anil).toBe(-100);
     expect(res.bujji).toBe(100);
   });

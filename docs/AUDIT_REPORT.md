@@ -126,14 +126,24 @@ phones. Removed.
 
 ## Structural issue worth fixing
 
-`tests/unit/worker/settlement.test.js` **re-implements the partner-split logic inline**
-rather than importing `public/modules/utils/settle.js`. So the tests prove that a copy of
-the logic is correct, not that the shipped function is. That is a green suite over a
-possible bug.
+`tests/unit/worker/settlement.test.js` **re-implemented the partner-split logic inline**
+rather than importing `public/modules/utils/settle.js`, so it proved a copy of the logic
+correct rather than the shipped function — and would have stayed green through any
+refactor of the real code. It now imports `distributeAmount`, which is the piece all
+three settlement engines actually share, and the six-condition model is kept clearly
+labelled as a specification rather than coverage. That is the honest split: there is no
+single shipped function for the branch logic, because `_worker.js`,
+`approvals/routes.js` and `business/handlers/reports.js` each write it inline and
+deliberately diverge (see `TASKS.md`). Unifying them is a product decision, not a
+refactor.
 
-The logic itself is fine — `distributeAmount` is paise-exact and has no float drift.
-The problem is purely that the test does not call it. This should be the next change;
-it was left alone because it is not a correctness bug in the product.
+**Writing that import found a real bug in `distributeAmount`.** Its zero-weight guard
+read `weightSum || mbrs.length` and left the individual weights at zero — so it divided
+the total by the member count and then multiplied by zero for every member, landing the
+entire amount on the last partner. Unreachable from the three current callers, since all
+of them guard on `activeOwnershipTotal > 0` first, but a silent total-loss for one
+partner is not something to leave in a money function waiting for the fourth caller. It
+now falls back on the weights themselves.
 
 ---
 
@@ -219,8 +229,6 @@ the shape.
    truthful because no card is collected, but the trial start trigger the pricing copy
    implies — email verification — does not exist yet. Plan Phase 3.6, not started.
 
-4. **`tests/unit/worker/settlement.test.js`** should import the real module (above).
-
 5. **The trial migration is unapplied.** `20261004001_trial_14_days.sql`. Until it runs,
    the 14-day gate reads no column and FREE organisations still never expire. Check the
    `already_expired` count in `docs/APPLY_MIGRATIONS.md` before committing.
@@ -235,7 +243,7 @@ the shape.
 ## Verification
 
 ```
-npm run test:unit      180 passed (13 suites)
+npm run test:unit      186 passed (13 suites)
 npm run test:frontend  5 passed
 npx eslint .           0 errors (141 pre-existing warnings, none in touched files)
 npx vite build         OK
@@ -255,6 +263,5 @@ class of drift returning.
 - Did not add a `challans` table, so Annexure A stays structurally incomplete.
 - Did not widen the `tds_tracking` section CHECK constraint to 194D / 194G / 194.
 - Did not add age verification or email verification.
-- Did not rewrite the settlement test.
 - Did not apply any migration to any database.
 - Did not invent customers, testimonials, or compliance guarantees.
