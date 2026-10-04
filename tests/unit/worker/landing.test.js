@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { taxOnPaise, calculateTdsPaise, formatPaise } from '../../../public/modules/utils/tax.js';
-import { PRICING, TRIAL_DAYS, annualBlock } from '../../../src/pricing.ts';
+import { PRICING, TRIAL_DAYS, TRIAL_TRANSACTION_LIMIT, annualBlock } from '../../../src/pricing.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(resolve(here, '../../../index.html'), 'utf8');
@@ -150,10 +150,25 @@ describe('landing-page pricing', () => {
     }
   });
 
-  it('renders the annual block as announced-soon until the owner confirms', () => {
-    expect(PRICING.annualPrice).toBeNull();
-    expect(annualBlock().available).toBe(false);
+  it('renders the annual plan at ten months for twelve', () => {
+    // Owner decision 2026-10-04: pay for 10 months, 2 free.
+    expect(PRICING.monthlyPrice).toBe(999);
+    expect(PRICING.annualPrice).toBe(PRICING.monthlyPrice * 10);
+    expect(PRICING.annualPrice).toBe(9990);
+    expect(annualBlock().available).toBe(true);
+    expect(annualBlock().label).toBe('₹9,990/year');
+    expect(annualBlock().note).toContain('2 months free');
     expect(html).toContain('id="annual-price"');
+  });
+
+  it('states the trial limit instead of claiming no caps', () => {
+    // "No tiers, no transaction caps" stopped being true when the FREE tier
+    // capped transactions at 100. The honest version names both limits.
+    expect(html).not.toMatch(/no transaction caps/i);
+    expect(TRIAL_DAYS).toBe(14);
+    expect(TRIAL_TRANSACTION_LIMIT).toBe(100);
+    expect(html).toContain(`Your trial runs ${TRIAL_DAYS} days or ${TRIAL_TRANSACTION_LIMIT} transactions`);
+    expect(html).toContain(`If you reach the ${TRIAL_TRANSACTION_LIMIT}-transaction limit first`);
   });
 
   it('has a demo contact CTA', () => {

@@ -73,25 +73,47 @@ export async function checkOrgLimit(env, orgId, resource) {
   }
 }
 
-async function checkSubscriptionStatus(env, orgId) {
+/**
+ * Returns null when the org may create new records, otherwise a human-readable
+ * reason. Reads and exports are not routed through here, which is what makes
+ * "your account goes read-only" true rather than "your account disappears".
+ */
+async function subscriptionBlockReason(env, orgId) {
   try {
     const db = getSupabaseAdmin(env) || getSupabase(env)
     const { data } = await db
       .from('businesses')
-      .select('subscription_status, subscription_period_end')
+      .select('subscription_status, subscription_period_end, subscription_tier, trial_end')
       .eq('id', orgId)
       .single()
-    if (!data) return true
+    if (!data) return null
 
-    if (data.subscription_status === 'canceled') return false
+    if (data.subscription_status === 'canceled') {
+      return 'Subscription is canceled. Please renew to continue.'
+    }
     if (data.subscription_status === 'past_due' &&
         data.subscription_period_end &&
-        new Date(data.subscription_period_end) < new Date()) return false
+        new Date(data.subscription_period_end) < new Date()) {
+      return 'Subscription is past_due. Please renew to continue.'
+    }
 
-    return true
+    // Owner decision 2026-10-04: the trial is 14 days or 100 transactions,
+    // whichever ends first. The 100 is enforced by checkOrgLimit below; this is
+    // the 14 days. Before this existed nothing expired a trial at all — a FREE
+    // organization stayed FREE forever, so the trial on the landing page never
+    // ended. Only FREE is gated: an admin applying a paid tier clears trial_end,
+    // and a paid org must never be expired by a stale trial date.
+    const tier = data.subscription_tier || 'FREE'
+    if (tier === 'FREE' && data.trial_end && new Date(data.trial_end) < new Date()) {
+      return 'Your 14-day trial has ended. Everything you have recorded stays readable and exportable — subscribe to keep recording new transactions.'
+    }
+
+    return null
   } catch (err) {
-    console.error('[subscription] checkSubscriptionStatus error:', err)
-    return true
+    // Fail open. A database hiccup must not lock a paying merchant out of their
+    // own ledger; the transaction cap below still applies either way.
+    console.error('[subscription] subscriptionBlockReason error:', err)
+    return null
   }
 }
 
@@ -99,10 +121,10 @@ export async function subscriptionLimitCheck(c, resource) {
   const orgId = c.get('organizationId')
   if (!orgId) return
 
-  const statusOk = await checkSubscriptionStatus(c.env, orgId)
-  if (!statusOk) {
+  const blockReason = await subscriptionBlockReason(c.env, orgId)
+  if (blockReason) {
     return c.json({
-      error: 'Subscription is past_due or canceled. Please renew to continue.',
+      error: blockReason,
       code: 'SUBSCRIPTION_INACTIVE',
     }, 403)
   }

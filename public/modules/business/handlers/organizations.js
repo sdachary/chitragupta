@@ -10,7 +10,7 @@ export async function getOrganizationsHandler(c) {
 
   const { data, error } = await db
     .from('business_members')
-    .select('*, business:business_id(id, name, status, subscription_tier, created_at, silent_partner_enabled, shop_enabled)')
+    .select('*, business:business_id(id, name, status, subscription_tier, trial_end, created_at, silent_partner_enabled, shop_enabled)')
     .eq('user_id', user.userId);
 
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
@@ -20,6 +20,7 @@ export async function getOrganizationsHandler(c) {
     name: m.business.name,
     status: m.business.status,
     subscriptionTier: m.business.subscription_tier,
+    trialEnd: m.business.trial_end || null,
     silentPartnerEnabled: m.business.silent_partner_enabled || false,
     shopEnabled: m.business.shop_enabled !== false,
     role: m.role,

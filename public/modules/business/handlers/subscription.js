@@ -39,7 +39,20 @@ export async function upgradeSubscriptionHandler(c) {
     if (currentTier === targetTier) return errorResponse(c, 'INVALID_INPUT', { message: `Already on ${targetTier} plan.` });
 
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { error } = await db.from('businesses').update({ subscription_tier: targetTier }).eq('id', orgId).select().single();
+    // Applying a paid tier clears trial_end so the 14-day trial gate in
+    // utils/subscription.js can never expire a paying account. Without this,
+    // upgrading and later downgrading back to FREE would land on an already
+    // expired trial date and lock the org out of writing immediately.
+    const patch = { subscription_tier: targetTier };
+    if (targetTier !== 'FREE') {
+      patch.trial_end = null;
+    } else if (!org.trial_end) {
+      // Downgrading to FREE with no trial window means "never expires", which is
+      // the exact bug this gate exists to close. Give a real 14 days.
+      patch.trial_end = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    }
+
+    const { error } = await db.from('businesses').update(patch).eq('id', orgId).select().single();
     if (error) throw error;
 
     await db.from('subscription_events').insert({

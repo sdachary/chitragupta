@@ -23,7 +23,7 @@ export const organizationValidationMiddleware = async (c, next) => {
   
   const { data: membership, error: membershipError } = await db
     .from('business_members')
-    .select('*, business:business_id(id, name, status, subscription_tier, silent_partner_enabled, shop_enabled)')
+    .select('*, business:business_id(id, name, status, subscription_tier, trial_end, silent_partner_enabled, shop_enabled)')
     .eq('user_id', user.userId)
     .eq('business_id', orgId)
     .single();
