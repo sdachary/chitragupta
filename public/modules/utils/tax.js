@@ -17,6 +17,42 @@ export function stateCodeFromGstin(gstin) {
 }
 
 /**
+ * PAN of a GSTIN holder: characters 3-12, i.e. the GSTIN minus its 2-digit
+ * state code. A GSTIN is a PAN with a state prefix, so this is the cheapest
+ * honest way to get a deductor's PAN without storing it twice.
+ */
+export function panFromGstin(gstin) {
+  if (!gstin) return null;
+  const m = GSTIN_RE.exec(String(gstin).trim().toUpperCase());
+  return m ? m[0].slice(2, 12) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Financial year
+// ---------------------------------------------------------------------------
+
+/**
+ * Indian FY runs 1 April to 31 March, so Q1 is Apr-Jun and Q4 is Jan-Mar of
+ * the *following* calendar year. `fyStartYear` is the year the FY begins in:
+ * 2025 -> 2025-26, Q1 = 2025-04-01..2025-06-30, Q4 = 2026-01-01..2026-03-31.
+ */
+export function quarterDates(quarter, fyStartYear) {
+  const y = fyStartYear;
+  const quarters = {
+    1: { start: `${y}-04-01`, end: `${y}-06-30` },
+    2: { start: `${y}-07-01`, end: `${y}-09-30` },
+    3: { start: `${y}-10-01`, end: `${y}-12-31` },
+    4: { start: `${y + 1}-01-01`, end: `${y + 1}-03-31` },
+  };
+  return quarters[quarter] || quarters[1];
+}
+
+/** 2025 -> '2025-26'. */
+export function fyLabel(fyStartYear) {
+  return `${fyStartYear}-${String(fyStartYear + 1).slice(-2)}`;
+}
+
+/**
  * Decide intra- vs inter-state supply from place of supply vs seller state.
  * An unregistered / B2C buyer is always intra-state.
  */

@@ -3,7 +3,7 @@ import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { GstConfigSchema, OrgGstConfigSchema } from "../../utils/schemas.js";
-import { taxOnPaise } from '../../utils/tax.js';
+import { taxOnPaise, quarterDates } from '../../utils/tax.js';
 const DEFAULT_HSN_CODES = {
   '9971': { description: 'Financial and related services', rate: 18 },
   '9972': { description: 'Real estate services', rate: 18 },
@@ -16,15 +16,9 @@ const DEFAULT_HSN_CODES = {
   '9994': { description: 'Other services', rate: 18 }
 };
 
-function getQuarterDates(quarter, year) {
-  const quarters = {
-    1: { start: `${year}-04-01`, end: `${year}-06-30` },
-    2: { start: `${year}-07-01`, end: `${year}-09-30` },
-    3: { start: `${year}-10-01`, end: `${year}-12-31` },
-    4: { start: `${year + 1}-01-01`, end: `${year + 1}-03-31` }
-  };
-  return quarters[quarter] || quarters[1];
-}
+// Financial-quarter boundaries live in utils/tax.js now (quarterDates), shared
+// with the Form 26Q statement generator.
+const getQuarterDates = quarterDates;
 
 // Integer paise throughout. The previous float version split an odd tax amount
 // into two halves that no longer re-added to the tax.
