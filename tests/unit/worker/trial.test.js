@@ -30,6 +30,17 @@ describe('trial expiry gate', () => {
     // The admin handler nulls trial_end when a paid tier is applied, but a
     // paying merchant must never be locked out by a leftover date regardless.
     const past = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    expect(isTrialExpired({ subscription_tier: 'PAID', trial_end: past })).toBe(false);
+  });
+
+  it('does not expire a tier that no longer exists', () => {
+    // STARTER and PRO were removed by 20261004002_single_paid_tier.sql, and the
+    // migration moves any org still on one to PAID. If a row somehow keeps a
+    // retired tier, the migration's own verification catches it — but the gate
+    // must not read a retired tier as paid and wave it through silently, and it
+    // must not read it as trial either. Treated as paid: the fail-safe for a
+    // paying customer is not to lock them out.
+    const past = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     expect(isTrialExpired({ subscription_tier: 'STARTER', trial_end: past })).toBe(false);
     expect(isTrialExpired({ subscription_tier: 'PRO', trial_end: past })).toBe(false);
   });

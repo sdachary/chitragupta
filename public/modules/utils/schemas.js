@@ -45,7 +45,7 @@ export const OrganizationSchema = z.object({
 
 export const OrganizationUpdateSchema = z.object({
   name: z.string().min(2).optional(),
-  subscription_tier: z.enum(['FREE', 'STARTER', 'PRO']).optional(),
+  subscription_tier: z.enum(['FREE', 'PAID']).optional(),
   settings: z.object({
     currency: z.string(),
     timezone: z.string()

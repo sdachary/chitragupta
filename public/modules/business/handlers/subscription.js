@@ -10,10 +10,14 @@ export async function getSubscriptionHandler(c) {
 
   const { data: pricing } = await db.from('subscription_pricing').select('*').order('tier').order('billing_cycle');
 
+  // The plan cards. When subscription_pricing reads back non-empty these are
+  // ignored in favour of the DB rows — so they must match
+  // 20261004002_single_paid_tier.sql, or the price a customer sees depends on
+  // whether the DB was reachable. They said ₹499/₹4,999 and ₹1,499/₹14,999 for
+  // tiers that no longer exist.
   const plans = pricing ? [
-    { tier: 'FREE', name: 'Free', maxTransactions: 100, maxMembers: 5, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'], monthly: 0, annual: 0 },
-    { tier: 'STARTER', name: 'Starter', maxTransactions: 1000, maxMembers: 10, features: ['Everything in Free', 'TDS Compliance', 'Priority Support'], monthly: 499, annual: 4999 },
-    { tier: 'PRO', name: 'Pro', maxTransactions: -1, maxMembers: -1, features: ['Everything in Starter', 'Dedicated Support', 'White Label'], monthly: 1499, annual: 14999 },
+    { tier: 'FREE', name: 'Trial', maxTransactions: 100, maxMembers: 5, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'], monthly: 0, annual: 0 },
+    { tier: 'PAID', name: 'Paid', maxTransactions: -1, maxMembers: -1, features: ['Unlimited transactions', 'Unlimited members', 'TDS Compliance', 'CSV Import', 'Reports', 'API Access', 'Priority Support'], monthly: 999, annual: 9990 },
   ] : [];
 
   return c.json({
@@ -30,8 +34,11 @@ export async function upgradeSubscriptionHandler(c) {
     const body = await c.req.json();
     const targetTier = body.tier?.toUpperCase();
 
-    if (!['FREE', 'STARTER', 'PRO'].includes(targetTier)) {
-      return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid tier. Choose FREE, STARTER, or PRO.' });
+    // FREE is the trial tier and PAID is the only paid one. Owner decision
+    // 2026-10-05: collapse STARTER and PRO. Keeping the list in sync with
+    // subscription_pricing.tier's CHECK constraint in the migration.
+    if (!['FREE', 'PAID'].includes(targetTier)) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid tier. Choose FREE for the trial or PAID.' });
     }
 
     const org = c.get('organization');

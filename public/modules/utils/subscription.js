@@ -16,10 +16,10 @@ async function getPlanLimits(env) {
     }
   } catch { /* DB unreachable — use fallback plan */ }
 
+  // Mirrors chitragupta.plan_limits. Only reached when that read fails.
   const FALLBACK = {
     FREE: { max_transactions: 100, max_members: 5, max_organizations: 1 },
-    STARTER: { max_transactions: 1000, max_members: 10, max_organizations: 3 },
-    PRO: { max_transactions: -1, max_members: -1, max_organizations: -1 },
+    PAID: { max_transactions: -1, max_members: -1, max_organizations: -1 },
   }
   for (const [k, v] of Object.entries(FALLBACK)) PLANS_CACHE.set(k, v)
   return PLANS_CACHE
@@ -132,10 +132,13 @@ export async function subscriptionLimitCheck(c, resource) {
   const result = await checkOrgLimit(c.env, orgId, resource)
   if (result.allowed) return
 
-  const upgradeTo = result.tier === 'FREE' ? 'STARTER' : 'PRO'
+  // There is one paid tier now, so this is only ever the trial tier. It used to
+  // name STARTER or PRO depending on where the org already was, which told a
+  // trialling customer to "upgrade to STARTER" — a plan that no longer exists.
+  const upgradeTo = 'PAID'
 
   return c.json({
-    error: `${resource === 'transactions' ? 'Transaction' : 'Member'} limit reached (${result.current}/${result.max}). Upgrade to ${upgradeTo} for more.`,
+    error: `${resource === 'transactions' ? 'Transaction' : 'Member'} limit reached (${result.current}/${result.max}). Subscribe to the paid plan for unlimited.`,
     code: 'SUBSCRIPTION_LIMIT_REACHED',
     current: result.current,
     limit: result.max,

@@ -41,7 +41,10 @@ export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
   };
 };
 
-const TIER_LIMITS = { FREE: 100, STARTER: 300, PRO: 500 }
+// Requests per window, per org. The paid tier keeps PRO's 500: with one paid
+// plan there is nothing to choose between 300 and 500, and dropping to 300 would
+// have been a quiet downgrade for anyone who had been paying.
+const TIER_LIMITS = { FREE: 100, PAID: 500 }
 
 export const orgRateLimitMiddleware = (windowSeconds = 60) => {
   return async (c, next) => {

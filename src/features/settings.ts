@@ -2,6 +2,11 @@ import { api } from '../api';
 import { el, showToast, setLoading, showPromptDialog } from '../ui-utils';
 import { generateQRSVG } from '../utils';
 
+// "FREE" is the internal key for the trial tier. Showing a customer the word
+// FREE when the trial is 14 days reads as unlimited, which is the opposite of
+// what plan_limits enforces on them.
+const TIER_LABELS: Record<string, string> = { FREE: 'Trial', PAID: 'Paid' };
+
 export async function check2FAStatus() {
   try {
     const res: any = await api.get('/v1/auth/2fa/status');
@@ -35,8 +40,8 @@ export async function loadSubscriptionInfo() {
 
     const tierDisplay = document.getElementById('sub-tier-display');
     if (tierDisplay) {
-      tierDisplay.textContent = res.tier;
-      const colors: Record<string, string> = { FREE: '#6b7280', STARTER: '#f59e0b', PRO: '#D97706' };
+      tierDisplay.textContent = TIER_LABELS[res.tier] || res.tier;
+      const colors: Record<string, string> = { FREE: '#6b7280', PAID: '#D97706' };
       tierDisplay.style.color = colors[res.tier] || '#6b7280';
     }
 
@@ -53,9 +58,9 @@ export async function loadSubscriptionInfo() {
     }
 
     const upgradeBtn = document.getElementById('sub-upgrade-btn');
-    if (upgradeBtn && res.tier !== 'PRO') {
+    if (upgradeBtn && res.tier !== 'PAID') {
       upgradeBtn.style.display = 'inline-flex';
-      upgradeBtn.textContent = res.tier === 'FREE' ? 'Upgrade to Starter' : 'Upgrade to Pro';
+      upgradeBtn.textContent = 'Upgrade to Paid';
     }
   } catch {
     const tierDisplay = document.getElementById('sub-tier-display');
@@ -131,7 +136,7 @@ export function initSubscriptionListeners() {
         const tier = (btn as HTMLElement).dataset.tier
         try {
           await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier })
-          showToast(`Upgraded to ${tier} successfully!`, 'success')
+          showToast(`Upgraded to ${TIER_LABELS[tier] || tier} successfully!`, 'success')
           const upgradeSection = document.getElementById('sub-upgrade-section')
           if (upgradeSection) upgradeSection.style.display = 'none'
           loadSubscriptionInfo()
