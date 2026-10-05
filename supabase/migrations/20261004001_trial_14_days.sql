@@ -12,8 +12,14 @@
 -- the write path that subscriptionLimitCheck sits on.
 --
 -- NOT APPLIED. Run this yourself after reading it.
+--
+-- Schema correction, 2026-10-05. This said `public.businesses`. There is no
+-- businesses table in public — it exists only as chitragupta.businesses, so the
+-- ALTER could never have run and the trial has never expired. Found by asking
+-- information_schema where the table actually is, after noticing production
+-- had no trial_end column despite the worker reading it in three places.
 
-ALTER TABLE public.businesses
+ALTER TABLE chitragupta.businesses
   ADD COLUMN IF NOT EXISTS trial_end TIMESTAMPTZ
     DEFAULT (NOW() + INTERVAL '14 days');
 
@@ -24,7 +30,7 @@ ALTER TABLE public.businesses
 --
 -- Organizations already on a paid tier are left with NULL: the trial gate only
 -- applies to FREE, and NULL keeps a paid account from being expired by accident.
-UPDATE public.businesses
+UPDATE chitragupta.businesses
    SET trial_end = created_at + INTERVAL '14 days'
  WHERE trial_end IS NULL
    AND COALESCE(subscription_tier, 'FREE') = 'FREE'
@@ -36,13 +42,24 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
-     WHERE table_schema = 'public'
+     WHERE table_schema = 'chitragupta'
        AND table_name = 'businesses'
        AND column_name = 'trial_end'
   ) THEN
     RAISE EXCEPTION 'trial_end missing — run the ALTER above first';
   END IF;
+
+  -- A trial that is already over is a working trial, but a trial_end in the
+  -- future for an organization created weeks ago is the backfill silently
+  -- failing. Both halves of the promise have to be load-bearing.
+  IF EXISTS (
+    SELECT 1 FROM chitragupta.businesses
+     WHERE COALESCE(subscription_tier, 'FREE') = 'FREE'
+       AND trial_end IS NULL
+  ) THEN
+    RAISE EXCEPTION 'a FREE organization has NULL trial_end, which means the trial never expires';
+  END IF;
 END $$;
 
-COMMENT ON COLUMN public.businesses.trial_end IS
+COMMENT ON COLUMN chitragupta.businesses.trial_end IS
   'End of the free trial. NULL means no trial window (paid tiers). The trial ends at this instant OR at plan_limits.max_transactions for the FREE tier, whichever comes first. Set by the admin subscription handler when a paid tier is applied.';
