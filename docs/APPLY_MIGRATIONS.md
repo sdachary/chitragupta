@@ -1,18 +1,49 @@
-# Applying the trial migrations
+# Applying the trial migrations — APPLIED 2026-10-05
 
-Both migrations change what a **real, paying merchant** can do, so they need a human
-who can see the result. I cannot run them: there is no `psql`, no Supabase CLI and no
-`exec_sql` RPC in either schema, so DDL has to go in over a direct connection to
-oradb — which needs sudo.
+Both migrations are **live**. Do not re-run the SQL blocks below; they are kept only
+as a record of what was applied and why. Both were idempotent, so re-running was
+safe, but there is nothing left to do here.
 
-Run each block on oradb. Both are idempotent; re-running is safe.
+Backup taken immediately before: `oradb:/var/backups/postgres/pre-tiermig-20261005042705.dump`.
 
----
+## What is applied
+
+| | Before | After |
+| --- | --- | --- |
+| Bepara `trial_end` default | `(now() + '7 days')` | `(now() + '14 days')` |
+| Bepara invoice cap window | calendar month | trial window during a trial |
+| Bepara tenant keys | 14 columns of `text` | `uuid`, with `auth_user_id` holding the Better Auth nanoid |
+| Bepara policies on RLS tables | 45 | 53 |
+| Bepara admin RPCs reachable by `PUBLIC` | 3 | 0 |
+| Chitragupta `businesses.trial_end` | column absent | present, 5 orgs populated |
+| Chitragupta paid price | no `PAID` row (₹499/₹1,499) | ₹999 / ₹9,990 |
+
+Chitragupta's 5 organizations all sit on `FREE` with `trial_end = 2026-10-19`. They
+are test accounts, and the migration grants a fresh 14 days rather than back-dating
+to signup — so nobody was locked out by it.
+
+## Re-confirming without re-applying
+
+Both migrations print their own verification as `NOTICE` lines. To re-read state:
+
+```bash
+ssh oradb 'sudo -u postgres psql -d postgres -c "
+  SELECT column_default FROM information_schema.columns
+   WHERE table_schema=(SELECT '"'"'bepara'"'"') AND table_name='"'"'merchant_subscriptions'"'"'
+     AND column_name='"'"'trial_end'"'"';
+  SELECT count(*) AS free_orgs_without_trial FROM chitragupta.businesses
+   WHERE subscription_tier='"'"'FREE'"'"' AND trial_end IS NULL;
+"'
+```
 
 ## Bepara — `supabase/migrations/20261004001_trial_14_days.sql`
 
-Changes: `trial_end` default 7 days → 14 days, and `check_invoice_limit` counts over
-the trial window instead of the calendar month.
+Recorded as it was applied. **Superseded — do not run.** Both of its fixes are
+already live: the `trial_end` default reads `(now() + '14 days')`, and the
+trial-window invoice gate arrived via `20261004004_uuid_rekey.sql`, which
+re-creates `check_invoice_limit` while retyping the tenant key. Its body is the
+same logic, compacted. Running this file would change nothing except overwriting
+the re-keyed function with a longer copy of the same thing.
 
 ```bash
 sudo -u postgres psql -d bepara -v ON_ERROR_STOP=1 <<'SQL'
@@ -70,20 +101,13 @@ SELECT column_default FROM information_schema.columns
    AND column_name='trial_end';
 ```
 
-```sql
--- Before / after, for one trial merchant you know the name of.
-SELECT s.status, s.created_at, s.trial_end,
-       (SELECT count(*) FROM bepara.sales_transactions t
-         WHERE t.merchant_id = s.merchant_id AND t.created_at >= s.created_at) AS invoices_in_trial
-  FROM bepara.merchant_subscriptions s
- WHERE s.status = 'trial' LIMIT 5;
-```
-
 ### Optional: top up trials already in progress
 
 Merchants currently inside a trial were given 7 days while being shown 14. Topping
 them up to a full 14 from signup corrects that, but it changes live accounts, so it
-is **not** in the migration. Decide first:
+is **not** in the migration. Still not applied — decide first. In production all
+three subscriptions are already on `free` with a `trial_end` in the future, so this
+would touch nothing today.
 
 ```sql
 -- Dry run: who would be affected.
@@ -104,7 +128,10 @@ SELECT merchant_id, status, trial_end, created_at + INTERVAL '14 days' AS would_
 
 ## Chitragupta — `supabase/migrations/20261004001_trial_14_days.sql`
 
-Adds `businesses.trial_end`. The backfill is **not optional** here — see below.
+Applied. The block below is the record; note it targeted `public.businesses`, which
+is **wrong** — there is no `businesses` table in `public`, it is
+`chitragupta.businesses`. That is why the 14-day gate had never run. The shipped
+migration has the corrected schema references.
 
 ```bash
 sudo -u postgres psql -d chitragupta -v ON_ERROR_STOP=1 <<'SQL'
@@ -138,37 +165,39 @@ SQL
 **Verify:**
 
 ```sql
--- No FREE org may be left without a trial window.
+-- No FREE org may be left without a trial window. Must be 0.
 SELECT count(*) AS free_orgs_without_trial
-  FROM public.businesses
+  FROM chitragupta.businesses
  WHERE COALESCE(subscription_tier,'FREE') = 'FREE' AND trial_end IS NULL;
 
--- No paid org may have a trial window.
+-- No paid org may have a trial window. Must be 0.
 SELECT count(*) AS paid_orgs_with_trial
-  FROM public.businesses
+  FROM chitragupta.businesses
  WHERE COALESCE(subscription_tier,'FREE') <> 'FREE' AND trial_end IS NOT NULL;
+```
 
--- How many are already expired and will now be read-only.
+The other count worth knowing, checked before applying:
+
+```sql
+-- FREE orgs already past their trial end, who would go read-only on deploy.
 SELECT count(*) AS already_expired
-  FROM public.businesses
+  FROM chitragupta.businesses
  WHERE COALESCE(subscription_tier,'FREE') = 'FREE'
    AND trial_end < NOW();
 ```
 
-That last count is the one to look at before you commit. If it is not zero, those
-organizations will lose the ability to record transactions the moment the code
-deploys. With no paying customers that is probably fine — but look, then decide.
+With no paying customers that would have been acceptable — but look before you
+apply, do not assume.
 
 ---
 
 ## Order of operations
 
-The code is already committed and does nothing until the migration lands, except in
-one direction: `subscriptionLimitCheck` in Chitragupta reads `trial_end`, which does
-not exist yet. **Supabase returns `null` for a missing column rather than erroring**
-on a `select`, so the gate will read `undefined`, treat it as "no expiry", and carry
-on — which is the safe direction. But do not rely on that. Apply the migration before
-or in the same deploy window as the code.
+Already satisfied. The migration landed before the code that reads `trial_end`, so
+the gate was never live without the column behind it. Worth keeping in mind for any
+future change here: Supabase returns `null` for a missing column rather than erroring
+on a `select`, so `subscriptionLimitCheck` would have read `undefined`, treated it as
+"no expiry", and carried on. That fails open, silently.
 
-Bepara is the opposite case and the safer one: `check_invoice_limit` is called on every
-invoice save. Deploy the migration **first**, then the code.
+Bepara is the opposite case and the safer one: `check_invoice_limit` is called on
+every invoice save. Deploy its migration **first**, then the code.
