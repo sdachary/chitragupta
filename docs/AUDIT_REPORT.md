@@ -229,25 +229,46 @@ the shape.
    truthful because no card is collected, but the trial start trigger the pricing copy
    implies — email verification — does not exist yet. Plan Phase 3.6, not started.
 
-5. **The trial migration is unapplied.** `20261004001_trial_14_days.sql`. Until it runs,
-   the 14-day gate reads no column and FREE organisations still never expire. Check the
-   `already_expired` count in `docs/APPLY_MIGRATIONS.md` before committing.
+5. ~~**The trial migration is unapplied.**~~ It was worse than unapplied: it targeted
+   `public.businesses`, and there is no `businesses` table in `public` at all. It lives
+   as `chitragupta.businesses`, so the `ALTER` could never have run and the 14-day half
+   of the trial promise has never existed. The worker hid it — both reads sit inside
+   `try/catch` that fails open, so nothing errored visibly, the trial simply never
+   ended. Fixed in `bcf6979`. Still needs applying, along with the single paid tier;
+   same paste-block as Bepara's.
 
-6. **Paid activation has not been walked end to end.** Nobody has run signup → first
+6. **The decided price was never implemented.** `src/pricing.ts` has carried ₹999 and
+   ₹9,990 since 2026-10-04 and **nothing imports it**. Both customer-visible surfaces
+   read `subscription_pricing`, seeded at ₹499 for the entry plan, plus a hardcoded
+   plan-card array in the subscription handler with the same two numbers. So the product
+   charged ₹499 and the guide quoted ₹499, against a decision on file saying ₹999.
+   Fixed in `2857e1b` — one paid tier, DB and code and guide all agreeing.
+
+7. **Paid activation has not been walked end to end.** Nobody has run signup → first
    transaction → payment → access. If `subscription_tier` fails to flip after the owner
    verifies a manual payment, the client stays locked out on a paid plan. This is the
-   highest-risk untested path in the product.
+   highest-risk untested path in the product, and it got riskier when the tier model
+   changed underneath it.
 
 ---
 
 ## Verification
 
 ```
-npm run test:unit      186 passed (13 suites)
+npm run test:unit      194 passed (14 suites)
 npm run test:frontend  5 passed
-npx eslint .           0 errors (141 pre-existing warnings, none in touched files)
-npx vite build         OK
-npm run build:worker   OK
+npx eslint .           0 errors (145 pre-existing warnings, none in touched files)
+npm run build          OK (vite + worker)
+```
+
+Database work verified against a restored copy of production in a
+`postgres:16-alpine` container:
+
+```
+001 → 002, three consecutive passes, clean
+stale tier refs=0  paid monthly=999.00  free max_transactions=100
+FREE orgs with a NULL trial_end: 0 of 5
+STARTER moved to PAID rather than left behind
 ```
 
 Note the landing test parses `index.html` and asserts every displayed rupee figure
