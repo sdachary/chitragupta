@@ -11,7 +11,8 @@ Chitragupta is a financial ledger and settlement engine for partnerships. It hel
 1. Go to the Chitragupta URL in your web browser.
 2. Click **Sign Up** and enter your email, password, and business name.
 3. You are automatically set as the **OWNER** of a new organization.
-4. Your organization starts on the **FREE plan** (up to 100 transactions, 5 members).
+4. Your organization starts on a **14-day trial**. It ends at whichever comes first: 14 days, or 100 recorded transactions.
+5. No card is needed to start. The trial begins when you verify your email address.
 
 ### Logging In
 
@@ -100,11 +101,13 @@ Chitragupta is a financial ledger and settlement engine for partnerships. It hel
 
 ## Subscription Plans
 
-| Tier | Monthly | Annual | Transactions | Members | Features |
+| Plan | Monthly | Annual | Transactions | Members | Features |
 |------|---------|--------|-------------|---------|----------|
-| **FREE** | ₹0 | ₹0 | 100 | 5 | Reports, CSV Import, GST |
-| **STARTER** | ₹499 | ₹4,999 | 1,000 | 10 | + TDS, Priority Support |
-| **PRO** | ₹1,499 | ₹14,999 | Unlimited | Unlimited | + API, Dedicated Support |
+| **Trial** | ₹0 | ₹0 | 100 | 5 | Reports, CSV Import, GST |
+| **Paid** | ₹999 | ₹9,990 | Unlimited | Unlimited | Everything in Trial, TDS, Priority Support |
+
+The annual plan is **₹9,990 for twelve months — ten paid, two free**. It is a
+one-time payment for the whole year, not a monthly charge that stops and starts.
 
 Check your current plan and usage under **Settings** → **Subscription & Plan**.
 
@@ -118,7 +121,7 @@ Check your current plan and usage under **Settings** → **Subscription & Plan**
 | Session expired | 30 min inactivity | Log in again. Open transactions are saved as drafts. |
 | Ownership won't save | Percentages don't total 100% | Adjust partner percentages to sum to exactly 100%. |
 | Settlement amounts look wrong | Silent partner included in operational calc | Check Settings for the Silent Partner toggle. Silent partners are excluded from expense sharing. |
-| Transaction limit reached | Free plan cap (100 txns) | Upgrade to STARTER or PRO from Settings → Subscription. |
+| Trial ended | 14 days, or 100 recorded transactions — whichever came first | Subscribe from Settings → Subscription. Nothing was auto-charged. |
 | 2FA code not working | Time sync issue | Ensure your phone's clock is set to automatic network time. |
 | CSV import fails | File format mismatch | Ensure your CSV has the correct column headers. Download the template from the import dialog. |
 
@@ -128,5 +131,5 @@ Check your current plan and usage under **Settings** → **Subscription & Plan**
 
 - Check **Settings** → **Help** for in-app guidance.
 - For account or billing issues, contact the organization owner.
-- For technical support on paid plans (STARTER and above), use the **Help** button in the header to submit a ticket.
-- API users on the PRO plan can refer to the API documentation at the `/api/docs` endpoint.
+- For technical support on the paid plan, use the **Help** button in the header to submit a ticket.
+- API users on the paid plan can refer to the API documentation at the `/api/docs` endpoint.

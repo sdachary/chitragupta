@@ -23,7 +23,7 @@ You agree not to:
 - Upload malicious code or content
 
 ## 5. Payments & Subscriptions
-Paid subscription tiers. See [PRICING.md](./PRICING.md) for current plans and limits. Payments processed via Razorpay. Free tier available with limited features.
+Paid subscriptions. See [PRICING.md](./PRICING.md) for current plans and limits. The trial is 14 days or 100 recorded transactions, whichever ends first, and nothing is charged automatically at the end of it.
 
 ## 6. Data & Privacy
 Your use of the Service is governed by our Privacy Policy, which is incorporated by reference.

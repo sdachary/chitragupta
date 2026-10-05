@@ -13,7 +13,7 @@ Account details (name, email, business name), transaction data (expenses, income
 - IP address and approximate location
 
 ### 1.3 Payment Information
-We collect billing information necessary to process payments. Payment processing is handled by Razorpay and we do not store full payment card details.
+Subscription payment is collected **manually**, by UPI or bank transfer arranged between you and Vaya Labs. We record what you were charged, when, and for which period. **We never see or store card numbers, CVVs, or UPI PINs.**
 
 ## 2. How We Use Your Information
 - To provide and maintain the Service
@@ -30,7 +30,6 @@ We use the following third-party services:
 |---------|---------|-------------|
 | Supabase Inc. | Database, authentication, storage | Account data, usage data |
 | Cloudflare Inc. | CDN, DNS, DDoS protection | IP address, request metadata |
-| Razorpay | Payment processing | Payment details (PCI-DSS compliant) |
 
 Each third-party service has its own privacy policy governing the use of your data.
 
