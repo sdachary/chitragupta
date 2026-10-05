@@ -90,7 +90,11 @@
       </ul>
 
       <h3>2.3 Payment Information</h3>
+      <!-- Razorpay is parked in src/pricing.ts, so it is no longer a processor
+           and the PCI-DSS claim went with it. Uncomment with the checkout.
       <p>Billing information necessary to process payments. Payment processing is handled by Razorpay (PCI-DSS compliant). We do not store full payment card details.</p>
+      -->
+      <p>We collect the billing details needed to invoice you and to record your subscription. Payment is made by manual transfer, so we never handle or store card numbers.</p>
     </div>
 
     <div class="section">
@@ -123,7 +127,9 @@
         <tr><th>Service</th><th>Purpose</th><th>Data Shared</th><th>Location</th></tr>
         <tr><td>PostgreSQL (Self-hosted, India)</td><td>Database</td><td>All account & transaction data</td><td>Oracle Cloud, Mumbai<span class="badge badge-green">INDIA</span></td></tr>
         <tr><td>Cloudflare Inc.</td><td>CDN, DNS, DDoS protection</td><td>IP address, request metadata</td><td>Global (CDN)</td></tr>
+        <!-- Razorpay stops being a subprocessor while checkout is parked in src/pricing.ts.
         <tr><td>Razorpay</td><td>Payment processing</td><td>Payment details (PCI-DSS compliant)</td><td>India</td></tr>
+-->
       </table>
     </div>
 
