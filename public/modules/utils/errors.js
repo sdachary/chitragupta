@@ -15,6 +15,7 @@ const ERROR_CODES = {
   VALIDATION_FAILED: { status: 400, message: 'Validation failed' },
   DUPLICATE_ENTRY: { status: 409, message: 'Resource already exists' },
   UNAUTHORIZED: { status: 401, message: 'Unauthorized' },
+  FORBIDDEN: { status: 403, message: 'Admin only' },
   UPGRADE_REQUIRED: { status: 429, message: 'Resource limit reached' },
 };
 

@@ -5,7 +5,7 @@ import { getOrganizationsHandler, createOrganizationHandler, getOrganizationHand
 import { getTransactionsHandler, getTransactionHandler, createTransactionHandler, updateTransactionHandler, deleteTransactionHandler, restoreTransactionHandler, batchTransactionsHandler, createEInvoiceHandler, createEWaybillHandler } from './handlers/transactions.js';
 import { getServicesHandler, getServiceHandler, createServiceHandler, deleteServiceHandler, updateServiceHandler, upsertOrgGstConfigHandler, getOrgGstConfigHandler } from './handlers/services.js';
 import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHandler, createCustomReportHandler, syncCheckHandler } from './handlers/reports.js';
-import { getSubscriptionHandler, upgradeSubscriptionHandler } from './handlers/subscription.js';
+import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler } from './handlers/subscription.js';
 
 export function registerBusinessRoutes(app) {
   app.get('/api/v1/organizations', authMiddleware, getOrganizationsHandler);
@@ -41,5 +41,7 @@ export function registerBusinessRoutes(app) {
   app.post('/api/v1/organizations/:org_id/custom-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, createCustomReportHandler);
   app.get('/api/v1/organizations/:org_id/subscription', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getSubscriptionHandler);
   app.post('/api/v1/organizations/:org_id/subscription/upgrade', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), upgradeSubscriptionHandler);
+  app.get('/api/v1/admin/payment-requests', authMiddleware, listPaymentRequestsHandler);
+  app.post('/api/v1/admin/payment-requests/:requestId/decide', authMiddleware, decidePaymentRequestHandler);
   app.get('/api/v1/organizations/:org_id/sync-check', authMiddleware, organizationContextMiddleware, syncCheckHandler);
 }

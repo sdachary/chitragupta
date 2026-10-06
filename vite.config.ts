@@ -52,6 +52,7 @@ export default defineConfig({
         signup: resolve(__dirname, 'signup.html'),
         invite: resolve(__dirname, 'invite-partner.html'),
         dashboard: resolve(__dirname, 'dashboard.html'),
+        admin: resolve(__dirname, 'admin.html'),
       },
     },
   },
