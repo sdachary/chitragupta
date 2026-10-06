@@ -18,7 +18,9 @@ export const SignupSchema = z.object({
   password: passwordRule,
   fullName: z.string().min(2, 'Name too short'),
   businessName: z.string().min(2, 'Business name too short').optional(),
-  inviteCode: z.string().optional()
+  inviteCode: z.string().optional(),
+  // Same optional-but-validated contract as RegisterSchema above.
+  dateOfBirth: z.string().optional()
 });
 
 export const ForgotPasswordSchema = z.object({
@@ -181,7 +183,10 @@ export const RegisterSchema = z.object({
   business_name: z.string().optional(),
   upi_id: z.string().optional(),
   pan: z.string().optional(),
-  gstin: z.string().optional()
+  gstin: z.string().optional(),
+  // Optional so pre-DOB logins (which also hit /register) keep working. When
+  // present it must clear 18+; the users_adult_only CHECK catches the rest.
+  date_of_birth: z.string().optional()
 });
 
 export const InvitePartnerSchema = z.object({

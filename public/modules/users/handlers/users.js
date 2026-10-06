@@ -4,6 +4,15 @@ import { logAudit } from '../../utils/audit-log.js';
 import { RegisterSchema, UpdateProfileSchema, OrgInviteSchema } from '../../utils/schemas.js';
 import { z } from 'zod';
 
+/** YYYY-MM-DD -> 18 or older today. Garbage is not an adult. */
+function isAdultDob(dob) {
+  const d = new Date(`${dob}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return false;
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 18);
+  return d <= cutoff;
+}
+
 async function calculateProviderStats(providers) {
   if (!providers?.length) return { total_earnings: 0, active: 0 };
   const earnings = providers.reduce((sum, p) => sum + (p.total_earnings || 0), 0);
@@ -21,7 +30,12 @@ async function calculateClientStats(clients) {
 export async function registerUserHandler(c) {
   try {
     const body = RegisterSchema.parse(await c.req.json());
-    const { email, phone, name } = body;
+    const { email, phone, name, date_of_birth } = body;
+    // Same 18+ contract as signupHandler: empty passes (pre-DOB logins),
+    // provided-but-minor 400s, the CHECK catches the rest.
+    if (date_of_birth && !isAdultDob(date_of_birth)) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'You must be 18 or older to create an account.' });
+    }
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data: existing } = await db.from('users')
@@ -40,6 +54,7 @@ export async function registerUserHandler(c) {
         email,
         phone,
         name: name || email.split('@')[0],
+        ...(date_of_birth ? { date_of_birth } : {}),
       }).select().single();
 
       if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });

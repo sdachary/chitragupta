@@ -54,6 +54,11 @@
           <span class="material-icons-round">visibility_off</span>
         </button>
       </div>
+      <label for="dob" class="sr-only">Date of birth (18+ only)</label>
+      <div class="password-wrapper">
+        <input type="date" id="dob" required aria-describedby="error-msg" title="Date of birth — you must be 18 or older">
+        <div style="width:52px; flex-shrink:0;"></div>
+      </div>
       <button type="submit" id="submit-btn" aria-busy="false">Signup</button>
       <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
         <label for="website">Website</label>
@@ -109,6 +114,14 @@
     const btn = document.getElementById('submit-btn');
     const errorEl = document.getElementById('error-msg');
 
+    function isAdult(dob) {
+      const d = new Date(dob + 'T00:00:00');
+      if (Number.isNaN(d.getTime())) return false;
+      const cutoff = new Date();
+      cutoff.setFullYear(cutoff.getFullYear() - 18);
+      return d <= cutoff;
+    }
+
     document.getElementById('signup-pw-toggle')?.addEventListener('click', () => {
       const pw = document.getElementById('password');
       const icon = document.querySelector('#signup-pw-toggle .material-icons-round');
@@ -131,6 +144,17 @@
       const businessName = document.getElementById('businessName').value;
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
+      const dateOfBirth = document.getElementById('dob').value;
+
+      // DPDP: no guardian-consent flow exists, so signup is 18+. The worker
+      // handler re-checks and the DB CHECK enforces; this is the readable error.
+      if (!isAdult(dateOfBirth)) {
+        errorEl.textContent = 'You must be 18 or older to create an account.';
+        errorEl.classList.add('show');
+        btn.classList.remove('btn-loading');
+        btn.setAttribute('aria-busy', 'false');
+        return;
+      }
 
       errorEl.classList.remove('show');
       btn.classList.add('btn-loading');
@@ -138,9 +162,9 @@
 
       try {
         const inviteCode = new URLSearchParams(window.location.search).get('invite') || undefined;
-        const res = await auth.signup({ fullName, businessName, email, password });
+        const res = await auth.signup({ fullName, businessName, email, password, dateOfBirth });
         if (res.error) throw res.error;
-        await auth.bootstrapOrg(inviteCode);
+        await auth.bootstrapOrg(inviteCode, dateOfBirth);
         window.location.href = 'dashboard.html';
       } catch (err) {
         console.error('Signup error:', err);

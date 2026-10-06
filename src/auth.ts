@@ -128,7 +128,7 @@ export const auth = {
   },
 
   // Ensure local user + org exist and populate localStorage (cookie session).
-  async bootstrapOrg(inviteCode?: string) {
+  async bootstrapOrg(inviteCode?: string, dateOfBirth?: string) {
     try {
       const { data } = await auth.getSession()
       const email = data?.session?.user?.email
@@ -139,7 +139,9 @@ export const auth = {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, name }),
+        // dateOfBirth only exists on fresh signups; logins omit it and the
+        // row keeps its NULL rather than failing validation.
+        body: JSON.stringify({ email, name, ...(dateOfBirth ? { date_of_birth: dateOfBirth } : {}) }),
       })
 
       if (inviteCode) {

@@ -5,6 +5,15 @@ import { logAudit } from '../../utils/audit-log.js';
 import { isHoneypotSubmission } from '../../utils/honeypot.js';
 import { LoginSchema, SignupSchema, ForgotPasswordSchema } from '../../utils/schemas.js';
 
+/** YYYY-MM-DD -> 18 or older today. Garbage is not an adult. */
+function isAdultDob(dob) {
+  const d = new Date(`${dob}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return false;
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 18);
+  return d <= cutoff;
+}
+
 const BETTER_AUTH_URL = 'https://api.vayalabs.in/api/auth';
 
 async function betterAuthFetch(path, options = {}) {
@@ -71,7 +80,13 @@ async function getUserMemberships(db, userId) {
 export async function signupHandler(c) {
   try {
     const body = SignupSchema.parse(await c.req.json());
-    const { email, password, fullName, businessName, inviteCode } = body;
+    const { email, password, fullName, businessName, inviteCode, dateOfBirth } = body;
+    // DPDP: no guardian-consent flow exists, so signup is 18+. Empty means
+    // "not provided" (the form always sends it); the users_adult_only CHECK
+    // is the backstop for a direct API call.
+    if (dateOfBirth && !isAdultDob(dateOfBirth)) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'You must be 18 or older to create an account.' });
+    }
     const db = getSupabaseAdmin(c.env);
     if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'Service role key required' });
 
@@ -107,6 +122,7 @@ export async function signupHandler(c) {
           email,
           name: fullName,
           auth_user_id: authUserId,
+          ...(dateOfBirth ? { date_of_birth: dateOfBirth } : {}),
         }).select().single();
         if (userError) throw userError;
         existingUser = newUser;
