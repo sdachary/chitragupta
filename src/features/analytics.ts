@@ -19,7 +19,7 @@ export async function loadAdvancedAnalytics() {
 
   try {
     const [txns, partners] = await Promise.all([
-      api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${orgId}/transactions?pageSize=10000`),
+      api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${orgId}/transactions?pageSize=200`),
       api.get<{ members?: Member[] }>(`/v1/organizations/${orgId}/members`)
     ]);
 
