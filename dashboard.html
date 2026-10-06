@@ -898,6 +898,15 @@
             </div>
           </div>
           <div id="sub-upgrade-section" style="display:none;margin-top:1rem;">
+            <p style="font-size:0.8125rem;color:var(--mutedForeground);margin-bottom:0.75rem;">
+              Paid activation is manual: pay via UPI/bank (write to
+              hello@vayalabs.in for the account details), then enter the UTR /
+              bank transaction id below and upgrade. The reference is recorded
+              with your subscription and reconciled by us.
+            </p>
+            <input id="sub-payment-ref" placeholder="UTR / bank transaction id"
+              autocomplete="off"
+              style="width:100%;margin-bottom:1rem;padding:0.625rem 0.75rem;border:1px solid var(--border);border-radius:8px;font-size:0.875rem;" />
             <div style="display:flex;gap:0.5rem;justify-content:center;margin-bottom:1rem;">
               <button class="btn btn-sm active" id="sub-billing-monthly" style="border:1px solid var(--border);">Monthly</button>
               <button class="btn btn-sm" id="sub-billing-annual" style="border:1px solid var(--border);"><span style="background:var(--primary);color:#fff;font-size:0.6rem;padding:1px 4px;border-radius:4px;margin-right:4px;">SAVE 16%</span>Annual</button>

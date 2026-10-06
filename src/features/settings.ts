@@ -134,8 +134,9 @@ export function initSubscriptionListeners() {
     container.querySelectorAll('.sub-confirm-upgrade').forEach(btn => {
       btn.addEventListener('click', async () => {
         const tier = (btn as HTMLElement).dataset.tier
+        const paymentRef = (document.getElementById('sub-payment-ref') as HTMLInputElement | null)?.value.trim() || ''
         try {
-          await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier })
+          await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier, ...(paymentRef ? { payment_ref: paymentRef } : {}) })
           showToast(`Upgraded to ${TIER_LABELS[tier] || tier} successfully!`, 'success')
           const upgradeSection = document.getElementById('sub-upgrade-section')
           if (upgradeSection) upgradeSection.style.display = 'none'
