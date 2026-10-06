@@ -1,5 +1,6 @@
 import { api } from '../../api';
 import { showToast, setLoading, openModal, closeModal } from '../../ui-utils';
+import { errMsg } from '../../utils';
 import { initSettlementFlow } from '../partners';
 import { loadAuditLogs } from './audit';
 import { loadBudgets } from './budgets';
@@ -49,8 +50,8 @@ export function initMiscListeners() {
       }
       closeModal(document.getElementById('modal-budget') as HTMLElement);
       loadBudgets();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to save budget', 'error');
+    } catch (err) {
+      showToast(errMsg(err) || 'Failed to save budget', 'error');
     } finally {
       setLoading(false);
     }

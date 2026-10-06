@@ -1,4 +1,4 @@
-import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import { Chart, ChartConfiguration, registerables, type ChartOptions } from 'chart.js';
 import type { AggregatedData } from './types';
 
 export type { ChartData, AggregatedData, DashboardAggregation } from './types';
@@ -434,10 +434,10 @@ export function createExpenseBreakdownChart(canvas: HTMLCanvasElement, data: { c
       maintainAspectRatio: false,
       plugins: {
         legend: { position: 'right', labels: { color: '#e2e8f0', boxWidth: 12, font: { size: 10 }, padding: 8 } },
-        tooltip: { callbacks: { label: (ctx: any) => `${ctx.label}: ₹${ctx.parsed?.toLocaleString('en-IN') || 0} (${((ctx.parsed / (total || 1)) * 100).toFixed(1)}%)` } }
+        tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ₹${ctx.parsed?.toLocaleString('en-IN') || 0} (${((ctx.parsed / (total || 1)) * 100).toFixed(1)}%)` } }
       },
-      cutout: '60%',
-    } as any
+    }
   };
+  (config.options as ChartOptions<'doughnut'>).cutout = '60%';
   return new Chart(canvas, config);
 }

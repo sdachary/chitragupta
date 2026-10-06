@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable no-console -- CLI load script; stdout IS its report */
 /**
  * Scale Testing Script for Chitragupta API
  *
@@ -46,7 +47,6 @@ const headers = {
 };
 
 let results = [];
-let activeWorkers = 0;
 let completed = 0;
 let startTime = Date.now();
 
@@ -75,8 +75,7 @@ function makeRequest(endpoint) {
     }));
 }
 
-async function worker(id) {
-  activeWorkers++;
+async function worker() {
   while (completed < TOTAL_REQUESTS) {
     const idx = completed++;
     const endpoint = ENDPOINTS[idx % ENDPOINTS.length];
@@ -87,7 +86,6 @@ async function worker(id) {
       process.stdout.write(`\rProgress: ${idx + 1}/${TOTAL_REQUESTS}`);
     }
   }
-  activeWorkers--;
 }
 
 async function run() {

@@ -1,13 +1,14 @@
 import { api } from '../api';
 import { state } from '../state';
-import { formatMoney } from '../utils';
+import type { Service } from '../state';
+import { formatMoney, errMsg } from '../utils';
 import { el, populateSelect, showToast, setLoading, closeModal } from '../ui-utils';
 
 export async function loadServices() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const res = await api.get(`/v1/organizations/${organizationId}/services`);
+    const res = await api.get<Service[] | { services?: Service[] }>(`/v1/organizations/${organizationId}/services`);
     state.services = Array.isArray(res) ? res : (res.services || []);
     state.services.sort((a, b) => a.name.localeCompare(b.name));
     document.dispatchEvent(new CustomEvent('services-updated'));
@@ -67,8 +68,8 @@ export async function deleteService(serviceId: string) {
     state.services = state.services.filter(s => s.id !== serviceId);
     document.dispatchEvent(new CustomEvent('services-updated'));
     showToast('Service deleted successfully', 'success');
-  } catch (error: any) {
-    showToast(error.message || 'Failed to delete service', 'error');
+  } catch (error) {
+    showToast(errMsg(error) || 'Failed to delete service', 'error');
   } finally {
     setLoading(false);
   }
@@ -98,7 +99,7 @@ export function populateServiceSelect() {
   state.services.sort((a, b) => a.name.localeCompare(b.name));
   serviceSelects.forEach(select => {
     if (select) {
-      populateSelect(select, [
+      populateSelect(select as HTMLSelectElement, [
         { value: '', text: 'Select Service (Optional)' },
         ...state.services.map(s => ({ value: s.id, text: `${s.name} (₹${s.price_per_unit})` }))
       ]);
@@ -142,7 +143,7 @@ export function initServiceListeners() {
           price_per_unit: Number(price.value),
           unit: unit.value
         });
-        const updatedServices = await api.get(`/v1/organizations/${organizationId}/services`);
+        const updatedServices = await api.get<Service[] | { services?: Service[] }>(`/v1/organizations/${organizationId}/services`);
         state.services = Array.isArray(updatedServices) ? updatedServices : (updatedServices.services || []);
         state.services.sort((a, b) => a.name.localeCompare(b.name));
         showToast('Service added successfully', 'success');
@@ -156,8 +157,8 @@ export function initServiceListeners() {
       if (heading) heading.textContent = 'New Service / Category';
       const submitBtn = document.querySelector('#modal-service button[type="submit"]');
       if (submitBtn) submitBtn.textContent = 'Add Category';
-    } catch (error: any) {
-      showToast(error.message || 'Failed to save service', 'error');
+    } catch (error) {
+      showToast(errMsg(error) || 'Failed to save service', 'error');
     } finally {
       setLoading(false);
     }

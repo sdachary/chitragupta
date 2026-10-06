@@ -1,6 +1,32 @@
 import { api } from '../api';
-import { formatMoney } from '../utils';
+import { formatMoney, errMsg } from '../utils';
 import { el, showToast, setLoading } from '../ui-utils';
+
+interface ProfitLoss {
+  income?: number; expenses?: number; investments?: number; withdrawals?: number;
+  grossProfit?: number; netProfit?: number;
+  topExpenses?: { category?: string; amount?: number }[];
+  partnerBreakdown?: { member_name?: string; net_equity?: number }[];
+}
+
+interface Gstr1Row { hsnCode?: string; description?: string; totalValue?: number; cgst?: number; sgst?: number; igst?: number; totalTax?: number }
+interface B2CRow { invoiceNo?: string; amount?: number; tax?: number; date?: string }
+interface Gstr1 {
+  hsnSummary?: Gstr1Row[]; b2cSupplies?: B2CRow[];
+  totalTaxLiability?: number; netTaxPayable?: number; filingDueDate?: string;
+}
+
+interface Gstr3b {
+  totalRevenue?: number; totalTaxCollected?: number; netTax?: number;
+  quarterlyBreakup?: Record<string, { revenue: number; taxCollected: number }>;
+}
+
+interface Form26QStatement {
+  period: { fy: string; quarter: string; startDate: string; endDate: string };
+  annexureB: unknown[];
+  totals: { amountPaidPaise: number; tdsDeductedPaise: number; tdsNotDepositedPaise: number };
+  warnings?: string[];
+}
 
 export function initReportListeners() {
   const reportPeriod = document.getElementById('report-period') as HTMLSelectElement;
@@ -82,10 +108,10 @@ export async function loadReport() {
   try {
     setLoading(true);
     const query = `period=${period}&year=${year}${period === 'monthly' ? `&month=${month}` : ''}${period === 'quarterly' ? `&quarter=${quarter}` : ''}`;
-    const report: any = await api.get(`/v1/organizations/${organizationId}/reports/profit-loss?${query}`);
+    const report = await api.get<ProfitLoss>(`/v1/organizations/${organizationId}/reports/profit-loss?${query}`);
 
     renderProfitLoss(report);
-  } catch (error: any) {
+  } catch (error) {
     console.error('Failed to load report', error);
     showToast('Failed to load report', 'error');
   } finally {
@@ -93,7 +119,7 @@ export async function loadReport() {
   }
 }
 
-function renderProfitLoss(report: any) {
+function renderProfitLoss(report: ProfitLoss) {
   const incomeEl = document.getElementById('pl-income');
   const expensesEl = document.getElementById('pl-expenses');
   const investmentsEl = document.getElementById('pl-investments');
@@ -101,19 +127,19 @@ function renderProfitLoss(report: any) {
   const grossProfitEl = document.getElementById('pl-gross-profit');
   const netProfitEl = document.getElementById('pl-net-profit');
 
-  if (incomeEl) incomeEl.textContent = formatMoney(report.income);
-  if (expensesEl) expensesEl.textContent = formatMoney(report.expenses);
-  if (investmentsEl) investmentsEl.textContent = formatMoney(report.investments);
-  if (withdrawalsEl) withdrawalsEl.textContent = formatMoney(report.withdrawals);
-  if (grossProfitEl) grossProfitEl.textContent = formatMoney(report.grossProfit);
-  if (netProfitEl) netProfitEl.textContent = formatMoney(report.netProfit);
+  if (incomeEl) incomeEl.textContent = formatMoney(report.income || 0);
+  if (expensesEl) expensesEl.textContent = formatMoney(report.expenses || 0);
+  if (investmentsEl) investmentsEl.textContent = formatMoney(report.investments || 0);
+  if (withdrawalsEl) withdrawalsEl.textContent = formatMoney(report.withdrawals || 0);
+  if (grossProfitEl) grossProfitEl.textContent = formatMoney(report.grossProfit || 0);
+  if (netProfitEl) netProfitEl.textContent = formatMoney(report.netProfit || 0);
 
   const topExpensesEl = document.getElementById('top-expenses-list');
   if (topExpensesEl) {
     if (report.topExpenses && report.topExpenses.length > 0) {
-      topExpensesEl.replaceChildren(...report.topExpenses.map((e: any) => el('div', { className: 'top-expense-item' },
+      topExpensesEl.replaceChildren(...report.topExpenses.map((e) => el('div', { className: 'top-expense-item' },
         el('span', { text: e.category }),
-        el('b', { text: formatMoney(e.amount) })
+        el('b', { text: formatMoney(e.amount || 0) })
       )));
     } else {
       topExpensesEl.replaceChildren(el('div', { className: 'empty-state', text: 'No expenses recorded.' }));
@@ -123,9 +149,9 @@ function renderProfitLoss(report: any) {
   const partnerDistEl = document.getElementById('partner-distribution-list');
   if (partnerDistEl) {
     if (report.partnerBreakdown && report.partnerBreakdown.length > 0) {
-      partnerDistEl.replaceChildren(...report.partnerBreakdown.map((p: any) => el('div', { className: 'partner-dist-item' },
+      partnerDistEl.replaceChildren(...report.partnerBreakdown.map((p) => el('div', { className: 'partner-dist-item' },
         el('span', { text: p.member_name }),
-        el('b', { text: formatMoney(p.net_equity) })
+        el('b', { text: formatMoney(p.net_equity || 0) })
       )));
     } else {
       partnerDistEl.replaceChildren(el('div', { className: 'empty-state', text: 'No partner data.' }));
@@ -152,7 +178,7 @@ export async function exportGstr1(format: 'json' | 'csv') {
   const quarter = (document.getElementById('gstr1-quarter') as HTMLSelectElement)?.value || '1';
   try {
     setLoading(true);
-    const data: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/gst?year=${year}&quarter=${quarter}`);
+    const data = await api.get<Gstr1>(`/v1/organizations/${organizationId}/reports/tax/gst?year=${year}&quarter=${quarter}`);
     if (format === 'json') {
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -163,13 +189,13 @@ export async function exportGstr1(format: 'json' | 'csv') {
       URL.revokeObjectURL(url);
     } else {
       const rows = ['HSN Code,Description,Total Value,CGST,SGST,IGST,Total Tax'];
-      (data.hsnSummary || []).forEach((h: any) => {
+      (data.hsnSummary || []).forEach((h) => {
         rows.push(`${h.hsnCode},${h.description},${h.totalValue},${h.cgst},${h.sgst},${h.igst},${h.totalTax}`);
       });
       rows.push('');
       rows.push('B2C Invoices:');
       rows.push('Invoice No,Amount,Tax,Date');
-      (data.b2cSupplies || []).forEach((b: any) => {
+      (data.b2cSupplies || []).forEach((b) => {
         rows.push(`${b.invoiceNo},${b.amount},${b.tax},${b.date}`);
       });
       rows.push('');
@@ -185,8 +211,8 @@ export async function exportGstr1(format: 'json' | 'csv') {
       URL.revokeObjectURL(url);
     }
     showToast(`GSTR-1 ${format.toUpperCase()} exported`, 'success');
-  } catch (err: any) {
-    showToast(err.message || 'Failed to export GSTR-1', 'error');
+  } catch (err) {
+    showToast(errMsg(err), 'error');
   } finally {
     setLoading(false);
   }
@@ -198,7 +224,7 @@ export async function exportGstr3b() {
   const year = (document.getElementById('gstr3b-year') as HTMLSelectElement)?.value || String(new Date().getFullYear());
   try {
     setLoading(true);
-    const data: any = await api.get(`/v1/organizations/${organizationId}/reports/tax/summary?year=${year}`);
+    const data = await api.get<Gstr3b>(`/v1/organizations/${organizationId}/reports/tax/summary?year=${year}`);
 
     const revenueEl = document.getElementById('gstr3b-revenue');
     const taxEl = document.getElementById('gstr3b-tax');
@@ -226,8 +252,8 @@ export async function exportGstr3b() {
     URL.revokeObjectURL(url);
 
     showToast('GSTR-3B summary exported', 'success');
-  } catch (err: any) {
-    showToast(err.message || 'Failed to export GSTR-3B', 'error');
+  } catch (err) {
+    showToast(errMsg(err), 'error');
   } finally {
     setLoading(false);
   }
@@ -248,7 +274,7 @@ async function exportForm26Q(format: 'json' | 'csv' | 'print') {
 
   try {
     setLoading(true);
-    const statement: any = await api.get(endpoint);
+    const statement = await api.get<Form26QStatement>(endpoint);
     renderForm26Q(statement);
 
     const filename = `Form26Q-${statement.period.fy}-Q${quarter}`;
@@ -264,8 +290,8 @@ async function exportForm26Q(format: 'json' | 'csv' | 'print') {
       }
     }
     showToast(`Form 26Q statement (${statement.period.fy} Q${quarter}) generated — not filed`, 'success');
-  } catch (err: any) {
-    showToast(err.message || 'Failed to generate the 26Q statement', 'error');
+  } catch (err) {
+    showToast(errMsg(err), 'error');
   } finally {
     setLoading(false);
   }
@@ -280,7 +306,7 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-function renderForm26Q(statement: any) {
+function renderForm26Q(statement: Form26QStatement) {
   const box = document.getElementById('form26q-result');
   if (!box) return;
   const line = (label: string, value?: string, dim = false) =>
@@ -322,8 +348,8 @@ export async function exportArchive() {
     a.click();
     URL.revokeObjectURL(blobUrl);
     showToast(`Archive downloaded (before ${cutoff})`, 'success');
-  } catch (err: any) {
-    showToast(err.message || 'Archive export failed', 'error');
+  } catch (err) {
+    showToast(errMsg(err), 'error');
   } finally {
     setLoading(false);
   }

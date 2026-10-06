@@ -1,8 +1,31 @@
 import { api } from '../../api';
 import { state } from '../../state';
-import { formatMoney } from '../../utils';
+import { formatMoney, errMsg } from '../../utils';
 import { showToast, setLoading, openModal, closeModal, el, populateSelect as populateSelectEl } from '../../ui-utils';
 import type { Schedule } from './partners';
+
+interface P2PSettlement {
+  from: string;
+  to: string;
+  fromName: string;
+  toName: string;
+  amount: number;
+}
+
+interface SettlementCalculation {
+  income?: number;
+  expense?: number;
+  netProfit?: number;
+  balances?: unknown;
+  combinedBalances?: Record<string, number>;
+  operationalBalances?: Record<string, number>;
+  profitBalances?: Record<string, number>;
+  expensesPaid?: Record<string, number>;
+  expectedExpenseShare?: Record<string, number>;
+  profitShares?: Record<string, number>;
+  withdrawals?: Record<string, number>;
+  p2pSettlements?: P2PSettlement[];
+}
 
 export async function loadSettlementStatus() {
   const organizationId = localStorage.getItem('organizationId');
@@ -31,7 +54,7 @@ export async function loadSettlementStatus() {
 
   setSettlementVisible(true);
   try {
-    const res: any = await api.get(`/v1/organizations/${organizationId}/settlements/calculate`);
+    const res = await api.get<SettlementCalculation>(`/v1/organizations/${organizationId}/settlements/calculate`);
     const incomeEl = document.getElementById('settlement-income');
     const expenseEl = document.getElementById('settlement-expense');
     const profitEl = document.getElementById('settlement-profit');
@@ -91,7 +114,7 @@ export function initSettlementFlow() {
       // For P2P: partner_id = fromId, amount_received_by = toId
       // For P2B: partner_id = fromId, type = withdrawal (or settlement with recipient=business)
       
-      const payload: any = {
+      const payload: { type: string; amount: number; description: string; partner_id: string; created_at: string; amount_received_by?: string | null } = {
         type: 'settlement',
         amount: amount,
         description: `${purpose.toUpperCase().replace('_', ' ')}: ${notes || 'Partner Settlement'}`,
@@ -115,8 +138,8 @@ export function initSettlementFlow() {
       // Refresh data
       document.dispatchEvent(new CustomEvent('transaction-updated'));
       loadSettlementStatus();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to record settlement', 'error');
+    } catch (err) {
+      showToast(errMsg(err) || 'Failed to record settlement', 'error');
     } finally {
       setLoading(false);
     }
@@ -179,18 +202,18 @@ export function openQuickSettleModal(txnId: string) {
   if (notesInput) notesInput.value = `Split for: ${txn.description}`;
 }
 
-function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
+function renderSettlementBalances(res: SettlementCalculation, balancesEl: HTMLElement) {
   const members = state.members;
 
   const balanceCards = Object.entries(res.combinedBalances || res.operationalBalances || {}).map(([memberId, balance]) => {
     const member = members.find(m => m.id === memberId);
     const name = member?.member_name || memberId.substring(0, 8);
     const ownership = member?.ownership_percentage || 0;
-    const bal = balance as number;
-    const paid = (res.expensesPaid?.[memberId] || 0) as number;
-    const share = (res.expectedExpenseShare?.[memberId] || 0) as number;
-    const opBal = (res.operationalBalances?.[memberId] || 0) as number;
-    const profitBal = (res.profitBalances?.[memberId] || 0) as number;
+    const bal = balance;
+    const paid = res.expensesPaid?.[memberId] || 0;
+    const share = res.expectedExpenseShare?.[memberId] || 0;
+    const opBal = res.operationalBalances?.[memberId] || 0;
+    const profitBal = res.profitBalances?.[memberId] || 0;
 
     const actionText = bal > 0.01 ? 'Net Creditor — To Receive' : bal < -0.01 ? 'Net Debtor — Owes Settlement' : 'Fully Settled';
     const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';
@@ -233,7 +256,7 @@ function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
   });
 
   const p2pItems = (res.p2pSettlements && res.p2pSettlements.length > 0)
-    ? res.p2pSettlements.map((s: any) =>
+    ? res.p2pSettlements.map((s) =>
         el('div', { style: 'padding:12px;background:var(--glow-info);border-radius:12px;border:1px solid var(--info);margin-bottom:8px;box-shadow:0 2px 8px rgba(0,0,0,0.05);' },
           el('div', { style: 'font-size:0.875rem;display:flex;justify-content:space-between;align-items:center;' },
             el('span', { style: 'display:flex;align-items:center;gap:6px;' },
@@ -255,9 +278,9 @@ function renderSettlementBalances(res: any, balancesEl: HTMLElement) {
     const member = members.find(m => m.id === memberId);
     const name = member?.member_name || memberId.substring(0, 8);
     const ownership = member?.ownership_percentage || 0;
-    const bal = balance as number;
-    const share = (res.profitShares?.[memberId] || 0) as number;
-    const withdrawn = (res.withdrawals?.[memberId] || 0) as number;
+    const bal = balance;
+    const share = res.profitShares?.[memberId] || 0;
+    const withdrawn = res.withdrawals?.[memberId] || 0;
 
     const actionText = bal > 0.01 ? 'Business Owes Partner' : bal < -0.01 ? 'Partner Overwithdrew' : 'No Unpaid Profit';
     const actionColor = bal > 0.01 ? 'var(--success)' : bal < -0.01 ? 'var(--error)' : 'var(--mutedForeground)';

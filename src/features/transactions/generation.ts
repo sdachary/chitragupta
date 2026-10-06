@@ -1,18 +1,41 @@
 import { api } from '../../api';
 import { state } from '../../state';
+import type { Transaction } from '../../state';
 import { showToast, setLoading, showPromptDialog } from '../../ui-utils';
+import { errMsg } from '../../utils';
+import type { jsPDF } from 'jspdf';
 import { loadAllTransactions } from './data';
+
+interface EInvoiceResult {
+  irn?: string;
+}
+
+interface EWayBillResult {
+  ewaybill_number?: string;
+}
+
+interface InvoiceJson {
+  transaction: Transaction;
+  organization?: { name?: string };
+  gst_config?: { gstin?: string; address?: string };
+  invoice_number?: string;
+}
+
+interface JsPdfWithAutoTable extends jsPDF {
+  autoTable: (options: Record<string, unknown>) => void;
+  lastAutoTable: { finalY: number };
+}
 
 export async function generateEInvoice(txnId: string) {
   const orgId = localStorage.getItem('organizationId');
   try {
-    const result: any = await api.post(`/v1/organizations/${orgId}/transactions/${txnId}/e-invoice`);
+    const result = await api.post<EInvoiceResult>(`/v1/organizations/${orgId}/transactions/${txnId}/e-invoice`);
     if (result.irn) {
       showToast('E-Invoice generated: ' + result.irn);
       loadAllTransactions();
     }
-  } catch (e: any) {
-    showToast('E-Invoice failed: ' + (e.message || 'Unknown error'));
+  } catch (e) {
+    showToast('E-Invoice failed: ' + errMsg(e));
   }
 }
 
@@ -28,15 +51,15 @@ export async function generateEWayBill(txnId: string) {
 
   const orgId = localStorage.getItem('organizationId');
   try {
-    const res: any = await api.post(`/v1/organizations/${orgId}/transactions/${txnId}/e-waybill`, {
+    const res = await api.post<EWayBillResult>(`/v1/organizations/${orgId}/transactions/${txnId}/e-waybill`, {
       vehicle_number: result.vehicle_number,
       transporter_name: result.transporter_name || undefined
     });
     if (res.ewaybill_number) {
       showToast('E-Way Bill generated: ' + res.ewaybill_number);
     }
-  } catch (e: any) {
-    showToast('E-Way Bill failed: ' + (e.message || 'Unknown error'));
+  } catch (e) {
+    showToast('E-Way Bill failed: ' + errMsg(e));
   }
 }
 
@@ -124,7 +147,7 @@ export async function downloadInvoice(txnId: string) {
   if (!organizationId) return;
   try {
     setLoading(true);
-    const res: any = await api.get(`/v1/organizations/${organizationId}/invoices/${txnId}/json`);
+    const res = await api.get<InvoiceJson>(`/v1/organizations/${organizationId}/invoices/${txnId}/json`);
     const txn = res.transaction;
     const orgName = res.organization?.name || 'Business';
     const gstConfig = res.gst_config || {};
@@ -161,7 +184,7 @@ export async function downloadInvoice(txnId: string) {
     const igst = Number(txn.igst_amount || 0);
     const totalTax = cgst + sgst + igst;
 
-    (doc as any).autoTable({
+    (doc as JsPdfWithAutoTable).autoTable({
       startY: 55,
       head: [['#', 'Description', 'HSN/SAC', 'Taxable Amount', 'GST Rate', 'CGST', 'SGST', 'Total']],
       body: [[
@@ -181,7 +204,7 @@ export async function downloadInvoice(txnId: string) {
       tableWidth: 'auto',
     });
 
-    const finalY = (doc as any).lastAutoTable.finalY + 10;
+    const finalY = (doc as JsPdfWithAutoTable).lastAutoTable.finalY + 10;
     doc.setFontSize(11);
     doc.text(`Total Taxable Value: ₹${taxable.toFixed(2)}`, pageWidth - 14, finalY, { align: 'right' });
     doc.text(`CGST: ₹${cgst.toFixed(2)}`, pageWidth - 14, finalY + 6, { align: 'right' });
@@ -200,8 +223,8 @@ export async function downloadInvoice(txnId: string) {
 
     doc.save(`invoice-${txnId.substring(0, 8)}.pdf`);
     showToast('Invoice downloaded', 'success');
-  } catch (err: any) {
-    showToast(err.message || 'Failed to generate invoice', 'error');
+  } catch (err) {
+    showToast(errMsg(err) || 'Failed to generate invoice', 'error');
   } finally {
     setLoading(false);
   }

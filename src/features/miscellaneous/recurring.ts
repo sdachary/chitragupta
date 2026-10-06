@@ -1,6 +1,25 @@
 import { api } from '../../api';
 import { el, showToast, setLoading, openModal, closeModal } from '../../ui-utils';
-import { formatMoney } from '../../utils';
+import { formatMoney, errMsg } from '../../utils';
+
+interface RecurringTransaction {
+  id: string;
+  type: string;
+  amount: number;
+  description: string;
+  partner_id?: string | null;
+  service_id?: string | null;
+  frequency: string;
+  next_occurrence: string;
+  end_date?: string | null;
+  max_occurrences?: number | null;
+  day_of_month?: number | null;
+  day_of_week?: number | null;
+}
+
+interface RecurringListResponse {
+  recurringTransactions?: RecurringTransaction[];
+}
 
 // RECURRING TRANSACTIONS
 export async function loadRecurringTransactions() {
@@ -8,8 +27,8 @@ export async function loadRecurringTransactions() {
   if (!organizationId) return;
 
   try {
-    const res: any = await api.get(`/v1/organizations/${organizationId}/recurring-transactions`);
-    const items: any[] = res.recurringTransactions || [];
+    const res = await api.get<RecurringListResponse>(`/v1/organizations/${organizationId}/recurring-transactions`);
+    const items: RecurringTransaction[] = res.recurringTransactions || [];
     const container = document.getElementById('recurring-list');
     if (!container) return;
 
@@ -67,9 +86,9 @@ export function openEditRecurringModal(id: string) {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
 
-  api.get(`/v1/organizations/${organizationId}/recurring-transactions`).then((res: any) => {
-    const items: any[] = res.recurringTransactions || [];
-    const t = items.find((x: any) => x.id === id);
+  api.get<RecurringListResponse>(`/v1/organizations/${organizationId}/recurring-transactions`).then((res) => {
+    const items: RecurringTransaction[] = res.recurringTransactions || [];
+    const t = items.find((x) => x.id === id);
     if (!t) { showToast('Recurring transaction not found', 'error'); return; }
 
     (document.getElementById('recurring-modal-title') as HTMLElement).textContent = 'Edit Recurring Transaction';
@@ -134,7 +153,7 @@ export function initRecurringForm() {
     const endDate = (document.getElementById('recurring-end') as HTMLInputElement).value;
     const maxOccurrences = (document.getElementById('recurring-max-occurrences') as HTMLInputElement).value;
 
-    const payload: any = {
+    const payload = {
       type: type.value,
       amount,
       description: description || undefined,
@@ -163,8 +182,8 @@ export function initRecurringForm() {
       (document.getElementById('recurring-modal-title') as HTMLElement).textContent = 'New Recurring Transaction';
       (document.getElementById('recurring-start') as HTMLInputElement).value = new Date().toISOString().split('T')[0];
       loadRecurringTransactions();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to save recurring transaction', 'error');
+    } catch (err) {
+      showToast(errMsg(err) || 'Failed to save recurring transaction', 'error');
     } finally {
       setLoading(false);
     }

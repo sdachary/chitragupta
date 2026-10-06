@@ -21,12 +21,26 @@ export function getRelativeTime(date: string | Date): string {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function debounce<T extends (...args: any[]) => any>(fn: T, delay: number) {
-  let timeout: any;
-  return function(this: any, ...args: Parameters<T>) {
+export function debounce<Args extends unknown[]>(fn: (...args: Args) => void, delay: number) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  return function(...args: Args) {
     clearTimeout(timeout);
-    timeout = setTimeout(() => fn.apply(this, args), delay);
-  } as T;
+    timeout = setTimeout(() => fn(...args), delay);
+  };
+}
+
+/**
+ * One place to turn a caught value into a toast. Catch bindings are unknown
+ * under strict, and this API throws parsed JSON ({error}) as often as Errors,
+ * so both shapes collapse here instead of 30 copies of `e: any`.
+ */
+export function errMsg(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'object' && e !== null && 'error' in e) {
+    const inner = (e as { error: unknown }).error;
+    return typeof inner === 'string' ? inner : JSON.stringify(inner);
+  }
+  return String(e);
 }
 
 export function generateQRSVG(text: string, size = 200): SVGSVGElement {

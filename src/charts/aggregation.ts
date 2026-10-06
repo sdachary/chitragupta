@@ -1,6 +1,7 @@
 import type { AggregatedData, DashboardAggregation } from './types';
+import type { Member, Service, Transaction } from '../state';
 
-export function aggregateDashboardData(transactions: any[]): DashboardAggregation {
+export function aggregateDashboardData(transactions: Transaction[]): DashboardAggregation {
   let balance = 0;
   let invested = 0;
   let withdrawn = 0;
@@ -11,7 +12,7 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   const monthMap = new Map<string, { income: number; expense: number }>();
   const categoryMap = new Map<string, number>();
   const dateMap = new Map<string, number>();
-  const recentItems: any[] = [];
+  const recentItems: Transaction[] = [];
 
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -86,7 +87,7 @@ export function aggregateDashboardData(transactions: any[]): DashboardAggregatio
   return { balance, invested, withdrawn, profit, monthlyIncome, monthlyExpenses, categoryBreakdown, recentTransactions, transactionTrends };
 }
 
-export function aggregateData(transactions: any[], members: any[], _services: any[]): AggregatedData {
+export function aggregateData(transactions: Transaction[], members: Member[], _services: Service[]): AggregatedData {
   const dashData = aggregateDashboardData(transactions);
   const partnerDistribution = members.map(m => ({
     name: m.member_name,

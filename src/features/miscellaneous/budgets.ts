@@ -15,12 +15,20 @@ export interface Budget {
   end_date: string | null;
 }
 
+export interface BudgetAlert {
+  id: string;
+  budget?: { name?: string } | null;
+  threshold: number;
+  current_spent: number;
+  created_at: string;
+}
+
 export async function loadBudgets() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
 
   try {
-    const budgets: Budget[] = await api.get(`/v1/organizations/${organizationId}/budgets`);
+    const budgets = await api.get<Budget[]>(`/v1/organizations/${organizationId}/budgets`);
     renderBudgets(budgets);
   } catch {
     showToast('Failed to load budgets', 'error');
@@ -88,8 +96,8 @@ export function openEditBudgetModal(budgetId: string) {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
 
-  api.get(`/v1/organizations/${organizationId}/budgets`).then((budgets: any) => {
-    const budget = budgets.find((b: any) => b.id === budgetId);
+  api.get<Budget[]>(`/v1/organizations/${organizationId}/budgets`).then((budgets) => {
+    const budget = budgets.find((b) => b.id === budgetId);
     if (!budget) return;
 
     (document.getElementById('budget-modal-title') as HTMLElement).textContent = 'Edit Budget';
@@ -114,7 +122,7 @@ export async function loadBudgetAlerts() {
   if (!organizationId) return;
 
   try {
-    const alerts: any[] = await api.get(`/v1/organizations/${organizationId}/budgets/alerts`);
+    const alerts = await api.get<BudgetAlert[]>(`/v1/organizations/${organizationId}/budgets/alerts`);
     const section = document.getElementById('budget-alerts-section');
     const list = document.getElementById('budget-alerts-list');
     if (!section || !list) return;

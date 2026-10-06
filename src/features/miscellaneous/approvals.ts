@@ -1,5 +1,15 @@
 import { api } from '../../api';
 import { el, showToast, setLoading } from '../../ui-utils';
+import { errMsg } from '../../utils';
+
+interface ApprovalRequest {
+  id: string;
+  requested_by?: { name?: string } | null;
+  action: string;
+  created_at: string;
+  reason?: string;
+  payload?: unknown;
+}
 
 // APPROVALS
 export async function loadApprovalRequests() {
@@ -7,7 +17,7 @@ export async function loadApprovalRequests() {
   if (!organizationId) return;
 
   try {
-    const requests: any[] = await api.get(`/v1/organizations/${organizationId}/approval-requests?status=pending`);
+    const requests = await api.get<ApprovalRequest[]>(`/v1/organizations/${organizationId}/approval-requests?status=pending`);
     const container = document.getElementById('approvals-list');
     const badge = document.getElementById('approvals-badge');
     if (!container) return;
@@ -63,8 +73,8 @@ async function handleApproval(btn: Element, action: 'approve' | 'reject') {
     await api.put(`/v1/organizations/${organizationId}/approval-requests/${id}/${action}`, {});
     showToast(`Request ${action}ed`, 'success');
     loadApprovalRequests();
-  } catch (err: any) {
-    showToast(err.message || `Failed to ${action}`, 'error');
+  } catch (err) {
+    showToast(errMsg(err) || `Failed to ${action}`, 'error');
   } finally {
     setLoading(false);
   }

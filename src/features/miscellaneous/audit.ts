@@ -7,8 +7,8 @@ interface AuditLogEntry {
   action: string;
   entity_type: string;
   entity_id: string;
-  old_values: any;
-  new_values: any;
+  old_values: unknown;
+  new_values: unknown;
   ip_address: string;
   user_agent: string;
   created_at: string;
@@ -43,7 +43,7 @@ export async function loadAuditLogs(append = false) {
     params.set('limit', String(auditState.limit));
     params.set('offset', String(auditState.offset));
 
-    const res: any = await api.get(`/v1/organizations/${organizationId}/audit-logs?${params}`);
+    const res = await api.get<{ logs?: AuditLogEntry[]; total?: number }>(`/v1/organizations/${organizationId}/audit-logs?${params}`);
     const entries: AuditLogEntry[] = res.logs || [];
     auditState.total = res.total || 0;
 

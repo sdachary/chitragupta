@@ -1,7 +1,14 @@
 import { api } from '../api';
 import { el, showToast } from '../ui-utils';
+import { errMsg } from '../utils';
 
-let userConsents: Record<string, any> = {};
+interface Consent {
+  feature?: string;
+  granted?: boolean;
+  granted_at?: string;
+}
+
+let userConsents: Record<string, Consent> = {};
 const consentFeatures: string[] = [
   'profile_storage',
   'financial_tracking',
@@ -13,7 +20,7 @@ const consentFeatures: string[] = [
 
 async function loadConsents() {
   try {
-    const res = await api.get('/dpdp/consent');
+    const res = await api.get<{ consents?: Record<string, Consent> }>('/dpdp/consent');
     userConsents = res.consents || {};
   } catch {
     /* offline / not authenticated — skip */
@@ -51,8 +58,8 @@ async function toggleConsent(feature: string, granted: boolean) {
     userConsents[feature] = { feature, granted, granted_at: new Date().toISOString() };
     showToast(granted ? `Consent granted for ${feature}` : `Consent withdrawn for ${feature}`, 'success');
     renderConsentSettings();
-  } catch (err: any) {
-    showToast(err.message || 'Failed to update consent', 'error');
+  } catch (err) {
+    showToast(errMsg(err) || 'Failed to update consent', 'error');
   }
 }
 
@@ -112,7 +119,7 @@ function renderConsentSettings() {
 
 async function checkDeletionStatus() {
   try {
-    const res = await api.get('/dpdp/deletion-status');
+    const res = await api.get<{ deletion?: { scheduled_for: string; status: string } | null }>('/dpdp/deletion-status');
     const pending = document.getElementById('deletion-pending-section');
     const requestBtn = document.getElementById('dpdp-delete-btn') as HTMLButtonElement;
     if (!pending) return;
@@ -140,8 +147,8 @@ async function cancelDeletion() {
     await api.post('/dpdp/cancel-deletion-auth');
     showToast('Deletion request cancelled.', 'success');
     checkDeletionStatus();
-  } catch (err: any) {
-    showToast(err.message || 'Failed to cancel deletion', 'error');
+  } catch (err) {
+    showToast(errMsg(err) || 'Failed to cancel deletion', 'error');
   }
 }
 
@@ -158,8 +165,8 @@ async function exportMyData() {
     a.click();
     URL.revokeObjectURL(url);
     showToast('Data exported successfully', 'success');
-  } catch (err: any) {
-    showToast(err.message || 'Export failed', 'error');
+  } catch (err) {
+    showToast(errMsg(err) || 'Export failed', 'error');
   }
 }
 
@@ -167,13 +174,13 @@ async function exportMyData() {
 async function requestDeletion() {
   if (!confirm('This will schedule your account for deletion in 48 hours. You can cancel within that window. Continue?')) return;
   try {
-    const res = await api.post('/dpdp/erasure', { export_data: true });
+    const res = await api.post<{ scheduled_for: string; cancel_token: string }>('/dpdp/erasure', { export_data: true });
     showToast(`Deletion requested. Scheduled for ${new Date(res.scheduled_for).toLocaleDateString()}. Cancel token saved.`, 'success');
     localStorage.setItem('deletionCancelToken', res.cancel_token);
     localStorage.setItem('deletionScheduledAt', res.scheduled_for);
     checkDeletionStatus();
-  } catch (err: any) {
-    showToast(err.message || 'Deletion request failed', 'error');
+  } catch (err) {
+    showToast(errMsg(err) || 'Deletion request failed', 'error');
   }
 }
 

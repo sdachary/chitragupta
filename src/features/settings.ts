@@ -1,15 +1,37 @@
 import { api } from '../api';
 import { el, showToast, setLoading, showPromptDialog } from '../ui-utils';
-import { generateQRSVG } from '../utils';
+import { generateQRSVG, errMsg } from '../utils';
 
 // "FREE" is the internal key for the trial tier. Showing a customer the word
 // FREE when the trial is 14 days reads as unlimited, which is the opposite of
 // what plan_limits enforces on them.
 const TIER_LABELS: Record<string, string> = { FREE: 'Trial', PAID: 'Paid' };
 
+interface PlanPrice { tier: string; billing_cycle: string; price: number }
+interface PlanCard {
+  tier: string; name: string; maxTransactions?: number; maxMembers?: number;
+  features?: string[];
+}
+interface SubscriptionInfo {
+  tier: string;
+  usage?: { transactions?: number; members?: number };
+  limits?: { transactions?: number; members?: number };
+  pricing?: PlanPrice[];
+  plans?: PlanCard[];
+}
+
+interface ScheduledReport {
+  id: string;
+  report_type: string;
+  frequency?: string;
+  format?: string;
+  is_active?: boolean;
+  last_generated_at?: string;
+}
+
 export async function check2FAStatus() {
   try {
-    const res: any = await api.get('/v1/auth/2fa/status');
+    const res = await api.get<{ enabled?: boolean }>('/v1/auth/2fa/status');
     const statusText = document.getElementById('tfa-status-text');
     const setupBtn = document.getElementById('tfa-setup-btn');
     const disableBtn = document.getElementById('tfa-disable-btn');
@@ -36,7 +58,7 @@ export async function loadSubscriptionInfo() {
     const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId');
     if (!orgId) return;
 
-    const res: any = await api.get(`/v1/organizations/${orgId}/subscription`);
+    const res = await api.get<SubscriptionInfo>(`/v1/organizations/${orgId}/subscription`);
 
     const tierDisplay = document.getElementById('sub-tier-display');
     if (tierDisplay) {
@@ -100,18 +122,18 @@ export function initSubscriptionListeners() {
     const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId')
     if (!orgId) return
 
-    const res: any = await api.get(`/v1/organizations/${orgId}/subscription`)
+    const res = await api.get<SubscriptionInfo>(`/v1/organizations/${orgId}/subscription`)
     const pricing = res.pricing || []
     const plans = res.plans || []
 
     const cyclePrice = (tier: string) => {
-      const p = pricing.find((x: any) => x.tier === tier && x.billing_cycle === currentBillingCycle)
+      const p = pricing.find((x) => x.tier === tier && x.billing_cycle === currentBillingCycle)
       return p ? Number(p.price) : 0
     }
 
     container.replaceChildren(...plans
-      .filter((p: any) => p.tier !== res.tier)
-      .map((p: any) => {
+      .filter((p) => p.tier !== res.tier)
+      .map((p) => {
         const price = cyclePrice(p.tier)
         const periodLabel = currentBillingCycle === 'monthly' ? '/mo' : '/yr'
         const priceNode = price === 0
@@ -137,12 +159,12 @@ export function initSubscriptionListeners() {
         const paymentRef = (document.getElementById('sub-payment-ref') as HTMLInputElement | null)?.value.trim() || ''
         try {
           await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier, ...(paymentRef ? { payment_ref: paymentRef } : {}) })
-          showToast(`Upgraded to ${TIER_LABELS[tier] || tier} successfully!`, 'success')
+          showToast(`Upgraded to ${TIER_LABELS[tier as string] || tier} successfully!`, 'success')
           const upgradeSection = document.getElementById('sub-upgrade-section')
           if (upgradeSection) upgradeSection.style.display = 'none'
           loadSubscriptionInfo()
-        } catch (err: any) {
-          showToast(err.message || 'Upgrade failed', 'error')
+        } catch (err) {
+          showToast(errMsg(err), 'error')
         }
       })
     })
@@ -172,8 +194,8 @@ async function submit2FACode(endpoint: string, code: string, successMessage: str
     await api.post(endpoint, { code });
     showToast(successMessage, 'success');
     check2FAStatus();
-  } catch (err: any) {
-    showToast(err.message || errorMessage, 'error');
+  } catch (err) {
+    showToast(errMsg(err) || errorMessage, 'error');
   } finally {
     setLoading(false);
   }
@@ -184,17 +206,17 @@ export function initSettingsListeners() {
   document.getElementById('tfa-setup-btn')?.addEventListener('click', async () => {
     try {
       setLoading(true);
-      const res: any = await api.post('/v1/auth/2fa/setup', {});
+      const res = await api.post<{ secret?: string; otpauth_url?: string }>('/v1/auth/2fa/setup', {});
       const secretText = document.getElementById('tfa-secret-text');
       const qrContainer = document.getElementById('tfa-qr-code');
       const setupSection = document.getElementById('tfa-setup-section');
       if (secretText) secretText.textContent = `Secret: ${res.secret}`;
-      if (qrContainer) qrContainer.replaceChildren(generateQRSVG(res.otpauth_url));
+      if (qrContainer) qrContainer.replaceChildren(generateQRSVG(res.otpauth_url || ''));
       if (setupSection) setupSection.style.display = 'block';
       const setupBtn = document.getElementById('tfa-setup-btn');
       if (setupBtn) setupBtn.style.display = 'none';
-    } catch (err: any) {
-      showToast(err.message || 'Failed to setup 2FA', 'error');
+    } catch (err) {
+      showToast(errMsg(err), 'error');
     } finally {
       setLoading(false);
     }
@@ -222,7 +244,7 @@ export function initSettingsListeners() {
   document.getElementById('export-my-data-btn')?.addEventListener('click', async () => {
     try {
       setLoading(true);
-      const data: any = await api.get('/v1/users/me/export');
+      const data = await api.get<unknown>('/v1/users/me/export');
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -231,8 +253,8 @@ export function initSettingsListeners() {
       a.click();
       URL.revokeObjectURL(url);
       showToast('Data exported successfully', 'success');
-    } catch (err: any) {
-      showToast('Export failed: ' + (err.error || err.message || err), 'error');
+    } catch (err) {
+      showToast('Export failed: ' + errMsg(err), 'error');
     } finally {
       setLoading(false);
     }
@@ -250,8 +272,8 @@ export async function initScheduledReports() {
   const listEl = list;
 
   async function load() {
-    const { scheduled }: any = await api.get('/v1/organizations/current/scheduled-reports');
-    const items = (scheduled || []).map((s: any) => el('div', { className: 'report-item', 'data-id': s.id },
+    const { scheduled } = await api.get<{ scheduled?: ScheduledReport[] }>('/v1/organizations/current/scheduled-reports');
+    const items = (scheduled || []).map((s) => el('div', { className: 'report-item', 'data-id': s.id },
       el('span', { className: 'report-type', text: s.report_type.toUpperCase() }),
       el('span', { className: 'report-freq', text: s.frequency }),
       el('span', { className: 'report-format', text: s.format }),
@@ -260,7 +282,8 @@ export async function initScheduledReports() {
       el('button', { className: 'btn-sm toggle-btn', type: 'button', 'data-id': s.id, 'data-active': s.is_active, text: s.is_active ? 'Disable' : 'Enable' }),
       el('button', { className: 'btn-sm delete-btn', type: 'button', 'data-id': s.id, text: 'Delete' })
     ));
-    listEl.replaceChildren(items.length ? items : [el('p', { text: 'No scheduled reports' })]);
+    if (items.length) listEl.replaceChildren(...items);
+    else listEl.replaceChildren(el('p', { text: 'No scheduled reports' }));
 
     listEl.querySelectorAll('.toggle-btn').forEach(btn => {
       btn.addEventListener('click', async () => {

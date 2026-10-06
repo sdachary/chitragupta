@@ -1,6 +1,7 @@
 import { api } from '../../api';
 import { state } from '../../state';
-import { formatMoney } from '../../utils';
+import type { Member } from '../../state';
+import { formatMoney, errMsg } from '../../utils';
 import { showToast, setLoading, openModal, closeModal, el, populateSelect as populateSelectEl } from '../../ui-utils';
 import { loadSettlementStatus } from './settlements';
 
@@ -8,7 +9,7 @@ export async function loadPartners() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const res = await api.get(`/v1/organizations/${organizationId}/members`);
+    const res = await api.get<{ members?: Member[] }>(`/v1/organizations/${organizationId}/members`);
     state.members = res.members || [];
     document.dispatchEvent(new CustomEvent('partners-updated'));
   } catch (err) {
@@ -131,7 +132,7 @@ export function initPartnerListeners() {
       const organizationId = localStorage.getItem('organizationId');
       const gstin = (document.getElementById('partner-gstin') as HTMLInputElement)?.value;
 
-      const payload: any = {
+      const payload: { partnerName: string; ownership: number; is_silent: boolean; gstin?: string; email?: string } = {
         partnerName: name.value,
         ownership: Number(ownership.value),
         is_silent: isSilent,
@@ -141,17 +142,17 @@ export function initPartnerListeners() {
         payload.email = email.value;
       }
 
-      const res = await api.post(`/v1/organizations/${organizationId}/invite-partner`, payload);
+      const res = await api.post<{ message?: string; id?: string; member?: Member }>(`/v1/organizations/${organizationId}/invite-partner`, payload);
 
       showToast(res.message || 'Partner added successfully', 'success');
       if (res.id || res.member) {
-        state.members.push(res.member || res);
+        state.members.push((res.member ?? res) as Member);
         document.dispatchEvent(new CustomEvent('partners-updated'));
       }
       closeModal((e.target as HTMLElement).closest('.modal-overlay') as HTMLElement);
       (e.target as HTMLFormElement).reset();
-    } catch (error: any) {
-      showToast(error.error || error.message || 'Failed to add partner', 'error');
+    } catch (error) {
+      showToast(errMsg(error) || 'Failed to add partner', 'error');
     } finally {
       setLoading(false);
     }
@@ -178,14 +179,14 @@ export function initPartnerListeners() {
       });
 
       showToast('Partner updated successfully', 'success');
-      const updatedMembers = await api.get(`/v1/organizations/${organizationId}/members`);
+      const updatedMembers = await api.get<{ members?: Member[] }>(`/v1/organizations/${organizationId}/members`);
       state.members = updatedMembers.members || [];
       document.dispatchEvent(new CustomEvent('partners-updated'));
       
       closeModal(form.closest('.modal-overlay') as HTMLElement);
       form.reset();
-    } catch (error: any) {
-      showToast(error.message || 'Failed to update partner', 'error');
+    } catch (error) {
+      showToast(errMsg(error) || 'Failed to update partner', 'error');
     } finally {
       setLoading(false);
     }

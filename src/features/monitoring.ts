@@ -1,6 +1,24 @@
 import { api } from '../api';
 import { el } from '../ui-utils';
 
+interface SubscriptionStatus {
+  tier?: string;
+  usage?: { transactions?: number; members?: number };
+  limits?: { transactions?: number };
+}
+
+interface MonitorError {
+  created_at: string;
+  message?: string;
+  error?: string;
+  severity?: string;
+}
+
+interface MonitorErrors {
+  count?: number;
+  errors?: MonitorError[];
+}
+
 export async function loadMonitoring() {
   try {
     const orgId = localStorage.getItem('organizationId');
@@ -22,7 +40,7 @@ export async function loadMonitoring() {
     }
 
     // Subscription / usage
-    const sub: any = await api.get(`/v1/organizations/${orgId}/subscription`);
+    const sub = await api.get<SubscriptionStatus>(`/v1/organizations/${orgId}/subscription`);
 
     const txnEl = document.getElementById('mon-txn-count');
     if (txnEl) txnEl.textContent = String(sub.usage?.transactions || 0);
@@ -40,11 +58,11 @@ export async function loadMonitoring() {
     const errorEl = document.getElementById('mon-error-count');
     const errorListEl = document.getElementById('mon-error-list');
     try {
-      const errors: any = await api.get(`/v1/organizations/${orgId}/monitoring/errors`);
+      const errors = await api.get<MonitorErrors>(`/v1/organizations/${orgId}/monitoring/errors`);
       if (errorEl) errorEl.textContent = String(errors?.count || 0);
       if (errorListEl) {
         if (errors?.errors?.length) {
-          errorListEl.replaceChildren(...errors.errors.slice(0, 10).map((e: any) =>
+          errorListEl.replaceChildren(...errors.errors.slice(0, 10).map((e) =>
             el('div', { style: 'padding:6px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;' },
               el('span', { style: 'color:var(--mutedForeground);font-size:0.75rem;white-space:nowrap;', text: new Date(e.created_at).toLocaleDateString('en-IN') }),
               el('span', { style: 'flex:1;', text: e.message || e.error || 'Unknown error' }),

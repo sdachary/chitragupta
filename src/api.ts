@@ -23,9 +23,9 @@ function buildHeaders(hasBody: boolean): Record<string, string> {
   return headers
 }
 
-async function handleResponse(res: Response, endpoint: string, options: RequestInit): Promise<any> {
+async function handleResponse<T = unknown>(res: Response, endpoint: string, options: RequestInit): Promise<T> {
   if (res.ok) {
-    return options.method === 'DELETE' ? res : res.json()
+    return (options.method === 'DELETE' ? res : await res.json()) as T
   }
 
   if (res.status === 401) {
@@ -41,7 +41,7 @@ async function handleResponse(res: Response, endpoint: string, options: RequestI
     // Session is valid, maybe just retry
     const retryRes = await fetch(`${API_URL}${endpoint}`, { ...options, headers: buildHeaders(!!options.body) })
     if (retryRes.ok) {
-      return options.method === 'DELETE' ? retryRes : retryRes.json()
+      return (options.method === 'DELETE' ? retryRes : await retryRes.json()) as T
     }
   }
 
@@ -55,29 +55,29 @@ async function handleResponse(res: Response, endpoint: string, options: RequestI
 }
 
 export const api = {
-  get: async (endpoint: string) => {
+  get: async <T = unknown>(endpoint: string): Promise<T> => {
     checkSession()
     const options: RequestInit = { method: 'GET', headers: buildHeaders(false), credentials: 'include' }
     const res = await fetch(`${API_URL}${endpoint}`, options)
-    return handleResponse(res, endpoint, options)
+    return handleResponse<T>(res, endpoint, options)
   },
-  post: async (endpoint: string, body?: any) => {
+  post: async <T = unknown>(endpoint: string, body?: unknown): Promise<T> => {
     checkSession()
     const options: RequestInit = { method: 'POST', headers: buildHeaders(true), credentials: 'include', body: body ? JSON.stringify(body) : undefined }
     const res = await fetch(`${API_URL}${endpoint}`, options)
-    return handleResponse(res, endpoint, options)
+    return handleResponse<T>(res, endpoint, options)
   },
-  patch: async (endpoint: string, body?: any) => {
+  patch: async <T = unknown>(endpoint: string, body?: unknown): Promise<T> => {
     checkSession()
     const options: RequestInit = { method: 'PATCH', headers: buildHeaders(true), credentials: 'include', body: body ? JSON.stringify(body) : undefined }
     const res = await fetch(`${API_URL}${endpoint}`, options)
-    return handleResponse(res, endpoint, options)
+    return handleResponse<T>(res, endpoint, options)
   },
-  put: async (endpoint: string, body?: any) => {
+  put: async <T = unknown>(endpoint: string, body?: unknown): Promise<T> => {
     checkSession()
     const options: RequestInit = { method: 'PUT', headers: buildHeaders(true), credentials: 'include', body: body ? JSON.stringify(body) : undefined }
     const res = await fetch(`${API_URL}${endpoint}`, options)
-    return handleResponse(res, endpoint, options)
+    return handleResponse<T>(res, endpoint, options)
   },
   delete: async (endpoint: string) => {
     checkSession()
@@ -105,7 +105,7 @@ export const invoices = {
   get: async (orgId: string, id: string) => {
     return api.get(`/v1/organizations/${orgId}/invoices/${id}`)
   },
-  create: async (orgId: string, data: any) => {
+  create: async (orgId: string, data: Record<string, unknown>) => {
     return api.post(`/v1/organizations/${orgId}/invoices`, data)
   },
   getPdf: async (orgId: string, id: string) => {

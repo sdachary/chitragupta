@@ -152,8 +152,8 @@ export const auth = {
       }
 
       const orgsRes = await fetch('/api/v1/auth/orgs', { credentials: 'include' })
-      let orgs: any[] = orgsRes.ok ? await orgsRes.json() : []
-      let org = orgs.find((o: any) => o.id === localStorage.getItem('organizationId')) || orgs[0]
+      let orgs: { id: string; role?: string }[] = orgsRes.ok ? await orgsRes.json() : []
+      let org = orgs.find((o) => o.id === localStorage.getItem('organizationId')) || orgs[0]
 
       if (!org) {
         const createRes = await fetch('/api/v1/organizations', {
@@ -189,10 +189,10 @@ export const auth = {
   getCurrentOrg: () => {
     const orgId = localStorage.getItem('organizationId')
     const orgs = auth.getOrganizationsList()
-    return orgs.find((o: any) => o.id === orgId) || orgs[0]
+    return orgs.find((o) => o.id === orgId) || orgs[0]
   },
 
-  getOrganizationsList: () => {
+  getOrganizationsList: (): { id: string }[] => {
     const stored = localStorage.getItem('organizations')
     return stored ? JSON.parse(stored) : []
   },

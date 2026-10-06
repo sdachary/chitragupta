@@ -8,6 +8,7 @@ export interface Transaction {
   created_at: string;
   partner?: { member_name: string };
   service?: { name: string };
+  category?: string;
   hsn_sac_code?: string;
   gst_rate?: number;
   cgst_amount?: number;
@@ -46,10 +47,15 @@ export interface Service {
   unit: string;
 }
 
+export interface Business {
+  id: string;
+  name: string;
+}
+
 export interface State {
   transactions: Transaction[];
   paginatedData: PaginatedResponse;
-  business: any;
+  business: Business | null;
   members: Member[];
   services: Service[];
   loading: boolean;

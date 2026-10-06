@@ -68,7 +68,7 @@ export function render() {
   const profileName = document.getElementById('profile-name');
   const profileRole = document.getElementById('profile-role');
   const userId = localStorage.getItem('userId');
-  const currentUser = state.members?.find((m: any) => m.user_id === userId);
+  const currentUser = state.members?.find((m) => m.user_id === userId);
   
   if (profileName) profileName.textContent = currentUser?.member_name || 'User';
   if (profileRole) profileRole.textContent = currentUser?.role || 'Partner';
@@ -159,7 +159,7 @@ async function init() {
 
     // Fetch organization details to get server-side settings like silent partner preference
     try {
-      const orgDetails: any = await api.get(`/v1/organizations/${organizationId}`);
+      const orgDetails = await api.get<{ silentPartnerEnabled?: boolean; shopEnabled?: boolean }>(`/v1/organizations/${organizationId}`);
       if (orgDetails && orgDetails.silentPartnerEnabled !== undefined) {
         state.silentPartnerEnabled = orgDetails.silentPartnerEnabled;
         localStorage.setItem('silentPartnerEnabled', String(orgDetails.silentPartnerEnabled));

@@ -1,6 +1,7 @@
 import { api } from '../../api';
 import { state } from '../../state';
 import { showToast, setLoading, closeModal } from '../../ui-utils';
+import { errMsg } from '../../utils';
 import { fetchTransactionsPage } from './data';
 import { exportTransactionsCSV, exportTransactionsXLS } from './generation';
 
@@ -57,7 +58,7 @@ export function initTransactionForms() {
           finalDesc += ` (${qty}${unitDisplay ? ' ' + unitDisplay : ''} x ${unitPrice})`;
         }
 
-        const payload: any = {
+        const payload = {
           type: 'income',
           revenue_amount: revenue,
           cost_amount: cost,
@@ -74,7 +75,7 @@ export function initTransactionForms() {
           ...(state.gstEnabled && { hsn_sac_code: hsnSac, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst })
         };
 
-        const res = await api.post(`/v1/organizations/${organizationId}/transactions`, payload);
+        const res = await api.post<{ skipped?: boolean }>(`/v1/organizations/${organizationId}/transactions`, payload);
         if (res.skipped) {
           showToast('No transaction created (zero values).', 'info');
         } else {
@@ -121,8 +122,8 @@ export function initTransactionForms() {
       if (newDateInput) {
         newDateInput.value = new Date().toISOString().split('T')[0];
       }
-    } catch (error: any) {
-      showToast('Save failed: ' + (error.message || error), 'error');
+    } catch (error) {
+      showToast('Save failed: ' + errMsg(error), 'error');
     } finally {
       isSubmittingCreate = false;
       if (submitBtn) submitBtn.disabled = false;
@@ -161,7 +162,26 @@ export function initTransactionForms() {
 
       const organizationId = localStorage.getItem('organizationId');
 
-      const payload: any = {
+      const payload: {
+        type: string;
+        amount?: number;
+        partner_id: string | null;
+        service_id: string | null;
+        created_at: string;
+        hsn_sac_code?: string;
+        gst_rate?: number;
+        cgst_amount?: number;
+        sgst_amount?: number;
+        igst_amount?: number;
+        description?: string;
+        customer_name?: string | null;
+        revenue_amount?: number;
+        cost_amount?: number;
+        amount_received_by?: string | null;
+        expense_borne_by?: string | null;
+        status?: string;
+        needs_refinement?: boolean;
+      } = {
         type: type.value,
         ...(Number(amount.value) > 0 && { amount: Number(amount.value) }),
         partner_id: partnerId.value === 'shop' || partnerId.value === 'both' || !partnerId.value ? null : partnerId.value,
@@ -205,8 +225,8 @@ export function initTransactionForms() {
 
       closeModal(form.closest('.modal-overlay') as HTMLElement);
       form.reset();
-    } catch (error: any) {
-      showToast('Update failed: ' + (error.message || error), 'error');
+    } catch (error) {
+      showToast('Update failed: ' + errMsg(error), 'error');
     } finally {
       isSubmittingEdit = false;
       if (submitBtn) submitBtn.disabled = false;

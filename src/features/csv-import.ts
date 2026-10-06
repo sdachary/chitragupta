@@ -1,9 +1,17 @@
 import { api } from '../api';
 import { state } from '../state';
+import type { Transaction } from '../state';
 import { el, showToast, setLoading, openModal } from '../ui-utils';
+import { errMsg } from '../utils';
 
+interface CsvRow {
+  amount: number;
+  type: string;
+  description: string;
+  created_at: string;
+}
 
-let csvParsedRows: any[] = [];
+let csvParsedRows: CsvRow[] = [];
 
 export function parseCsvFile(file: File) {
   const reader = new FileReader();
@@ -20,7 +28,7 @@ export function parseCsvFile(file: File) {
 
     const rows = lines.slice(1).filter(l => l.trim()).map(line => {
       const values = line.split(',').map(v => v.trim());
-      const row: any = {};
+      const row: Record<string, string> = {};
       headers.forEach((h, i) => row[h] = values[i]);
       return {
         amount: Number(row.amount),
@@ -83,14 +91,14 @@ export function initCsvListeners() {
       const modal = document.getElementById('modal-csv-import');
       if (modal) modal.classList.remove('active');
       
-      const updatedTxns = await api.get(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
+      const updatedTxns = await api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
       state.transactions = updatedTxns.transactions ?? [];
       
       // We need to fetch transactions page 1 and render
       // For now we call global render which should handle it if fetchTransactionsPage is called before it
       document.dispatchEvent(new CustomEvent('transaction-updated'));
-    } catch (err: any) {
-      showToast(err.error || 'Import failed', 'error');
+    } catch (err) {
+      showToast(errMsg(err) || 'Import failed', 'error');
     } finally {
       setLoading(false);
       csvParsedRows = [];

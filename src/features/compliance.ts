@@ -1,8 +1,30 @@
 import { state } from '../state';
 import { api } from '../api';
-import { formatMoney } from '../utils';
+import { formatMoney, errMsg } from '../utils';
 import { el, showToast, setLoading } from '../ui-utils';
 import { renderDashboard } from './dashboard';
+
+interface TdsEntry {
+  recipient_name?: string;
+  section_code?: string;
+  amount?: number;
+  tds_rate?: number;
+  tds_amount?: number;
+  filing_period?: string;
+  created_at?: string;
+}
+
+interface ReconIssue {
+  severity?: string;
+  type: string;
+  message: string;
+}
+
+interface ReconResponse {
+  healthy?: boolean;
+  total?: number;
+  issues?: ReconIssue[];
+}
 
 export async function downloadInvoice(txnId: string) {
   try {
@@ -127,7 +149,7 @@ export async function loadTdsEntries() {
   if (!organizationId) return;
 
   try {
-    const res: any = await api.get(`/v1/organizations/${organizationId}/tds`);
+    const res = await api.get<{ tdsEntries?: TdsEntry[]; totalTds?: number }>(`/v1/organizations/${organizationId}/tds`);
     const entries = res.tdsEntries || [];
     state.tdsTotal = res.totalTds || 0;
 
@@ -139,14 +161,14 @@ export async function loadTdsEntries() {
       return;
     }
 
-    tbody.replaceChildren(...entries.map((t: any) => el('tr', null,
+    tbody.replaceChildren(...entries.map((t) => el('tr', null,
       el('td', { text: t.recipient_name || '-' }),
       el('td', null, el('span', { className: 'badge badge-section', text: t.section_code || '-' })),
       el('td', { text: formatMoney(Number(t.amount)) }),
       el('td', { text: `${t.tds_rate}%` }),
       el('td', { text: formatMoney(Number(t.tds_amount)) }),
       el('td', { text: t.filing_period || '-' }),
-      el('td', { text: new Date(t.created_at).toLocaleDateString() })
+      el('td', { text: t.created_at ? new Date(t.created_at).toLocaleDateString() : '-' })
     )));
     renderTaxSummary();
   } catch (err) {
@@ -160,7 +182,7 @@ export async function runReconciliation() {
 
   try {
     setLoading(true);
-    const res: any = await api.get(`/v1/organizations/${organizationId}/reconciliation`);
+    const res = await api.get<ReconResponse>(`/v1/organizations/${organizationId}/reconciliation`);
     const container = document.getElementById('reconciliation-results');
     if (!container) return;
 
@@ -176,7 +198,7 @@ export async function runReconciliation() {
 
     container.replaceChildren(
       el('div', { style: 'margin-bottom:1rem;font-size:0.875rem;font-weight:600;', text: `Found ${res.total} issue(s)` }),
-      ...(res.issues || []).map((issue: any) => el('div', { className: `recon-issue recon-${issue.severity}` },
+      ...(res.issues || []).map((issue) => el('div', { className: `recon-issue recon-${issue.severity}` },
         el('span', { className: `recon-severity ${issue.severity}`, text: issue.severity }),
         el('div', null,
           el('div', { style: 'font-weight:600;text-transform:capitalize;margin-bottom:2px;', text: issue.type.replace(/_/g, ' ') }),
@@ -265,9 +287,9 @@ export function initComplianceListeners() {
       localStorage.setItem('silentPartnerEnabled', String(newValue));
       applySilentPartnerSettings();
       showToast(`Silent Partner mode ${newValue ? 'Enabled' : 'Disabled'}`, 'success');
-    } catch (e: any) {
+    } catch (e) {
       console.error('Failed to save silent partner setting to server:', e);
-      showToast('Failed to save setting to server: ' + (e.error || e.message || e), 'error');
+      showToast('Failed to save setting to server: ' + errMsg(e), 'error');
     } finally {
       setLoading(false);
     }
@@ -290,9 +312,9 @@ export function initComplianceListeners() {
       localStorage.setItem('shopEnabled', String(newValue));
       applyShopSettings();
       showToast(`Shop option ${newValue ? 'Enabled' : 'Disabled'}`, 'success');
-    } catch (e: any) {
+    } catch (e) {
       console.error('Failed to save shop setting to server:', e);
-      showToast('Failed to save setting to server: ' + (e.error || e.message || e), 'error');
+      showToast('Failed to save setting to server: ' + errMsg(e), 'error');
     } finally {
       setLoading(false);
     }

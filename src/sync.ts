@@ -1,9 +1,9 @@
-type Listener = (data: any) => void;
+type Listener = (data: unknown) => void;
 
 interface EventBus {
   on(event: string, listener: Listener): void;
   off(event: string, listener: Listener): void;
-  emit(event: string, data: any): void;
+  emit(event: string, data: unknown): void;
 }
 
 class EventBusImpl implements EventBus {
@@ -18,7 +18,7 @@ class EventBusImpl implements EventBus {
     this.listeners.get(event)?.delete(listener);
   }
 
-  emit(event: string, data: any) {
+  emit(event: string, data: unknown) {
     this.listeners.get(event)?.forEach(fn => fn(data));
   }
 }

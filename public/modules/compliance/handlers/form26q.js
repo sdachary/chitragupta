@@ -1,6 +1,6 @@
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
-import { quarterDates, fyLabel, panFromGstin } from '../../utils/tax.js';
+import { quarterDates, panFromGstin } from '../../utils/tax.js';
 import { buildForm26Q, form26QCsv, form26QHtml } from '../../utils/form26q.js';
 
 // Columns read from tds_tracking. Explicit list rather than `*` so a new column

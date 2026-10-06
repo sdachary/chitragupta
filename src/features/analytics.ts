@@ -1,5 +1,5 @@
 import { api } from '../api';
-import { type Member } from '../state';
+import { type Member, type Transaction } from '../state';
 import {
   createCashFlowForecastChart,
   createPartnerTrendChart,
@@ -7,9 +7,10 @@ import {
   AggregatedData
 } from '../charts';
 
-let cashFlowChart: any = null;
-let partnerTrendChart: any = null;
-let expenseBreakdownChart: any = null;
+interface Destroyable { destroy(): void }
+let cashFlowChart: Destroyable | null = null;
+let partnerTrendChart: Destroyable | null = null;
+let expenseBreakdownChart: Destroyable | null = null;
 
 export async function loadAdvancedAnalytics() {
   const months = parseInt((document.getElementById('analytics-period') as HTMLSelectElement)?.value || '12');
@@ -18,16 +19,16 @@ export async function loadAdvancedAnalytics() {
 
   try {
     const [txns, partners] = await Promise.all([
-      api.get(`/v1/organizations/${orgId}/transactions?pageSize=10000`),
-      api.get(`/v1/organizations/${orgId}/members`)
+      api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${orgId}/transactions?pageSize=10000`),
+      api.get<{ members?: Member[] }>(`/v1/organizations/${orgId}/members`)
     ]);
 
-    const transactions = (txns as any).transactions || [];
-    const members = (partners as { members: Member[] }).members || [];
+    const transactions = txns.transactions || [];
+    const members = partners.members || [];
 
     const now = new Date();
     const cutoff = new Date(now.getFullYear(), now.getMonth() - months, 1);
-    const filtered = transactions.filter((t: any) => new Date(t.created_at) >= cutoff);
+    const filtered = transactions.filter((t) => new Date(t.created_at) >= cutoff);
 
     const monthlyMap: Record<string, { income: number; expense: number }> = {};
     for (let i = months - 1; i >= 0; i--) {
@@ -36,7 +37,7 @@ export async function loadAdvancedAnalytics() {
     }
 
     const partnerMonthly: Record<string, Record<string, number>> = {};
-    members.forEach((m: any) => {
+    members.forEach((m) => {
       partnerMonthly[m.id] = {};
       for (let i = months - 1; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -71,10 +72,10 @@ export async function loadAdvancedAnalytics() {
       categoryBreakdown: Object.entries(expenseByCategory).map(([category, amount]) => ({ category, amount })),
     };
 
-    const partnerTrends = members.map((m: any) => ({
+    const partnerTrends = members.map((m) => ({
       name: m.member_name,
       monthly: Object.entries(partnerMonthly[m.id] || {}).map(([month, amount]) => ({ month, amount })),
-    })).filter((p: any) => p.monthly.some((m: any) => m.amount > 0));
+    })).filter((p) => p.monthly.some((m) => m.amount > 0));
 
     renderCashFlowChart(aggregated);
     renderPartnerTrendChart(partnerTrends);

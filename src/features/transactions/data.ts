@@ -1,7 +1,8 @@
 import { api } from '../../api';
 import { auth } from '../../auth';
-import { state, type PaginatedResponse } from '../../state';
+import { state, type PaginatedResponse, type Transaction } from '../../state';
 import { showToast, setLoading } from '../../ui-utils';
+import { errMsg } from '../../utils';
 
 export function isAuthorizedToManageTransactions(): boolean {
   return auth.hasPermission('canManageTransactions');
@@ -21,7 +22,7 @@ export async function fetchTransactionsPage(page?: number) {
   if (state.filters.dateTo) params.set('dateTo', state.filters.dateTo);
   try {
     setLoading(true);
-    const res: PaginatedResponse = await api.get(`/v1/organizations/${organizationId}/transactions?${params}`);
+    const res = await api.get<PaginatedResponse>(`/v1/organizations/${organizationId}/transactions?${params}`);
     state.paginatedData = res;
     state.pagination.currentPage = res.page || p;
     
@@ -41,7 +42,7 @@ export async function loadAllTransactions() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const res = await api.get(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
+    const res = await api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
     state.transactions = res.transactions || [];
   } catch (err) {
     console.error('Failed to load all transactions', err);
@@ -69,8 +70,8 @@ export async function deleteTransaction(txnId: string) {
         } catch { showToast('Failed to restore', 'error'); }
       }
     });
-  } catch (error: any) {
-    showToast(error.message || 'Failed to delete transaction', 'error');
+  } catch (error) {
+    showToast(errMsg(error) || 'Failed to delete transaction', 'error');
   } finally {
     setLoading(false);
   }

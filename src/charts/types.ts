@@ -1,3 +1,5 @@
+import type { Transaction } from '../state';
+
 export interface ChartData {
   labels: string[];
   datasets: {
@@ -25,6 +27,6 @@ export interface DashboardAggregation {
   monthlyIncome: { month: string; amount: number }[];
   monthlyExpenses: { month: string; amount: number }[];
   categoryBreakdown: { category: string; amount: number }[];
-  recentTransactions: any[];
+  recentTransactions: Transaction[];
   transactionTrends: { date: string; count: number }[];
 }

@@ -306,7 +306,7 @@ export async function logoutHandler(c) {
     }
     await logAudit(c, 'logout', 'user', c.get('user')?.userId || 'unknown').catch(() => {});
     return c.json({ success: true });
-  } catch (_e) {
+  } catch {
     return c.json({ success: true });
   }
 }
