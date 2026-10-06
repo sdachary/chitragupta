@@ -91,7 +91,7 @@ export function initCsvListeners() {
       const modal = document.getElementById('modal-csv-import');
       if (modal) modal.classList.remove('active');
       
-      const updatedTxns = await api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
+      const updatedTxns = await api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${organizationId}/transactions?pageSize=200`);
       state.transactions = updatedTxns.transactions ?? [];
       
       // We need to fetch transactions page 1 and render

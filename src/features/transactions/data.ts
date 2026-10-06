@@ -42,7 +42,7 @@ export async function loadAllTransactions() {
   const organizationId = localStorage.getItem('organizationId');
   if (!organizationId) return;
   try {
-    const res = await api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${organizationId}/transactions?pageSize=10000`);
+    const res = await api.get<{ transactions?: Transaction[] }>(`/v1/organizations/${organizationId}/transactions?pageSize=200`);
     state.transactions = res.transactions || [];
   } catch (err) {
     console.error('Failed to load all transactions', err);

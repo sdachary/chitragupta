@@ -11,7 +11,7 @@ import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
 export async function getTransactionsHandler(c) {
   const orgId = c.get('organizationId');
   const page = parseInt(c.req.query('page') || '1');
-  const limit = parseInt(c.req.query('limit') || '50');
+  const limit = Math.min(parseInt(c.req.query('limit') || '50'), 200);
   const offset = (page - 1) * limit;
   const type = c.req.query('type');
   const partnerId = c.req.query('partner_id');
