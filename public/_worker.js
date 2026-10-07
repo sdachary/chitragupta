@@ -63,6 +63,19 @@ app.use('*', cors({
   maxAge: 86400,
 }));
 
+// Liveness/readiness — registered BEFORE rate limiting so probes never 429.
+app.get('/api/health', (c) => c.json({ ok: true }));
+app.get('/api/ready', async (c) => {
+  try {
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { error } = await db.from('businesses').select('id').limit(1);
+    if (error) throw error;
+    return c.json({ ok: true, db: true });
+  } catch {
+    return c.json({ ok: false, db: false }, 503);
+  }
+});
+
 // Global rate limiting: 100 req/min for all API routes
 app.use('/api/*', rateLimitMiddleware(100, 60));
 
