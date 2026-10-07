@@ -286,6 +286,25 @@ export async function refreshHandler(c) {
   }
 }
 
+// POST /api/auth/reset-password { newPassword, token } — completes the reset
+// started by recoverHandler. The old reset page posted to /auth/v2/*, a GoTrue
+// leftover nothing serves; it goes to Better Auth like everything else here.
+export async function resetConfirmHandler(c) {
+  try {
+    const { newPassword, token } = await c.req.json();
+    if (!newPassword || !token) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'New password and token are required.' });
+    }
+    const baRes = await betterAuthFetch('/reset-password', { body: { newPassword, token } });
+    if (!baRes.ok) {
+      return errorResponse(c, 'INVALID_INPUT', { message: baRes.data?.message || 'Invalid or expired reset link.' });
+    }
+    return c.json({ success: true, message: 'Password updated.' });
+  } catch (e) {
+    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+  }
+}
+
 export async function recoverHandler(c) {
   try {
     const raw = await c.req.json();
