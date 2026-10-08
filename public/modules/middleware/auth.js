@@ -74,6 +74,7 @@ export const authMiddleware = async (c, next) => {
       role: userData.role,
       organizationId: userData.organization_id,
       isAdmin: isAdminByEnv || (userData.role === 'OWNER' || userData.role === 'ADMIN'),
+      isAdminByEnv,
       organizations: memberData?.map(m => ({ id: m.business_id, role: m.role })) || [],
     });
     return await next();
@@ -96,6 +97,7 @@ export const rbacMiddleware = (requiredPermission) => async (c, next) => {
     return RBAC[role]?.[permission] ?? false;
   }
 
+  if (user.isAdminByEnv) return await next();
   if (!role || !hasPermission(role, requiredPermission)) {
     return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Insufficient permissions', details: { required: requiredPermission } });
   }

@@ -17,6 +17,6 @@ export async function logAudit(c, action, entityType, entityId, oldValues, newVa
     new_values: newValues || null,
     ip_address: ipAddress,
     user_agent: userAgent,
-    change_reason: (user.isAdmin || user.role === 'OWNER' || user.role === 'ADMIN') ? ' [via: env-allowlist]' : ' [via: db-flag]'
+    change_reason: (user.isAdminByEnv ? ' [via: env-allowlist]' : (user.isAdmin ? ' [via: db-flag]' : null))
   });
 }
