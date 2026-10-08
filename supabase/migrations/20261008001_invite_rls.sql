@@ -1,0 +1,11 @@
+-- 20261008001: lock organization_invites to server-side access only.
+-- Finding (2026-10-08 audit): this table held bearer invite codes + emails
+-- with RLS disabled, so anyone holding the public anon key could SELECT every
+-- invite code and join arbitrary organizations. All legitimate access flows
+-- through the worker's service-role client (org-auth.js, auth.js,
+-- organizations.js), which bypasses RLS; no frontend reads exist. Deny-all
+-- direct access is therefore zero-breakage. Revert: DISABLE ROW LEVEL SECURITY.
+ALTER TABLE chitragupta.organization_invites ENABLE ROW LEVEL SECURITY;
+-- Intentionally no policies: direct reads denied for anon AND authenticated.
+-- If a legitimate direct-read need appears, add a least-privilege SELECT
+-- policy (e.g. email match) rather than opening the table.

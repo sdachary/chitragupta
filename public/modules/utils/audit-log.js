@@ -4,8 +4,8 @@ export async function logAudit(c, action, entityType, entityId, oldValues, newVa
   const user = c.get('user');
   const orgId = c.get('organizationId');
   if (!user || !orgId) return;
-  const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || c.req.header('Remote-Addr');
-  const userAgent = c.req.header('User-Agent');
+  const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || c.req.header('Remote-Addr') || null;
+  const userAgent = c.req.header('User-Agent') || null;
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   await db.from('audit_logs').insert({
     organization_id: orgId,
@@ -15,7 +15,8 @@ export async function logAudit(c, action, entityType, entityId, oldValues, newVa
     entity_id: entityId,
     old_values: oldValues || null,
     new_values: newValues || null,
-    ip_address: ipAddress || null,
-    user_agent: userAgent || null
+    ip_address: ipAddress,
+    user_agent: userAgent,
+    change_reason: (user.isAdminByEnv ? ' [via: env-allowlist]' : (user.isAdmin ? ' [via: db-flag]' : null))
   });
 }

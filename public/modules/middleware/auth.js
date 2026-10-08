@@ -59,6 +59,13 @@ export const authMiddleware = async (c, next) => {
     const { data: memberData } = await db.from('business_members').select('business_id, role').eq('user_id', userData.id);
     const email = data.user.email || '';
 
+    // Env allowlist (ADMIN_EMAILS) — verified-email gate: counts ONLY when email_verified=true.
+    // Normalize both sides (trim + lowercase) before exact-match. Empty/unset = no env admins.
+    const envEmails = ((c.env || process.env || {}).ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const userEmail = (data.user.email || '').trim().toLowerCase();
+    const emailVerified = !!(data.user.email_verified || data.user.emailVerified);
+    const isAdminByEnv = emailVerified && envEmails.length > 0 && envEmails.includes(userEmail);
+
     c.set('user', {
       userId: userData.id,
       authUserId,
@@ -66,6 +73,8 @@ export const authMiddleware = async (c, next) => {
       name: userData.name,
       role: userData.role,
       organizationId: userData.organization_id,
+      isAdmin: isAdminByEnv || (userData.role === 'OWNER' || userData.role === 'ADMIN'),
+      isAdminByEnv,
       organizations: memberData?.map(m => ({ id: m.business_id, role: m.role })) || [],
     });
     return await next();
@@ -88,6 +97,7 @@ export const rbacMiddleware = (requiredPermission) => async (c, next) => {
     return RBAC[role]?.[permission] ?? false;
   }
 
+  if (user.isAdminByEnv) return await next();
   if (!role || !hasPermission(role, requiredPermission)) {
     return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Insufficient permissions', details: { required: requiredPermission } });
   }
