@@ -88,6 +88,9 @@
         <a href="#" class="nav-item" data-target="monitoring">
           <span class="material-icons-round">dns</span> <span>System</span>
         </a>
+        <a href="#" class="nav-item" data-target="admin" id="nav-admin" style="display:none;">
+          <span class="material-icons-round">admin_panel_settings</span> <span>Admin</span>
+        </a>
       </div>
     </nav>
 
@@ -867,6 +870,15 @@
         </div>
         <div id="approval-requests-list">
           <div class="empty-state">No approval requests.</div>
+        </div>
+      </div>
+
+      <!-- Admin View (payment approvals; nav revealed only for admins) -->
+      <div class="view-container" id="view-admin" style="max-width:960px;">
+        <p style="color:var(--mutedForeground);">Manual UPI/bank requests. Reconcile each UTR against statements before approving.</p>
+        <div id="admin-error-msg" class="error-message" role="alert" aria-live="polite"></div>
+        <div id="admin-requests" style="display:grid;gap:1rem;margin-top:1.5rem;">
+          <div class="empty-state">Loading…</div>
         </div>
       </div>
 

@@ -37,6 +37,7 @@ import {
   initScheduledReports 
 } from './features/settings';
 import { loadMonitoring } from './features/monitoring';
+import { probeAdminAccess, loadAdminQueue } from './features/admin';
 import { initAdvancedAnalytics, loadAdvancedAnalytics } from './features/analytics';
 import { initDpdpListeners } from './features/dpdp';
 import { initRealtimeSync, bus } from './sync';
@@ -99,6 +100,7 @@ function initNavigation() {
     'tax-compliance': 'Tax & Compliance',
     'settings': 'Settings',
     'monitoring': 'System',
+    'admin': 'Admin',
   };
 
   navItems.forEach(item => {
@@ -133,6 +135,7 @@ function initNavigation() {
       if (target === 'audit-logs') loadAuditLogs();
       if (target === 'budgets') loadBudgets();
       if (target === 'monitoring') loadMonitoring();
+    if (target === 'admin') loadAdminQueue();
       if (target === 'settlements') loadSettlementStatus();
     });
   });
@@ -175,6 +178,11 @@ async function init() {
 
     // Initialize feature listeners
     initNavigation();
+    // Reveal the Admin nav only for users the server gate accepts. One
+    // cheap probe at boot; failure hides the item silently (page guards too).
+    probeAdminAccess().then((ok) => {
+      if (ok) document.getElementById('nav-admin')?.removeAttribute('style');
+    });
     initDashboardListeners();
     initTransactionListeners();
     initPartnerListeners();
