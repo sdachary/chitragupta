@@ -106,9 +106,15 @@ export async function upgradeSubscriptionHandler(c) {
   }
 }
 
-/** Super-admin gate: users.is_admin, set by migration/SQL, owner only. */
+/** Super-admin gate: users.is_admin (DB flag) OR env allowlist
+ * (c.get('user').isAdminByEnv, attached by authMiddleware which runs first). */
 async function requireSuperAdmin(c) {
-  const userId = c.get('user')?.userId;
+  const user = c.get('user');
+  if (user?.isAdminByEnv) {
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    return { db, userId: user.userId };
+  }
+  const userId = user?.userId;
   if (!userId) return { error: errorResponse(c, 'UNAUTHORIZED', {}) };
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data } = await db.from('users').select('is_admin').eq('id', userId).single();

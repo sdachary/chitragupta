@@ -194,6 +194,13 @@ describe('admin approval', () => {
     expect(Array.isArray(res.body.requests)).toBe(true);
   });
 
+  it('env-allowlisted admins bypass the DB flag check entirely', async () => {
+    const c = fakeCtx({ store: { user: { userId: 'u9', isAdminByEnv: true } } });
+    const res = await listPaymentRequestsHandler(c);
+    expect(res.status).toBe(200);
+    expect(requests.some((r) => r.url.includes('/users'))).toBe(false);
+  });
+
   it('approval flips PAID, clears trial_end, records the UTR', async () => {
     const res = await decidePaymentRequestHandler(adminCtx(true, { requestId: 'r1' }, { decision: 'approve' }));
     expect(res.status).toBe(200);
