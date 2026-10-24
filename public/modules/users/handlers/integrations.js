@@ -63,7 +63,7 @@ export async function createKarmaTransactionHandler(c) {
       tax: { cgst: gstAmount / 2, sgst: gstAmount / 2, total: gstAmount }
     });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -97,7 +97,7 @@ export async function createKarmaPayoutHandler(c) {
       tds: { applicable: tdsApplicable, amount: tdsApplicable ? amount * tdsRate : 0, threshold: tdsThreshold }
     });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -161,7 +161,7 @@ export async function createVishwakarmaAssetHandler(c) {
 
     return c.json({ success: true, asset: data });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

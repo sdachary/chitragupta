@@ -42,7 +42,7 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
@@ -68,7 +68,7 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
@@ -253,7 +253,7 @@ export function registerApprovalRoutes(app) {
 
   const ApprovalRequestSchema = z.object({
     entity_type: z.enum(['transaction', 'budget', 'service', 'partner_invite', 'settlement']),
-    entity_id: z.string().uuid().optional(),
+    entity_id: z.guid().optional(),
     action_type: z.enum(['create', 'update', 'delete']),
     payload: z.any().optional(),
     reason: z.string().optional()
@@ -273,7 +273,7 @@ export function registerApprovalRoutes(app) {
       if (error) throw error;
       return c.json(data, 201);
     } catch (e) {
-      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });

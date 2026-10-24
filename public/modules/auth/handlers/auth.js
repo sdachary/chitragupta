@@ -175,7 +175,7 @@ export async function signupHandler(c) {
       refreshToken,
     }, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -249,7 +249,7 @@ export async function loginHandler(c) {
       user: baData.user,
     });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'UNAUTHORIZED', { message: e.message || 'Unknown authentication error' });
   }
 }
@@ -317,7 +317,7 @@ export async function recoverHandler(c) {
     if (!baRes.ok) return errorResponse(c, 'INTERNAL_ERROR', { message: baRes.data?.message || baRes.data?.error?.message || 'Failed to send recovery email' });
     return c.json({ success: true, message: 'Recovery email sent if account exists' });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

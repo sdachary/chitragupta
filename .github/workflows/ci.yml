@@ -20,10 +20,8 @@ jobs:
       typecheck-cmd: ''
       test-cmd: npm run test:unit
       build-cmd: npm run build
-      # zod stays on 3.x until its v4 migration lands (265 call sites, GST money
-      # path — see wiki/plans/security-patch-sweep-2026-10.md §5a), so gate this
-      # repo at critical instead of the reusable default of high.
-      audit-cmd: 'npm audit --omit=dev --audit-level=critical'
+      # Back to the reusable default (high) now that zod is on 4.x — the
+      # `critical` override existed only for that deferred migration.
 
   e2e:
     needs: check

@@ -19,7 +19,7 @@ const TdsSchema = z.object({
 })
 
 const InvoiceSchema = z.object({
-  transaction_id: z.string().uuid(),
+  transaction_id: z.guid(),
   invoice_type: z.enum(['regular', 'bill_of_supply', 'export', 'sez', 'nil_rated', 'reverse_charge']).default('regular'),
   recipient_name: z.string().min(1),
   recipient_gstin: z.string().optional(),
@@ -37,8 +37,8 @@ const RecurringTransactionSchema = z.object({
   amount: z.number().positive(),
   description: z.string().min(1).max(500),
   frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
-  partner_id: z.string().uuid().nullable().optional(),
-  service_id: z.string().uuid().nullable().optional(),
+  partner_id: z.guid().nullable().optional(),
+  service_id: z.guid().nullable().optional(),
   day_of_month: z.number().min(1).max(31).optional(),
   max_occurrences: z.number().positive().optional(),
   end_date: z.string().optional(),
@@ -48,8 +48,8 @@ const CustomReportSchema = z.object({
   filters: z.object({
     dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
     types: z.array(z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement'])).optional(),
-    partners: z.array(z.string().uuid()).optional(),
-    services: z.array(z.string().uuid()).optional(),
+    partners: z.array(z.guid()).optional(),
+    services: z.array(z.guid()).optional(),
   }),
   groupBy: z.enum(['day', 'week', 'month', 'quarter', 'year', 'partner', 'service', 'category']).optional(),
   metrics: z.array(z.enum(['total_amount', 'count', 'average', 'min', 'max'])).default(['total_amount']),

@@ -6,8 +6,8 @@ const CustomReportSchema = z.object({
   filters: z.object({
     dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
     types: z.array(z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement'])).optional(),
-    partners: z.array(z.string().uuid()).optional(),
-    services: z.array(z.string().uuid()).optional(),
+    partners: z.array(z.guid()).optional(),
+    services: z.array(z.guid()).optional(),
   }),
   groupBy: z.enum(['partner', 'service', 'month', 'type', 'none']).default('none'),
 });
@@ -80,7 +80,7 @@ export async function createCustomReportHandler(c) {
 
     return c.json({ filters: body.filters, groupBy: body.groupBy, total: transactions?.length || 0, data: reportData });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

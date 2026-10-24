@@ -115,7 +115,7 @@ export async function createLegacyTransactionHandler(c) {
     if (insertedId) {
       try { await db.from('transactions').delete().eq('id', insertedId); } catch { /* best-effort audit */ }
     }
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -144,7 +144,7 @@ export async function updateLegacyTransactionHandler(c) {
     await logAudit(c, 'update', 'transaction', txnId, existing, data);
     return c.json(data);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -258,7 +258,7 @@ export async function legacyInvitePartnerHandler(c) {
     c.header('Link', '</api/v1/auth/invite>; rel="alternate"');
     return c.json(data);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     throw e;
   }
 }
@@ -295,7 +295,7 @@ export async function updateMemberOwnershipHandler(c) {
     try { await logAudit(c, 'update', 'member', memberId, { ownership_percentage: currentMemberOwnership }, { ownership_percentage: ownership }); } catch { /* best-effort audit */ }
     return c.json(data);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

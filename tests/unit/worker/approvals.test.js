@@ -10,15 +10,15 @@ const SettlementScheduleSchema = z.object({
 })
 
 const ApprovalRequestSchema = z.object({
-  transaction_id: z.string().uuid(),
-  requested_by: z.string().uuid(),
-  approved_by: z.string().uuid().nullable().optional(),
+  transaction_id: z.guid(),
+  requested_by: z.guid(),
+  approved_by: z.guid().nullable().optional(),
   status: z.enum(['pending', 'approved', 'rejected']).default('pending'),
   notes: z.string().max(1000).optional(),
 })
 
 const WebhookRetrySchema = z.object({
-  webhook_id: z.string().uuid(),
+  webhook_id: z.guid(),
   retry_count: z.number().int().min(0).max(10),
   last_error: z.string().optional(),
   next_retry_at: z.string().optional(),

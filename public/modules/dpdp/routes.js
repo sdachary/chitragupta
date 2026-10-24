@@ -86,7 +86,7 @@ export function registerDpdpRoutes(app) {
 
       return c.json(data);
     } catch (e) {
-      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });
@@ -305,7 +305,7 @@ export function registerDpdpRoutes(app) {
         message: 'Grievance received. We will respond within 72 hours.',
       });
     } catch (e) {
-      if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+      if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
       return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
     }
   });

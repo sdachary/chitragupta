@@ -15,7 +15,7 @@ const EnvSchema = z.object({
 function validateEnv(env) {
   const result = EnvSchema.safeParse(env)
   if (!result.success) {
-    const missing = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`)
+    const missing = result.error.issues.map(e => `${e.path.join('.')}: ${e.message}`)
     throw new Error(`Environment validation failed:\n${missing.join('\n')}`)
   }
   return result.data

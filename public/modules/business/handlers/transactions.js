@@ -92,7 +92,7 @@ export async function createTransactionHandler(c) {
     await updateDynamicOwnership(orgId, db).catch(() => {});
     return c.json(data, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

@@ -76,7 +76,7 @@ export async function registerUserHandler(c) {
         : 'Welcome back!'
     });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -130,7 +130,7 @@ export async function updateMyProfileHandler(c) {
     try { await logAudit(c, 'update', 'user_settings', userId, null, updates); } catch { /* best-effort audit */ }
     return c.json({ success: true, user: data });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -201,7 +201,7 @@ export async function inviteOrgUserHandler(c) {
 
     return c.json({ success: true, user_linked: true });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

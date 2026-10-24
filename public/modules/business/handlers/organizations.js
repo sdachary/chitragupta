@@ -59,7 +59,7 @@ export async function createOrganizationHandler(c) {
 
     return c.json(data, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -204,7 +204,7 @@ export async function invitePartnerHandler(c) {
 
     return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

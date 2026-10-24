@@ -7,8 +7,8 @@ const RecurringTransactionSchema = z.object({
   type: z.enum(['income', 'expense', 'investment', 'withdrawal']),
   amount: z.number().positive(),
   description: z.string().optional(),
-  partner_id: z.string().uuid().nullable().optional(),
-  service_id: z.string().uuid().nullable().optional(),
+  partner_id: z.guid().nullable().optional(),
+  service_id: z.guid().nullable().optional(),
   frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
   day_of_month: z.number().int().min(1).max(31).nullable().optional(),
   day_of_week: z.number().int().min(0).max(6).nullable().optional(),
@@ -43,7 +43,7 @@ export async function createRecurringTransactionHandler(c) {
     try { await logAudit(c, 'create', 'recurring_transaction', data.id, null, data); } catch { /* best-effort audit */ }
     return c.json({ recurringTransaction: data }, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -59,7 +59,7 @@ export async function updateRecurringTransactionHandler(c) {
     try { await logAudit(c, 'update', 'recurring_transaction', id, null, data); } catch { /* best-effort audit */ }
     return c.json({ recurringTransaction: data });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

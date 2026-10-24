@@ -193,7 +193,7 @@ export async function upsertServiceGstConfigHandler(c) {
     try { await logAudit(c, 'upsert', 'gst_config', `${orgId}_${serviceId}`, null, data); } catch { /* best-effort audit */ }
     return c.json({ gstConfig: data }, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -251,7 +251,7 @@ export async function updateOrgGstConfigHandler(c) {
     try { await logAudit(c, 'upsert', 'gst_config', orgId, null, data); } catch { /* best-effort audit */ }
     return c.json({ gstConfig: data });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

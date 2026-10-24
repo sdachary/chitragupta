@@ -28,7 +28,7 @@ export const ForgotPasswordSchema = z.object({
 });
 
 export const SwitchOrgSchema = z.object({
-  organizationId: z.string().uuid('Invalid organization ID')
+  organizationId: z.guid('Invalid organization ID')
 });
 
 export const InviteSchema = z.object({
@@ -61,8 +61,8 @@ export const BaseTransactionSchema = z.object({
   amount: z.number().positive('Amount must be positive').optional(),
   type: z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement']),
   description: z.string().max(500, 'Description too long').optional(),
-  partner_id: z.string().uuid().nullable().optional(),
-  service_id: z.string().uuid().nullable().optional(),
+  partner_id: z.guid().nullable().optional(),
+  service_id: z.guid().nullable().optional(),
   hsn_sac_code: z.string().optional(),
   gst_rate: z.number().min(0).max(100).optional(),
   cgst_amount: z.number().min(0).optional(),
@@ -73,7 +73,7 @@ export const BaseTransactionSchema = z.object({
   customer_name: z.string().nullable().optional(),
   revenue_amount: z.number().min(0).optional(),
   cost_amount: z.number().min(0).optional(),
-  expense_borne_by: z.string().uuid().nullable().optional(),
+  expense_borne_by: z.guid().nullable().optional(),
   amount_received_by: z.string().nullable().optional(),
   needs_refinement: z.boolean().optional(),
   status: z.enum(['settled', 'pending']).default('settled').optional(),
@@ -128,7 +128,7 @@ export const OrgGstConfigSchema = z.object({
 export { TDS_RATES } from './tax.js';
 
 export const TdsSchema = z.object({
-  transaction_id: z.string().uuid('Invalid transaction ID'),
+  transaction_id: z.guid('Invalid transaction ID'),
   recipient_name: z.string().min(1, 'Recipient name required'),
   recipient_tan: z.string().optional(),
   amount: z.number().positive('Amount must be positive'),

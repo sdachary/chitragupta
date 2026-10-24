@@ -28,7 +28,7 @@ export async function switchOrgHandler(c) {
 
     return c.json({ organizationId, role: member.role });
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -89,7 +89,7 @@ export async function inviteMemberHandler(c) {
 
     return c.json({ inviteCode, expiresAt, email }, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -143,7 +143,7 @@ export async function updateOrganizationHandler(c) {
     try { await logAudit(c, 'update', 'organization', c.get('organizationId'), null, data); } catch { /* best-effort audit */ }
     return c.json(data);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

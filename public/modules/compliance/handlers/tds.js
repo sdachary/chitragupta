@@ -55,7 +55,7 @@ export async function createTdsEntryHandler(c) {
     try { await logAudit(c, 'create', 'tds_entry', data.id, null, data); } catch { /* best-effort audit */ }
     return c.json({ tdsEntry: data }, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

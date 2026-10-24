@@ -12,7 +12,7 @@ const BudgetSchema = z.object({
   alert_channels: z.array(z.enum(['in_app', 'email'])).optional(),
   start_date: z.string(),
   end_date: z.string(),
-  partner_id: z.string().uuid().optional()
+  partner_id: z.guid().optional()
 });
 
 export async function createBudgetHandler(c) {
@@ -30,7 +30,7 @@ export async function createBudgetHandler(c) {
     try { await logAudit(c, 'create', 'budget', data.id, null, data); } catch { /* best-effort audit */ }
     return c.json(data, 201);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
@@ -71,7 +71,7 @@ export async function updateBudgetHandler(c) {
     try { await logAudit(c, 'update', 'budget', budgetId, null, data); } catch { /* best-effort audit */ }
     return c.json(data);
   } catch (e) {
-    if (e instanceof z.ZodError) return validationErrorResponse(c, e.errors);
+    if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }

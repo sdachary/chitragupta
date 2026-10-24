@@ -16,7 +16,7 @@ const BudgetSchema = z.object({
   category: z.string().min(1).max(100),
   amount: z.number().positive(),
   period: z.enum(['monthly', 'quarterly', 'yearly']),
-  partner_id: z.string().uuid().nullable().optional(),
+  partner_id: z.guid().nullable().optional(),
   is_active: z.boolean().default(true),
 })
 
