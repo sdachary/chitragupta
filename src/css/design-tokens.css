@@ -29,7 +29,6 @@
   --muted: #1A1A1A;
   --mutedForeground: #737373;
   --accent: #FF3D00;
-  --accent-ink: #FF6A3D;
   --accentDim: rgba(255, 61, 0, 0.12);
   --accentForeground: #0A0A0A;
   --border: #262626;
@@ -37,6 +36,10 @@
   --card: #0F0F0F;
   --cardForeground: #FAFAFA;
   --ring: #FF3D00;
+
+  /* Text-safe orange variants for AA compliance */
+  --accent-ink: #FF8C5A;       /* ~6:1 on dark bg - for body text */
+  --accent-on-light: #C2410C;  /* ~4.5:1 on light bg - for body text */
 
   --success: #22C55E;
   --warning: #F59E0B;
@@ -59,7 +62,6 @@
   --muted: #F5F5F5;
   --mutedForeground: #A3A3A3;
   --accent: #FF3D00;
-  --accent-ink: #C2410C;
   --accentDim: rgba(255, 61, 0, 0.1);
   --accentForeground: #FAFAFA;
   --border: #E5E5E5;
@@ -67,6 +69,10 @@
   --card: #FFFFFF;
   --cardForeground: #0A0A0A;
   --ring: #FF3D00;
+
+  /* Text-safe orange variants for AA compliance */
+  --accent-ink: #C2410C;       /* ~4.5:1 on light bg */
+  --accent-on-light: #C2410C;  /* alias for consistency */
 
   --success: #16A34A;
   --warning: #D97706;

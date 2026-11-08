@@ -211,7 +211,7 @@
 
 .user-avatar {
   font-size: 24px;
-  color: var(--accent);
+  color: var(--accent-ink);
   flex-shrink: 0;
   width: 24px;
   height: 24px;
@@ -273,7 +273,7 @@
 }
 
 .logout-btn:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* Theme toggle */
@@ -433,13 +433,13 @@
 }
 
 .btn-primary {
-  background: transparent;
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accentForeground);
 }
 
 .btn-primary::after {
   height: 3px;
-  background: var(--accent);
+  background: var(--accentForeground);
 }
 
 .btn-success {
@@ -469,7 +469,7 @@
 
 .btn-ghost {
   background: transparent;
-  color: var(--mutedForeground);
+  color: var(--accent-ink);
   padding: 8px 16px;
 }
 
@@ -479,7 +479,7 @@
 }
 
 .btn-ghost:hover {
-  color: var(--foreground);
+  color: var(--accent);
 }
 
 .icon-btn {
@@ -843,7 +843,7 @@ select {
   font-family: 'JetBrains Mono', monospace;
   font-size: 2rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-ink);
   margin-bottom: 1rem;
 }
 
@@ -1212,7 +1212,7 @@ select {
 }
 
 .type-selector input[type="radio"]:checked + span {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .type-selector label:has(input[type="radio"]:checked) {
@@ -1258,7 +1258,7 @@ select {
 }
 
 .view-all:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* === PAGINATION === */
@@ -1439,9 +1439,9 @@ select {
 }
 
 .password-toggle:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--accent);
-  background: var(--accent-dim);
+  background: var(--accentDim);
 }
 
 .password-toggle .material-icons-round {
@@ -1453,7 +1453,7 @@ select {
   padding: 1rem;
   border: none;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
   font-size: 0.9375rem;
   font-family: 'DM Sans', system-ui, sans-serif;
@@ -1471,7 +1471,7 @@ select {
   left: 0;
   width: 100%;
   height: 3px;
-  background: var(--accent);
+  background: var(--accent-ink);
   transform: scaleX(0);
   transform-origin: right;
   transition: transform 0.15s ease;
@@ -1489,14 +1489,14 @@ select {
 }
 
 .auth-container a {
-  color: var(--accent);
+  color: var(--accent-ink);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
 }
 
 .auth-container a:hover {
-  color: var(--foreground);
+  color: var(--accent);
 }
 
 .forgot-link {
@@ -1510,7 +1510,7 @@ select {
 }
 
 .forgot-link a:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .success-message {
@@ -1966,7 +1966,7 @@ select {
 .audit-action-update { color: var(--info); background: var(--glow-info); }
 .audit-action-delete { color: var(--error); background: var(--glow-error); }
 .audit-action-login  { color: var(--mutedForeground); background: var(--muted); }
-.audit-action-invite { color: var(--accent); background: var(--glow-accent); }
+.audit-action-invite { color: var(--accent-ink); background: var(--glow-accent); }
 
 .audit-entry .audit-entity {
   font-size: 0.75rem;
