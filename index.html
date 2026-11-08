@@ -24,18 +24,12 @@
   <meta name="twitter:title" content="Chitragupta — Ledger &amp; Tax Compliance for Indian Partnerships">
   <meta name="twitter:description" content="Chitragupta — a business ledger and tax compliance tool for Indian small businesses and partnerships. Track income and expenses, split with partners, and produce GST and TDS figures.">
   <meta name="twitter:image" content="https://chitragupta.vayalabs.in/og-chitragupta.png">
-  <link rel="stylesheet" href="src/css/design-tokens.css">
-  <link rel="stylesheet" href="src/css/components.css">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="src/css/index.css">
+  <script type="module" src="src/js/theme.js"></script>
   <style>
-    .landing-body {
-      background: var(--background);
-      color: var(--foreground);
-      font-family: 'DM Sans', system-ui, sans-serif;
-      overflow-x: hidden;
-    }
+    /* Landing-specific styles only (not in shared components) */
 
-    .landing-nav {
+    .landing-body {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -636,6 +630,7 @@
       .landing-footer { padding: 32px 24px; }
     }
   </style>
+  <script type="module" src="src/js/theme.js"></script>
 </head>
 <body class="landing-body">
   <div class="noise-overlay"></div>
