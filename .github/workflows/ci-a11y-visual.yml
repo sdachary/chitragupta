@@ -31,10 +31,18 @@ jobs:
 
       - name: Start preview server
         run: |
-          npx wrangler pages dev dist --port 3000 &
+          npx wrangler pages dev dist --port 3000 --bind 0.0.0.0 &
+          SERVER_PID=$!
+          echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
           sleep 10
-        env:
-          NODE_ENV: production
+
+      - name: Wait for server
+        run: |
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:3000 && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:3000 || (echo "Server failed to start" && exit 1)
 
       - name: Run axe-core scan
         run: |
@@ -77,25 +85,28 @@ jobs:
 
       - name: Start preview server
         run: |
-          npx wrangler pages dev dist --port 3000 &
+          npx wrangler pages dev dist --port 3000 --bind 0.0.0.0 &
+          SERVER_PID=$!
+          echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
           sleep 10
-        env:
-          NODE_ENV: production
+
+      - name: Wait for server
+        run: |
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:3000 && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:3000 || (echo "Server failed to start" && exit 1)
 
       - name: Run Lighthouse CI
-        uses: treosh/lighthouse-ci-action@v11
-        with:
-          urls: |
-            http://localhost:3000
-          configPath: ./lighthouserc.json
-          uploadArtifacts: true
+        run: lhci autorun --config=lighthouserc.json
 
       - name: Upload Lighthouse report
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lighthouse-report-chitragupta
-          path: ./.lighthouseci/
+          path: .lighthouseci/
           retention-days: 7
 
   # ============================================================
@@ -125,10 +136,18 @@ jobs:
 
       - name: Start preview server
         run: |
-          npx wrangler pages dev dist --port 3000 &
+          npx wrangler pages dev dist --port 3000 --bind 0.0.0.0 &
+          SERVER_PID=$!
+          echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
           sleep 10
-        env:
-          NODE_ENV: production
+
+      - name: Wait for server
+        run: |
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:3000 && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:3000 || (echo "Server failed to start" && exit 1)
 
       - name: Run visual regression tests
         run: npx playwright test --project=chromium --reporter=html
@@ -140,7 +159,7 @@ jobs:
         if: always()
         with:
           name: visual-report-chitragupta
-          path: ./playwright-report/
+          path: playwright-report/
           retention-days: 7
 
   # ============================================================
@@ -165,7 +184,7 @@ jobs:
         if: always()
         with:
           name: contrast-report-chitragupta
-          path: ./contrast-report.json
+          path: contrast-report.json
           retention-days: 7
 
   # ============================================================
