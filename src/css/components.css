@@ -1,10 +1,5 @@
-/* Material Icons Round - self-hosted */
-@font-face {
-  font-family: 'Material Icons Round';
-  src: url('/fonts/MaterialIconsRound.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
+/* Material Icons Round - Google Fonts CDN */
+@import url('https://fonts.googleapis.com/icon?family=Material+Icons+Round');
 
 .material-icons-round {
   font-family: 'Material Icons Round';

@@ -125,13 +125,13 @@ const SkeletonManager = {
       `;
     },
 
-    dataTable(columns = 5, rows = 5) {
+    dataTable(columns = 5, rowCount = 5) {
       const header = Array.from({ length: columns }, () => '<th class="skeleton"></th>').join('');
       const row = Array.from({ length: columns }, () => '<td class="skeleton"></td>').join('');
-      const rows = Array.from({ length: rows }, () => `<tr>${row}</tr>`).join('');
+      const dataRows = Array.from({ length: rowCount }, () => `<tr>${row}</tr>`).join('');
       return `
         <thead><tr>${header}</tr></thead>
-        <tbody>${rows}</tbody>
+        <tbody>${dataRows}</tbody>
       `;
     },
 

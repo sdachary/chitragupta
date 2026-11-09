@@ -1,26 +1,5 @@
-/* DM Sans - Body */
-@font-face {
-  font-family: 'DM Sans';
-  src: url('/fonts/DMSans-VariableFont_wght.woff2') format('woff2');
-  font-weight: 400 900;
-  font-display: swap;
-}
-
-/* Geist Display - Headings (REPLACES Playfair Display) */
-@font-face {
-  font-family: 'Geist Display';
-  src: url('/fonts/GeistDisplay-VariableFont_wght.woff2') format('woff2');
-  font-weight: 500 800;
-  font-display: swap;
-}
-
-/* JetBrains Mono - Code/Money */
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('/fonts/JetBrainsMono-VariableFont_wght.woff2') format('woff2');
-  font-weight: 400 700;
-  font-display: swap;
-}
+/* Fonts - Google Fonts CDN */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&family=Geist+Display:wght@400..800&family=JetBrains+Mono:wght@400..700&display=swap');
 
 :root,
 [data-theme="dark"] {
