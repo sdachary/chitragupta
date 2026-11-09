@@ -30,10 +30,10 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: 'npm run preview -- --port 3000',
+  webServer: process.env.CI ? undefined : {
+    command: 'npx wrangler pages dev dist --port 3000 --bind 0.0.0.0',
     url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     timeout: 120000,
   },
 
