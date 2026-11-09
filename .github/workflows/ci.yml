@@ -32,6 +32,7 @@ jobs:
   e2e:
     name: E2E Tests
     needs: check
+    if: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_ANON_KEY != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,8 +63,8 @@ jobs:
   scale:
     name: Scale Test
     needs: check
-    runs-on: ubuntu-latest
     if: ${{ secrets.AUTH_TOKEN != '' && secrets.ORG_ID != '' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
