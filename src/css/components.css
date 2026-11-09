@@ -802,7 +802,249 @@ select {
   color: var(--mutedForeground);
 }
 
-/* === PARTNERS GRID === */
+/* ============================================================
+   SKELETON LOADERS — layout-matched shimmer per DESIGN.md §4.5
+   ============================================================ */
+@keyframes shimmer {
+  0% { background-position: -200px 0; }
+  100% { background-position: calc(200px + 100%) 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg,
+    var(--muted) 25%,
+    var(--border) 50%,
+    var(--muted) 75%
+  );
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 4px;
+  color: transparent !important;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* StatCard skeleton: label bar + value bar + top rule */
+.stat-card.skeleton {
+  position: relative;
+  overflow: hidden;
+}
+.stat-card.skeleton::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 1.5rem; right: 1.5rem;
+  height: 3px;
+  background: var(--accent);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.stat-card.skeleton .stat-header {
+  height: 1.5rem;
+}
+.stat-card.skeleton .stat-title,
+.stat-card.skeleton .stat-icon {
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.stat-card.skeleton .stat-title {
+  height: 0.75rem; width: 60%;
+}
+.stat-card.skeleton .stat-icon {
+  width: 1.5rem; height: 1.5rem; border-radius: 50%;
+}
+.stat-card.skeleton .stat-value {
+  height: 2.5rem; width: 70%; margin-top: 1rem;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.stat-card.skeleton .stat-subtitle {
+  height: 0.75rem; width: 50%;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* Chart skeleton */
+.chart-card.skeleton .chart-header {
+  height: 1.5rem; width: 40%;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.chart-card.skeleton .chart-container {
+  height: 250px;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* Table skeleton */
+.data-table.skeleton thead th {
+  height: 1.5rem;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+.data-table.skeleton tbody td {
+  height: 2.5rem;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* Stat grid skeleton */
+.stats-grid.skeleton .stat-card {
+  min-height: 120px;
+}
+
+/* Card skeleton */
+.card.skeleton,
+.chart-card.skeleton,
+.partner-card.skeleton {
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* Button skeleton */
+.btn.skeleton {
+  height: 3rem; width: 100%;
+  background: linear-gradient(90deg, var(--muted) 25%, var(--border) 50%, var(--muted) 75%);
+  background-size: 200px 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 8px;
+  border: none;
+}
+
+/* ============================================================
+   EMPTY STATES — composed, action-first per DESIGN.md §4.5
+   ============================================================ */
+.empty-state {
+  padding: 3rem;
+  text-align: center;
+  color: var(--mutedForeground);
+}
+
+/* Composed empty state with action */
+.empty-state.composed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.empty-state.composed .empty-icon {
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  background: var(--muted);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--mutedForeground);
+  margin-bottom: 0.5rem;
+}
+.empty-state.composed .empty-title {
+  font-size: 1rem; font-weight: 600; color: var(--foreground);
+  margin-bottom: 0.25rem;
+}
+.empty-state.composed .empty-hint {
+  font-size: 0.875rem; color: var(--mutedForeground);
+  max-width: 20ch; margin-bottom: 0.5rem;
+}
+.empty-state.composed .empty-action {
+  margin-top: 0.5rem;
+}
+
+/* Inline empty state for tables */
+.data-table .empty-state {
+  text-align: center;
+  color: var(--mutedForeground);
+  padding: 32px 12px;
+}
+
+/* ============================================================
+   ERROR STATES — inline + toast + retry per DESIGN.md §4.5
+   ============================================================ */
+
+/* Inline form error */
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--error);
+}
+.field-error .material-icons-round {
+  font-size: 1rem;
+}
+
+/* Toast notification */
+.toast-container {
+  position: fixed;
+  bottom: 24px; right: 24px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+  pointer-events: auto;
+  animation: toastIn 0.25s ease-out;
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.toast.toast-out {
+  animation: toastOut 0.25s ease-in forwards;
+}
+@keyframes toastOut {
+  to { opacity: 0; transform: translateY(12px); }
+}
+.toast-success { border-left: 4px solid var(--success); background: var(--success); color: white; }
+.toast-error { border-left: 4px solid var(--error); background: var(--error); color: white; }
+.toast-warning { border-left: 4px solid var(--warning); background: var(--warning); color: white; }
+.toast-info { border-left: 4px solid var(--info); background: var(--info); color: white; }
+.toast-message { flex: 1; font-weight: 500; }
+.toast-action {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255,255,255,0.2);
+  border: 1px solid rgba(255,255,255,0.3);
+  transition: background 0.15s;
+}
+.toast-action:hover { background: rgba(255,255,255,0.3); }
+.toast-close {
+  margin-left: 8px;
+  padding: 2px;
+  cursor: pointer;
+  opacity: 0.7;
+  border-radius: 4px;
+}
+.toast-close:hover { opacity: 1; background: rgba(255,255,255,0.1); }
+
+/* Inline error for forms */
+.field-error {
+  display: flex; align-items: center; gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem; font-weight: 500; color: var(--error);
+}
+.field-error .material-icons-round { font-size: 1rem; }
 .partners-grid {
   display: grid;
   grid-template-columns: 1fr;

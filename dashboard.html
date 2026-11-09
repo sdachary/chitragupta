@@ -112,8 +112,8 @@
       <div class="view-container active" id="view-dashboard">
         
         <!-- Summary Cards -->
-        <div class="stats-grid">
-          <div class="stat-card">
+        <div class="stats-grid skeleton">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Total Shop Balance</span>
               <span class="material-icons-round stat-icon blue">account_balance_wallet</span>
@@ -122,7 +122,7 @@
             <div class="stat-subtitle">Net available cash</div>
           </div>
           
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Total Investments</span>
               <span class="material-icons-round stat-icon green">savings</span>
@@ -131,7 +131,7 @@
             <div class="stat-subtitle">Capital injected</div>
           </div>
           
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Total Withdrawals</span>
               <span class="material-icons-round stat-icon orange">money_off</span>
@@ -140,7 +140,7 @@
             <div class="stat-subtitle">Profits taken out</div>
           </div>
           
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Total Net Profit</span>
               <span class="material-icons-round stat-icon green">payments</span>
@@ -233,8 +233,8 @@
           </div>
 
         <!-- Dashboard Charts -->
-        <div class="charts-grid">
-          <div class="chart-card" data-chart="revenue">
+        <div class="charts-grid skeleton">
+          <div class="chart-card skeleton" data-chart="revenue">
             <div class="chart-header">
               <h3>Revenue Overview</h3>
               <button class="icon-btn export-chart-btn" data-chart="revenue" title="Export">
@@ -246,7 +246,7 @@
             </div>
           </div>
           
-          <div class="chart-card" data-chart="partners">
+          <div class="chart-card skeleton" data-chart="partners">
             <div class="chart-header">
               <h3>Partner Distribution</h3>
               <button class="icon-btn export-chart-btn" data-chart="partners" title="Export">
@@ -258,7 +258,7 @@
             </div>
           </div>
           
-          <div class="chart-card" data-chart="trends">
+          <div class="chart-card skeleton" data-chart="trends">
             <div class="chart-header">
               <h3>Transaction Trends</h3>
               <button class="icon-btn export-chart-btn" data-chart="trends" title="Export">
@@ -270,7 +270,7 @@
             </div>
           </div>
           
-          <div class="chart-card" data-chart="categories">
+          <div class="chart-card skeleton" data-chart="categories">
             <div class="chart-header">
               <h3>Category Breakdown</h3>
               <button class="icon-btn export-chart-btn" data-chart="categories" title="Export">
@@ -284,7 +284,7 @@
         </div>
 
         <!-- Cash Flow Projection -->
-        <div class="chart-card" data-chart="cashflow" style="grid-column:1/-1;">
+        <div class="chart-card skeleton" data-chart="cashflow" style="grid-column:1/-1;">
           <div class="chart-header">
             <h3>Cash Flow Projection</h3>
             <div style="display:flex;gap:8px;align-items:center;">
@@ -386,28 +386,28 @@
         </div>
 
         <div class="report-summary-grid" id="report-summary">
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Total Income</span>
               <span class="material-icons-round stat-icon green">trending_up</span>
             </div>
             <div class="stat-value" id="pl-income">₹ 0.00</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Total Expenses</span>
               <span class="material-icons-round stat-icon red">trending_down</span>
             </div>
             <div class="stat-value" id="pl-expenses">₹ 0.00</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Investments</span>
               <span class="material-icons-round stat-icon blue">savings</span>
             </div>
             <div class="stat-value" id="pl-investments">₹ 0.00</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Withdrawals</span>
               <span class="material-icons-round stat-icon orange">money_off</span>
@@ -448,7 +448,7 @@
             </button>
           </div>
           <div class="table-responsive" style="padding:0; overflow: hidden;">
-            <table class="data-table" id="partner-summary-table">
+            <table class="data-table skeleton" id="partner-summary-table">
               <thead>
                 <tr>
                   <th>Partner</th>
@@ -514,28 +514,28 @@
 
         <!-- Key Metrics -->
         <div class="report-summary-grid" style="margin-top:2rem;">
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Avg Monthly Revenue</span>
               <span class="material-icons-round stat-icon green">trending_up</span>
             </div>
             <div class="stat-value" id="analytics-avg-revenue">₹ 0</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Avg Monthly Expenses</span>
               <span class="material-icons-round stat-icon red">trending_down</span>
             </div>
             <div class="stat-value" id="analytics-avg-expenses">₹ 0</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Profit Margin</span>
               <span class="material-icons-round stat-icon blue">percent</span>
             </div>
             <div class="stat-value" id="analytics-profit-margin">0%</div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card skeleton">
             <div class="stat-header">
               <span class="stat-title">Projected Next Quarter</span>
               <span class="material-icons-round stat-icon orange">predict</span>
@@ -627,7 +627,7 @@
               </button>
             </div>
             <div class="table-container" style="overflow-x:auto;">
-              <table class="data-table" id="tds-entries-table">
+              <table class="data-table skeleton" id="tds-entries-table">
                 <thead>
                   <tr>
                     <th>Recipient</th>
@@ -817,15 +817,15 @@
         </div>
         <div id="settlement-summary" style="margin-bottom:2rem;">
           <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);">
-            <div class="stat-card">
+            <div class="stat-card skeleton">
               <div class="stat-header"><span class="stat-title">Total Income</span></div>
               <div class="stat-value mono" id="settlement-income">₹ 0.00</div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card skeleton">
               <div class="stat-header"><span class="stat-title">Total Expense</span></div>
               <div class="stat-value mono" id="settlement-expense">₹ 0.00</div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card skeleton">
               <div class="stat-header"><span class="stat-title">Net Profit</span></div>
               <div class="stat-value mono" id="settlement-profit">₹ 0.00</div>
             </div>
@@ -960,7 +960,7 @@
             </button>
           </div>
           <div class="table-responsive" style="padding:0; overflow: hidden;">
-            <table class="data-table" id="services-table">
+            <table class="data-table skeleton" id="services-table">
               <thead>
                 <tr>
                   <th>Service Name</th>
@@ -2071,5 +2071,6 @@
     }
   </script>
   <script type="module" src="src/app.ts"></script>
+<script type="module" src="src/state.js"></script>
 </body>
 </html>
