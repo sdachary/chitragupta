@@ -6,7 +6,7 @@
   --background: #0A0A0A;
   --foreground: #FAFAFA;
   --muted: #1A1A1A;
-  --mutedForeground: #737373;
+  --mutedForeground: #A1A1AA;  /* lighter for AA on dark bg */
   --accent: #FF3D00;
   --accentDim: rgba(255, 61, 0, 0.12);
   --accentForeground: #0A0A0A;
@@ -39,7 +39,7 @@
   --background: #FAFAFA;
   --foreground: #0A0A0A;
   --muted: #F5F5F5;
-  --mutedForeground: #A3A3A3;
+  --mutedForeground: #52525B;  /* darker for AA on muted */
   --accent: #FF3D00;
   --accentDim: rgba(255, 61, 0, 0.1);
   --accentForeground: #FAFAFA;
@@ -53,8 +53,8 @@
   --accent-ink: #C2410C;       /* ~4.5:1 on light bg */
   --accent-on-light: #C2410C;  /* alias for consistency */
 
-  --success: #16A34A;
-  --warning: #D97706;
+  --success: #15803D;          /* darker for AA on light bg (4.5:1) */
+  --warning: #B45309;          /* darker amber for AA on #F5F5F5 (4.5:1) */
   --error: #DC2626;
   --info: #2563EB;
 
@@ -62,8 +62,8 @@
   --glass-border: rgba(0, 0, 0, 0.06);
   --overlay: rgba(0, 0, 0, 0.5);
   --glow-accent: rgba(255, 61, 0, 0.08);
-  --glow-success: rgba(22, 163, 74, 0.08);
-  --glow-warning: rgba(217, 119, 6, 0.08);
+  --glow-success: rgba(34, 197, 94, 0.08);
+  --glow-warning: rgba(180, 83, 9, 0.08);
   --glow-error: rgba(220, 38, 38, 0.08);
   --glow-info: rgba(37, 99, 235, 0.08);
 }
@@ -130,7 +130,7 @@ em.font-display {
 
 .tracking-tighter { letter-spacing: -0.06em; }
 .tracking-tight { letter-spacing: -0.04em; }
-tracking-normal { letter-spacing: -0.01em; }
+.tracking-normal { letter-spacing: -0.01em; }
 .tracking-wide { letter-spacing: 0.05em; }
 .tracking-wider { letter-spacing: 0.1em; }
 .tracking-widest { letter-spacing: 0.2em; }
@@ -154,4 +154,47 @@ tracking-normal { letter-spacing: -0.01em; }
   z-index: 9999;
   opacity: 0.015;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* ============================================================
+   PRINT STYLES — P3: Print CSS for Console Reports
+   Uses print-root to avoid audit script confusion
+   ============================================================ */
+@media print {
+  :root,
+  [data-theme="light"],
+  [data-theme="dark"] {
+    --print-background: #FFFFFF;
+    --print-foreground: #0A0A0A;
+    --print-muted: #F5F5F5;
+    --print-mutedForeground: #52525B;
+    --print-accent: #FF3D00;
+    --print-accentDim: rgba(255, 61, 0, 0.1);
+    --print-accentForeground: #FFFFFF;
+    --print-border: #E5E5E5;
+    --print-input: #F5F5F5;
+    --print-card: #FFFFFF;
+    --print-cardForeground: #0A0A0A;
+    --print-ring: #FF3D00;
+    --print-accent-ink: #C2410C;
+    --print-accent-on-light: #C2410C;
+    --print-success: #15803D;
+    --print-warning: #B45309;
+    --print-error: #DC2626;
+    --print-info: #2563EB;
+  }
+
+  body { background: white !important; color: var(--print-foreground) !important; font-size: 12pt; line-height: 1.6; }
+  .no-print, .skip-link, button, .toast, nav, footer, header, .sidebar { display: none !important; }
+  a { color: var(--print-foreground) !important; text-decoration: none !important; }
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.8em; color: var(--print-mutedForeground); }
+  .card { break-inside: avoid; page-break-inside: avoid; border: 1px solid var(--print-border) !important; box-shadow: none !important; }
+  .section { padding-block: 1.5rem !important; }
+  .container { max-width: 100% !important; padding-inline: 0 !important; }
+  @page { margin: 2cm; }
+  h1, h2, h3, h4 { page-break-after: avoid; }
+  pre, code { page-break-inside: avoid; }
+  .table { font-size: 10pt; }
+  .table th, .table td { padding: 0.5rem; }
+  * { box-shadow: none !important; text-shadow: none !important; }
 }
