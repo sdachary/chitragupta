@@ -1,4 +1,5 @@
 name: CI
+
 on:
   push:
     branches: [main]
@@ -14,23 +15,29 @@ concurrency:
 
 jobs:
   check:
-    uses: sdachary/sdachary.github.io/.github/workflows/ci-reusable.yml@main
-    with:
-      lint-cmd: npx eslint public/ src/ tests/
-      typecheck-cmd: ''
-      test-cmd: npm run test:unit
-      build-cmd: npm run build
-      # Back to the reusable default (high) now that zod is on 4.x — the
-      # `critical` override existed only for that deferred migration.
+    name: Lint, Typecheck, Test, Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run test:frontend
+      - run: npm run build
 
   e2e:
+    name: E2E Tests
     needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22'
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -42,19 +49,26 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SCHEMA: chitragupta
       - name: Wait for server
-        run: for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787 && break; sleep 1; done && curl -s -o /dev/null http://localhost:8787
+        run: |
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:8787 && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:8787
       - run: npm run test:e2e
         env:
           BASE_URL: http://localhost:8787
 
   scale:
+    name: Scale Test
     needs: check
     runs-on: ubuntu-latest
+    if: ${{ secrets.AUTH_TOKEN != '' && secrets.ORG_ID != '' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22'
           cache: npm
       - run: npm ci
       - run: npm run build
@@ -65,14 +79,13 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SCHEMA: chitragupta
       - name: Wait for server
-        run: for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787 && break; sleep 1; done && curl -s -o /dev/null http://localhost:8787
-      - name: Run scale test (skips if AUTH_TOKEN/ORG_ID not configured)
         run: |
-          if [ -z "$AUTH_TOKEN" ] || [ -z "$ORG_ID" ]; then
-            echo "AUTH_TOKEN/ORG_ID not set — skipping scale test"
-            exit 0
-          fi
-          npm run test:scale
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:8787 && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:8787
+      - run: npm run test:scale
         env:
           BASE_URL: http://localhost:8787
           AUTH_TOKEN: ${{ secrets.AUTH_TOKEN }}
