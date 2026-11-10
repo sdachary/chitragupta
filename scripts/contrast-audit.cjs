@@ -353,71 +353,64 @@ function buildTestPairs(tokens, projectName) {
 // Main audit
 // ============================================================
 
-async function main() {
-  const args = process.argv.slice(2);
-  const failOnAa = args.includes('--fail-on-aa');
-  const projectFilter = args.find(a => a.startsWith('--project='))?.split('=')[1] || 'all';
+/** Audit one project's token pairs; pushes detailed rows into `results`.
+ *  Returns { tested, passed, failed } counters for the caller to accumulate. */
+function auditProject(projectName, project, results) {
+  if (!fs.existsSync(project.path)) {
+    console.log(`⚠️  ${projectName}: token file not found at ${project.path}`);
+    return { tested: 0, passed: 0, failed: 0 };
+  }
 
-  let totalTests = 0;
+  const css = fs.readFileSync(project.path, 'utf8');
+  const tokens = extractTokensFromCss(css, projectName);
+  project.tokens = tokens;
+
+  console.log(`\n🔍 Auditing ${projectName}...`);
+  console.log(`   Light mode tokens: ${Object.keys(tokens.light).length}`);
+  console.log(`   Dark mode tokens: ${Object.keys(tokens.dark).length}`);
+
+  const pairs = buildTestPairs(tokens, projectName);
+  console.log(`   Testing ${pairs.length} semantic combinations...`);
+
+  let tested = 0;
   let passed = 0;
   let failed = 0;
-  const results = [];
 
-  const projectsToTest = projectFilter === 'all'
-    ? Object.keys(PROJECTS)
-    : [projectFilter].filter(p => PROJECTS[p]);
+  for (const pair of pairs) {
+    tested++;
+    const ratio = contrastRatio(pair.textColor, pair.bgColor);
+    const level = wcagLevel(ratio, pair.threshold);
+    const passed_ = level !== 'FAIL';
 
-  for (const projectName of projectsToTest) {
-    const project = PROJECTS[projectName];
-    if (!fs.existsSync(project.path)) {
-      console.log(`⚠️  ${projectName}: token file not found at ${project.path}`);
-      continue;
+    if (!passed_) {
+      failed++;
+    } else {
+      passed++;
     }
 
-    const css = fs.readFileSync(project.path, 'utf8');
-    const tokens = extractTokensFromCss(css, projectName);
-    project.tokens = tokens;
+    results.push({
+      project: projectName,
+      mode: pair.mode,
+      textRole: pair.textRole,
+      bgRole: pair.bgRole,
+      textColor: pair.textColor,
+      bgColor: pair.bgColor,
+      ratio: ratio.toFixed(2),
+      level,
+      threshold: pair.threshold,
+      passed: passed_
+    });
 
-    console.log(`\n🔍 Auditing ${projectName}...`);
-    console.log(`   Light mode tokens: ${Object.keys(tokens.light).length}`);
-    console.log(`   Dark mode tokens: ${Object.keys(tokens.dark).length}`);
-
-    const pairs = buildTestPairs(tokens, projectName);
-    console.log(`   Testing ${pairs.length} semantic combinations...`);
-
-    for (const pair of pairs) {
-      totalTests++;
-      const ratio = contrastRatio(pair.textColor, pair.bgColor);
-      const level = wcagLevel(ratio, pair.threshold);
-      const passed_ = level !== 'FAIL';
-
-      if (!passed_) {
-        failed++;
-      } else {
-        passed++;
-      }
-
-      results.push({
-        project: projectName,
-        mode: pair.mode,
-        textRole: pair.textRole,
-        bgRole: pair.bgRole,
-        textColor: pair.textColor,
-        bgColor: pair.bgColor,
-        ratio: ratio.toFixed(2),
-        level,
-        threshold: pair.threshold,
-        passed: passed_
-      });
-
-      if (!passed_) {
-        const threshLabel = pair.threshold === 3 ? 'AA Large (3:1)' : 'AA (4.5:1)';
-        console.log(`   ❌ ${projectName} (${pair.mode}): ${pair.textRole} (${pair.textColor}) on ${pair.bgRole} (${pair.bgColor}) = ${ratio.toFixed(2)}:1 [${level}] — needs ${threshLabel}`);
-      }
+    if (!passed_) {
+      const threshLabel = pair.threshold === 3 ? 'AA Large (3:1)' : 'AA (4.5:1)';
+      console.log(`   ❌ ${projectName} (${pair.mode}): ${pair.textRole} (${pair.textColor}) on ${pair.bgRole} (${pair.bgColor}) = ${ratio.toFixed(2)}:1 [${level}] — needs ${threshLabel}`);
     }
   }
 
-  // Summary
+  return { tested, passed, failed };
+}
+
+function printSummary(results, totalTests, passed, failed, failOnAa) {
   console.log('\n' + '='.repeat(60));
   console.log('CONTRAST AUDIT SUMMARY');
   console.log('='.repeat(60));
@@ -455,6 +448,30 @@ async function main() {
   } else {
     console.log('\n✅ All contrast tests passed!');
   }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const failOnAa = args.includes('--fail-on-aa');
+  const projectFilter = args.find(a => a.startsWith('--project='))?.split('=')[1] || 'all';
+
+  const projectsToTest = projectFilter === 'all'
+    ? Object.keys(PROJECTS)
+    : [projectFilter].filter(p => PROJECTS[p]);
+
+  const results = [];
+  let totalTests = 0;
+  let passed = 0;
+  let failed = 0;
+
+  for (const projectName of projectsToTest) {
+    const r = auditProject(projectName, PROJECTS[projectName], results);
+    totalTests += r.tested;
+    passed += r.passed;
+    failed += r.failed;
+  }
+
+  printSummary(results, totalTests, passed, failed, failOnAa);
 }
 
 main().catch(err => {
