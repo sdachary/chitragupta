@@ -3,6 +3,104 @@
 // (GET /api/businesses/:businessId/settlements/calculate). Operates on raw
 // business_members / transactions rows; returns the legacy response payload.
 
+function initLegacyAccumulators(members) {
+  const expensesPaid = {};
+  const revenueReceived = {};
+  const profitShares = {};
+  const withdrawals = {};
+  const investments = {};
+  const settlementAdjustments = {};
+
+  members.forEach(m => {
+    expensesPaid[m.id] = 0;
+    revenueReceived[m.id] = 0;
+    profitShares[m.id] = 0;
+    withdrawals[m.id] = 0;
+    investments[m.id] = 0;
+    settlementAdjustments[m.id] = 0;
+  });
+
+  return { expensesPaid, revenueReceived, profitShares, withdrawals, investments, settlementAdjustments };
+}
+
+function processLegacyIncome(t, members, acc, totals) {
+  const amount = Number(t.amount || 0);
+  const revenue = Number(t.revenue_amount || amount || 0);
+  const cost = Number(t.cost_amount || 0);
+  const profit = revenue - cost;
+
+  totals.totalIncome += revenue;
+  totals.totalExpense += cost;
+
+  members.forEach(m => {
+    acc.profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100);
+  });
+
+  if (t.expense_borne_by && acc.expensesPaid[t.expense_borne_by] !== undefined) {
+    acc.expensesPaid[t.expense_borne_by] += cost;
+  }
+
+  if (t.amount_received_by && acc.revenueReceived[t.amount_received_by] !== undefined) {
+    acc.revenueReceived[t.amount_received_by] += revenue;
+  }
+}
+
+function processLegacyExpense(t, members, acc, totals) {
+  const amount = Number(t.amount || 0);
+  totals.totalExpense += amount;
+
+  members.forEach(m => {
+    acc.profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100);
+  });
+
+  const payerId = t.expense_borne_by || t.partner_id;
+  if (payerId && acc.expensesPaid[payerId] !== undefined) {
+    acc.expensesPaid[payerId] += amount;
+  }
+}
+
+function processLegacyInvestment(t, acc) {
+  const amount = Number(t.amount || 0);
+  if (t.partner_id && acc.investments[t.partner_id] !== undefined) {
+    acc.investments[t.partner_id] += amount;
+  }
+}
+
+function processLegacyWithdrawal(t, acc) {
+  const amount = Number(t.amount || 0);
+  if (t.partner_id && acc.withdrawals[t.partner_id] !== undefined) {
+    acc.withdrawals[t.partner_id] += amount;
+  }
+}
+
+function processLegacySettlement(t, acc) {
+  const amount = Number(t.amount || 0);
+  if (t.partner_id && acc.settlementAdjustments[t.partner_id] !== undefined) {
+    acc.settlementAdjustments[t.partner_id] += amount;
+  }
+  if (t.amount_received_by && acc.settlementAdjustments[t.amount_received_by] !== undefined) {
+    acc.settlementAdjustments[t.amount_received_by] -= amount;
+  }
+}
+
+function computeLegacyBalances(members, acc, totals) {
+  const expectedExpenseShare = {};
+  const operationalBalances = {};
+  const profitBalances = {};
+  const balances = {};
+
+  members.forEach(m => {
+    const sharePct = Number(m.ownership_percentage) / 100;
+    expectedExpenseShare[m.id] = totals.totalExpense * sharePct;
+
+    operationalBalances[m.id] = acc.expensesPaid[m.id] - expectedExpenseShare[m.id] + acc.settlementAdjustments[m.id];
+    profitBalances[m.id] = acc.profitShares[m.id] - acc.withdrawals[m.id] + acc.investments[m.id];
+    balances[m.id] = operationalBalances[m.id];
+  });
+
+  return { expectedExpenseShare, operationalBalances, profitBalances, balances };
+}
+
 /** Greedy largest-first matching is NOT used: legacy order is insertion order
  *  of the balances object. Frozen to the legacy endpoint's behaviour. */
 function matchP2PSettlements(operationalBalances, members) {
@@ -40,101 +138,42 @@ function matchP2PSettlements(operationalBalances, members) {
 }
 
 export function computeLegacySettlements(members, txns) {
-  let totalIncome = 0;
-  let totalExpense = 0;
+  const totals = { totalIncome: 0, totalExpense: 0 };
+  const acc = initLegacyAccumulators(members);
 
-  const expensesPaid = {};
-  const revenueReceived = {};
-  const profitShares = {};
-  const withdrawals = {};
-  const investments = {};
-  const settlementAdjustments = {};
-
-  members.forEach(m => {
-    expensesPaid[m.id] = 0;
-    revenueReceived[m.id] = 0;
-    profitShares[m.id] = 0;
-    withdrawals[m.id] = 0;
-    investments[m.id] = 0;
-    settlementAdjustments[m.id] = 0;
-  });
-
-  txns.forEach(t => {
-    const amount = Number(t.amount || 0);
-
-    if (t.type === 'income') {
-      const revenue = Number(t.revenue_amount || amount || 0);
-      const cost = Number(t.cost_amount || 0);
-      const profit = revenue - cost;
-
-      totalIncome += revenue;
-      totalExpense += cost;
-
-      members.forEach(m => {
-        profitShares[m.id] += profit * (Number(m.ownership_percentage) / 100);
-      });
-
-      if (t.expense_borne_by && expensesPaid[t.expense_borne_by] !== undefined) {
-        expensesPaid[t.expense_borne_by] += cost;
-      }
-
-      if (t.amount_received_by && revenueReceived[t.amount_received_by] !== undefined) {
-        revenueReceived[t.amount_received_by] += revenue;
-      }
-    } else if (t.type === 'expense') {
-      totalExpense += amount;
-
-      members.forEach(m => {
-        profitShares[m.id] -= amount * (Number(m.ownership_percentage) / 100);
-      });
-
-      const payerId = t.expense_borne_by || t.partner_id;
-      if (payerId && expensesPaid[payerId] !== undefined) {
-        expensesPaid[payerId] += amount;
-      }
-    } else if (t.type === 'investment' && t.partner_id) {
-      if (investments[t.partner_id] !== undefined) {
-        investments[t.partner_id] += amount;
-      }
-    } else if (t.type === 'withdrawal' && t.partner_id) {
-      if (withdrawals[t.partner_id] !== undefined) {
-        withdrawals[t.partner_id] += amount;
-      }
-    } else if (t.type === 'settlement') {
-      if (t.partner_id && settlementAdjustments[t.partner_id] !== undefined) {
-        settlementAdjustments[t.partner_id] += amount;
-      }
-      if (t.amount_received_by && settlementAdjustments[t.amount_received_by] !== undefined) {
-        settlementAdjustments[t.amount_received_by] -= amount;
-      }
+  (txns || []).forEach(t => {
+    switch (t.type) {
+      case 'income':
+        processLegacyIncome(t, members, acc, totals);
+        break;
+      case 'expense':
+        processLegacyExpense(t, members, acc, totals);
+        break;
+      case 'investment':
+        processLegacyInvestment(t, acc);
+        break;
+      case 'withdrawal':
+        processLegacyWithdrawal(t, acc);
+        break;
+      case 'settlement':
+        processLegacySettlement(t, acc);
+        break;
     }
   });
 
-  const expectedExpenseShare = {};
-  const operationalBalances = {};
-  const profitBalances = {};
-  const balances = {};
-
-  members.forEach(m => {
-    const sharePct = Number(m.ownership_percentage) / 100;
-    expectedExpenseShare[m.id] = totalExpense * sharePct;
-
-    operationalBalances[m.id] = expensesPaid[m.id] - expectedExpenseShare[m.id] + settlementAdjustments[m.id];
-    profitBalances[m.id] = profitShares[m.id] - withdrawals[m.id] + investments[m.id];
-    balances[m.id] = operationalBalances[m.id];
-  });
+  const { expectedExpenseShare, operationalBalances, profitBalances, balances } = computeLegacyBalances(members, acc, totals);
 
   return {
-    income: totalIncome,
-    expense: totalExpense,
-    netProfit: totalIncome - totalExpense,
+    income: totals.totalIncome,
+    expense: totals.totalExpense,
+    netProfit: totals.totalIncome - totals.totalExpense,
     balances,
     operationalBalances,
     expectedExpenseShare,
-    expensesPaid,
-    profitShares,
-    withdrawals,
+    expensesPaid: acc.expensesPaid,
+    profitShares: acc.profitShares,
+    withdrawals: acc.withdrawals,
     profitBalances,
-    p2pSettlements: matchP2PSettlements(operationalBalances, members)
+    p2pSettlements: matchP2PSettlements(operationalBalances, members),
   };
 }
