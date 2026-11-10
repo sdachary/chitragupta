@@ -42,13 +42,17 @@ Verified on 2026-11-10; revisit only if the code changes:
   - Phase 5b `94cfb21` — `approvals/routes.js` (416 lines) → 4 handler modules + `computeApprovalsSettlement` (3rd settlement variant, sort-by-balance matcher frozen, paise-exact tests).
   - Phase 5c `b4f3042` — `dpdp/routes.js` (357 lines) → 5 handler modules (consent, data-access, deletion, grievance, correction).
   - Phase 5d `29e8562` — `auth/handlers/auth.js` (350 lines) → 6 handler modules + `better-auth.js` & `user-lookup.js` shared libs.
+  - Phase 6a `574fb88` — `src/features/partners/settlements.ts` `renderSettlementBalances` (160 lines) → `src/builders/settlement-balances.ts` + 5 vitest/JSDOM tests.
+  - Phase 6b `574fb88` — `src/features/transactions/list.ts` `renderTransactionList` (120 lines) → `src/builders/transaction-list.ts` + 6 tests.
+  - Phase 6c `574fb88` — `src/features/transactions/list.ts` `openEditTransactionModal` (100 lines) → `src/builders/edit-transaction-form.ts` + 6 tests.
+  - Phase 6d `574fb88` — `src/features/settings.ts` `initSubscriptionListeners` nested `renderPlanCards` (50 lines) → `src/builders/plan-cards.ts` + 6 tests.
   - NOTE: run tests via `npm run test:unit` / `npm run check`, not bare `npx jest` — the suites require `NODE_OPTIONS=--experimental-vm-modules`.
 
 ## Remaining complexity debt (next phases, in order)
 
 1. Worker entry-point handlers: `auth/handlers/signup.js` (signup is one atomic operation), `approvals/handlers/settlement-run.js` (the money math engine is long by design — see settle.js), `utils/legacy-settlements.js` (engine frozen, tests pass) — these are acceptable as-is.
 2. Barrel waivers: `public/_worker.js`, `public/modules/api-docs.js`, `scripts/contrast-audit.cjs` — file-too-large is a barrel/generator pattern, documented FP.
-3. Frontend long functions (`src/app.ts` L145, `src/features/*`, `src/charts/index.ts` L228) — DOM-builder extraction; do NOT strip visual polish; verify each page renders (contrast audit + vitest cover some).
+3. Frontend long functions: `src/app.ts` L145 `init()` (344 lines), `src/features/compliance.ts` L234 `initComplianceListeners`, `src/features/partners/partners.ts` L106 `initPartnerListeners`, `src/features/settings.ts` L204 `initSettingsListeners`, `src/charts/index.ts` L228 `createCashFlowProjectionChart` — these are listener initializers or chart configs, acceptable as-is unless they grow further.
 
 **Never run `aislop fix`** — the auto-fixer corrupts valid code.
 
