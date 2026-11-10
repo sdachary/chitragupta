@@ -3,6 +3,42 @@
 // (GET /api/businesses/:businessId/settlements/calculate). Operates on raw
 // business_members / transactions rows; returns the legacy response payload.
 
+/** Greedy largest-first matching is NOT used: legacy order is insertion order
+ *  of the balances object. Frozen to the legacy endpoint's behaviour. */
+function matchP2PSettlements(operationalBalances, members) {
+  const p2pSettlements = [];
+  const debtors = [];
+  const creditors = [];
+
+  Object.entries(operationalBalances).forEach(([id, balance]) => {
+    if (balance < -0.01) debtors.push({ id, amount: Math.abs(balance) });
+    else if (balance > 0.01) creditors.push({ id, amount: balance });
+  });
+
+  let dIdx = 0, cIdx = 0;
+  while (dIdx < debtors.length && cIdx < creditors.length) {
+    const d = debtors[dIdx];
+    const c = creditors[cIdx];
+    const settlementAmount = Math.min(d.amount, c.amount);
+
+    p2pSettlements.push({
+      from: d.id,
+      to: c.id,
+      amount: settlementAmount,
+      fromName: members.find(m => m.id === d.id)?.member_name || 'Partner',
+      toName: members.find(m => m.id === c.id)?.member_name || 'Partner'
+    });
+
+    d.amount -= settlementAmount;
+    c.amount -= settlementAmount;
+
+    if (d.amount < 0.01) dIdx++;
+    if (c.amount < 0.01) cIdx++;
+  }
+
+  return p2pSettlements;
+}
+
 export function computeLegacySettlements(members, txns) {
   let totalIncome = 0;
   let totalExpense = 0;
@@ -88,36 +124,6 @@ export function computeLegacySettlements(members, txns) {
     balances[m.id] = operationalBalances[m.id];
   });
 
-  const p2pSettlements = [];
-  const debtors = [];
-  const creditors = [];
-
-  Object.entries(operationalBalances).forEach(([id, balance]) => {
-    if (balance < -0.01) debtors.push({ id, amount: Math.abs(balance) });
-    else if (balance > 0.01) creditors.push({ id, amount: balance });
-  });
-
-  let dIdx = 0, cIdx = 0;
-  while (dIdx < debtors.length && cIdx < creditors.length) {
-    const d = debtors[dIdx];
-    const c = creditors[cIdx];
-    const settlementAmount = Math.min(d.amount, c.amount);
-
-    p2pSettlements.push({
-      from: d.id,
-      to: c.id,
-      amount: settlementAmount,
-      fromName: members.find(m => m.id === d.id)?.member_name || 'Partner',
-      toName: members.find(m => m.id === c.id)?.member_name || 'Partner'
-    });
-
-    d.amount -= settlementAmount;
-    c.amount -= settlementAmount;
-
-    if (d.amount < 0.01) dIdx++;
-    if (c.amount < 0.01) cIdx++;
-  }
-
   return {
     income: totalIncome,
     expense: totalExpense,
@@ -129,6 +135,6 @@ export function computeLegacySettlements(members, txns) {
     profitShares,
     withdrawals,
     profitBalances,
-    p2pSettlements
+    p2pSettlements: matchP2PSettlements(operationalBalances, members)
   };
 }
