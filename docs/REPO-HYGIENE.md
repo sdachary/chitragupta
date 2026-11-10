@@ -33,18 +33,22 @@ Verified on 2026-11-10; revisit only if the code changes:
 
 - 2026-09-24 audit (TASKS.md): all items resolved — shared settle engine, side-effect call order, dead middleware, report-handler consolidation.
 - 2026-11-10 sweep: landing-page glass-bar class swap fix (`41026b2`), CSP beacon allowance, duplicate `theme.js` script removed, duplicate `chartCard` skeleton removed, `ErrorState.showFieldError` switched to safe DOM text nodes (was the only unescaped innerHTML in `src/`), `scripts/contrast-audit.cjs` unused var removed, `.cjs` require() un-blocked in eslint config. Known-safe innerHTML sites (skeleton templates, `src/features/admin.ts` — everything pre-escaped) reviewed and accepted.
-- 2026-11-10 complexity phases (each gated on `npm run check`, aislop code-quality 53→50):
+- 2026-11-10 complexity phases (each gated on `npm run check`, aislop code-quality 53→50, score 71→75):
   - Phase 1 `029dbe4` — deduped `createCustomReportHandler`: both routers registered the same path; kept the zod-validated compliance copy, deleted the unreachable/drifting business copy (net −62 lines).
   - Phase 2 `4cd7fcf` — extracted `computeLegacySettlements` pure engine (`utils/legacy-settlements.js`); handler is a thin HTTP wrapper; 6 paise-exact unit tests freezing legacy semantics (incl. settlement-txn `partner_id` credit behaviour).
   - Phase 3 `a62d990` — split `buildForm26Q` into accumulate/emit stages; extracted `matchP2PSettlements` from the settlement engine (both pure, paise-exact tests cover them).
   - Phase 4 `e2fb985` — `scripts/contrast-audit.cjs` `main()` split into `auditProject` + `printSummary`.
+  - Phase 5a `e16de42` — extracted `computeBusinessSettlements` from `business/handlers/reports.js` (192→~120 lines); 6 paise-exact tests documenting the divergent branch logic (e.g. non-silent revenue partner alone = no-op).
+  - Phase 5b `94cfb21` — `approvals/routes.js` (416 lines) → 4 handler modules + `computeApprovalsSettlement` (3rd settlement variant, sort-by-balance matcher frozen, paise-exact tests).
+  - Phase 5c `b4f3042` — `dpdp/routes.js` (357 lines) → 5 handler modules (consent, data-access, deletion, grievance, correction).
+  - Phase 5d `29e8562` — `auth/handlers/auth.js` (350 lines) → 6 handler modules + `better-auth.js` & `user-lookup.js` shared libs.
   - NOTE: run tests via `npm run test:unit` / `npm run check`, not bare `npx jest` — the suites require `NODE_OPTIONS=--experimental-vm-modules`.
 
 ## Remaining complexity debt (next phases, in order)
 
-1. Worker handlers with thinner test nets: `approvals/routes.js` (L20 fn), `dpdp/routes.js` (L27), `auth/handlers/auth.js` (L80), `business/handlers/reports.js` (L5) — extract query/aggregation helpers per handler; add handler-level tests first where missing.
-2. Frontend long functions (`src/app.ts` L145, `src/features/*`, `src/charts/index.ts` L228) — DOM-builder extraction; do NOT strip visual polish; verify each page renders (contrast audit + vitest cover some).
-3. `public/_worker.js` / `api-docs.js` file-too-large — api-docs is a doc-generator (waived per FP ledger); `_worker.js` is a barrel registering routes — likely fine to waive too if it's just imports/registrations.
+1. Worker entry-point handlers: `auth/handlers/signup.js` (signup is one atomic operation), `approvals/handlers/settlement-run.js` (the money math engine is long by design — see settle.js), `utils/legacy-settlements.js` (engine frozen, tests pass) — these are acceptable as-is.
+2. Barrel waivers: `public/_worker.js`, `public/modules/api-docs.js`, `scripts/contrast-audit.cjs` — file-too-large is a barrel/generator pattern, documented FP.
+3. Frontend long functions (`src/app.ts` L145, `src/features/*`, `src/charts/index.ts` L228) — DOM-builder extraction; do NOT strip visual polish; verify each page renders (contrast audit + vitest cover some).
 
 **Never run `aislop fix`** — the auto-fixer corrupts valid code.
 
