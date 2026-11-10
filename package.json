@@ -38,6 +38,7 @@
     "esbuild": "^0.28.0",
     "eslint": "^10.14.0",
     "jest": "^30.4.2",
+    "jsdom": "^31.0.0",
     "knip": "^6.44.1",
     "playwright": "^1.60.0",
     "typescript": "^5.2.0",
