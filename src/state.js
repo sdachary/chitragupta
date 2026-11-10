@@ -146,13 +146,6 @@ const SkeletonManager = {
       `;
     },
 
-    chartCard() {
-      return `
-        <div class="chart-header skeleton"></div>
-        <div class="chart-container skeleton"></div>
-      `;
-    },
-
     attentionCard() {
       return `
         <div class="p-3 rounded-lg border skeleton">
@@ -288,7 +281,11 @@ const ErrorState = {
     errorEl.className = 'field-error';
     errorEl.setAttribute('role', 'alert');
     errorEl.setAttribute('aria-live', 'polite');
-    errorEl.innerHTML = `<span class="material-icons-round">error</span>${message}`;
+    const icon = document.createElement('span');
+    icon.className = 'material-icons-round';
+    icon.textContent = 'error';
+    errorEl.appendChild(icon);
+    errorEl.appendChild(document.createTextNode(message));
 
     field.parentNode.appendChild(errorEl);
     field.setAttribute('aria-invalid', 'true');

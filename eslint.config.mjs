@@ -20,4 +20,8 @@ export default [
       '@typescript-eslint/no-explicit-any': 'warn',
     },
   })),
+  {
+    files: ['scripts/**/*.cjs'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 ]

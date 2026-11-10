@@ -358,7 +358,6 @@ async function main() {
   const failOnAa = args.includes('--fail-on-aa');
   const projectFilter = args.find(a => a.startsWith('--project='))?.split('=')[1] || 'all';
 
-  let hasFailures = false;
   let totalTests = 0;
   let passed = 0;
   let failed = 0;
@@ -394,7 +393,6 @@ async function main() {
 
       if (!passed_) {
         failed++;
-        hasFailures = true;
       } else {
         passed++;
       }
