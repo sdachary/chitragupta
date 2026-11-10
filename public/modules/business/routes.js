@@ -4,7 +4,8 @@ import { subscriptionLimitCheck } from '../utils/subscription.js';
 import { getOrganizationsHandler, createOrganizationHandler, getOrganizationHandler, updateOrganizationHandler, deleteOrganizationHandler, getMembersHandler, updateMemberHandler, invitePartnerHandler } from './handlers/organizations.js';
 import { getTransactionsHandler, getTransactionHandler, createTransactionHandler, updateTransactionHandler, deleteTransactionHandler, restoreTransactionHandler, batchTransactionsHandler, createEInvoiceHandler, createEWaybillHandler } from './handlers/transactions.js';
 import { getServicesHandler, getServiceHandler, createServiceHandler, deleteServiceHandler, updateServiceHandler, upsertOrgGstConfigHandler, getOrgGstConfigHandler } from './handlers/services.js';
-import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHandler, createCustomReportHandler, syncCheckHandler } from './handlers/reports.js';
+import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHandler, syncCheckHandler } from './handlers/reports.js';
+import { createCustomReportHandler } from '../compliance/handlers/custom-reports.js';
 import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler } from './handlers/subscription.js';
 
 export function registerBusinessRoutes(app) {

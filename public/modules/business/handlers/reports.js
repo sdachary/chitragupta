@@ -1,7 +1,6 @@
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { distributeAmount } from '../../utils/settle.js';
 import { CacheService } from '../../utils/cache-service.js';
-import { errorResponse } from '../../utils/errors.js';
 
 export async function calculateSettlementsHandler(c) {
   const orgId = c.get('organizationId');
@@ -174,68 +173,6 @@ export async function getProfitLossHandler(c) {
 
   const totals = { income: Object.values(incomeMap).reduce((a, b) => a + b, 0), expense: Object.values(expenseMap).reduce((a, b) => a + b, 0) };
   return c.json({ data, totals, period: { start: startDate, end: endDate, groupBy } });
-}
-
-export async function createCustomReportHandler(c) {
-  try {
-    const orgId = c.get('organizationId');
-    const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-
-    const filters = body.filters || {};
-    let query = db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)').eq('business_id', orgId).is('deleted_at', null);
-
-    if (filters.dateRange?.start) query = query.gte('created_at', filters.dateRange.start);
-    if (filters.dateRange?.end) query = query.lte('created_at', filters.dateRange.end);
-    if (filters.types?.length) query = query.in('type', filters.types);
-    if (filters.partners?.length) query = query.in('partner_id', filters.partners);
-    if (filters.services?.length) query = query.in('service_id', filters.services);
-
-    const { data: transactions } = await query;
-    const groupBy = body.groupBy || 'none';
-    let reportData = [];
-
-    if (groupBy === 'partner') {
-      const grouped = {};
-      for (const t of transactions || []) {
-        const key = t.partner?.member_name || 'Unassigned';
-        if (!grouped[key]) grouped[key] = { partner: key, count: 0, total: 0, transactions: [] };
-        grouped[key].count++; grouped[key].total += Number(t.amount);
-        grouped[key].transactions.push(t);
-      }
-      reportData = Object.values(grouped);
-    } else if (groupBy === 'service') {
-      const grouped = {};
-      for (const t of transactions || []) {
-        const key = t.service?.name || 'No Service';
-        if (!grouped[key]) grouped[key] = { service: key, count: 0, total: 0 };
-        grouped[key].count++; grouped[key].total += Number(t.amount);
-      }
-      reportData = Object.values(grouped);
-    } else if (groupBy === 'month') {
-      const grouped = {};
-      for (const t of transactions || []) {
-        const d = new Date(t.created_at);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        if (!grouped[key]) grouped[key] = { month: key, count: 0, total: 0 };
-        grouped[key].count++; grouped[key].total += Number(t.amount);
-      }
-      reportData = Object.values(grouped).sort((a, b) => a.month.localeCompare(b.month));
-    } else if (groupBy === 'type') {
-      const grouped = {};
-      for (const t of transactions || []) {
-        if (!grouped[t.type]) grouped[t.type] = { type: t.type, count: 0, total: 0 };
-        grouped[t.type].count++; grouped[t.type].total += Number(t.amount);
-      }
-      reportData = Object.values(grouped);
-    } else {
-      reportData = transactions;
-    }
-
-    return c.json({ filters, groupBy: body.groupBy, total: transactions?.length || 0, data: reportData });
-  } catch (e) {
-    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
-  }
 }
 
 export async function syncCheckHandler(c) {
