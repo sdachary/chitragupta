@@ -90,85 +90,86 @@ export async function loadSubscriptionInfo() {
   }
 }
 
-export function initSubscriptionListeners() {
-  let currentBillingCycle: 'monthly' | 'annual' = 'monthly'
+/** Toggles the active billing cycle button styles. */
+function setBillingCycleButtonStyles(cycle: 'monthly' | 'annual'): void {
+  const monthlyBtn = document.getElementById('sub-billing-monthly');
+  const annualBtn = document.getElementById('sub-billing-annual');
+  if (monthlyBtn) { monthlyBtn.style.background = cycle === 'monthly' ? 'var(--primary)' : 'transparent'; monthlyBtn.style.color = cycle === 'monthly' ? '#fff' : 'var(--foreground)'; }
+  if (annualBtn) { annualBtn.style.background = cycle === 'annual' ? 'var(--primary)' : 'transparent'; annualBtn.style.color = cycle === 'annual' ? '#fff' : 'var(--foreground)'; }
+}
 
-  const monthlyBtn = document.getElementById('sub-billing-monthly')
-  const annualBtn = document.getElementById('sub-billing-annual')
-  if (monthlyBtn) { monthlyBtn.style.background = 'var(--primary)'; monthlyBtn.style.color = '#fff' }
-  if (annualBtn) { annualBtn.style.background = 'transparent'; annualBtn.style.color = 'var(--foreground)' }
+/** Renders the subscription plan cards for upgrade/downgrade. */
+async function renderPlanCards(currentBillingCycle: 'monthly' | 'annual'): Promise<void> {
+  const container = document.getElementById('sub-plan-cards');
+  if (!container) return;
+  const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId');
+  if (!orgId) return;
+
+  const res = await api.get<SubscriptionInfo>(`/v1/organizations/${orgId}/subscription`);
+  const pricing = res.pricing || [];
+  const plans = res.plans || [];
+
+  const cyclePrice = (tier: string): number => {
+    const p = pricing.find((x) => x.tier === tier && x.billing_cycle === currentBillingCycle);
+    return p ? Number(p.price) : 0;
+  };
+
+  container.replaceChildren(...plans
+    .filter((p) => p.tier !== res.tier)
+    .map((p) => {
+      const price = cyclePrice(p.tier);
+      const periodLabel = currentBillingCycle === 'monthly' ? '/mo' : '/yr';
+      const priceNode = price === 0
+        ? el('div', { style: 'font-size:1.5rem;font-weight:700;color:var(--primary);', text: 'Free' })
+        : el('div', { style: 'font-size:1.5rem;font-weight:700;color:var(--primary);' },
+            `₹${price.toLocaleString('en-IN')}`,
+            el('span', { style: 'font-size:0.75rem;font-weight:400;color:var(--mutedForeground);', text: periodLabel })
+          );
+      return el('div', { style: 'border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;' },
+        el('div', { style: 'font-weight:700;font-size:1.125rem;', text: p.name }),
+        priceNode,
+        el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: `${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members` }),
+        el('ul', { style: 'list-style:none;padding:0;margin:0;font-size:0.8125rem;' },
+          ...(p.features || []).map((f: string) => el('li', { style: 'padding:2px 0;', text: `✓ ${f}` }))
+        ),
+        el('button', { className: 'btn btn-primary sub-confirm-upgrade', type: 'button', 'data-tier': p.tier, style: 'margin-top:auto;', text: `${price === 0 ? 'Downgrade to ' : 'Upgrade to '}${p.name}` })
+      );
+    }));
+
+  container.querySelectorAll('.sub-confirm-upgrade').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tier = (btn as HTMLElement).dataset.tier;
+      const paymentRef = (document.getElementById('sub-payment-ref') as HTMLInputElement | null)?.value.trim() || '';
+      try {
+        const res = await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier, billing_cycle: currentBillingCycle, ...(paymentRef ? { payment_ref: paymentRef } : {}) }) as { message?: string };
+        showToast(res.message || `Upgraded to ${TIER_LABELS[tier as string] || tier} successfully!`, 'success');
+        const upgradeSection = document.getElementById('sub-upgrade-section');
+        if (upgradeSection) upgradeSection.style.display = 'none';
+        loadSubscriptionInfo();
+      } catch (err) {
+        showToast(errMsg(err), 'error');
+      }
+    });
+  });
+}
+
+/** Initializes the subscription billing cycle toggle and plan card listeners. */
+export function initSubscriptionListeners() {
+  let currentBillingCycle: 'monthly' | 'annual' = 'monthly';
+
+  setBillingCycleButtonStyles(currentBillingCycle);
 
   document.getElementById('sub-billing-monthly')?.addEventListener('click', () => {
-    currentBillingCycle = 'monthly'
-    const monthly = document.getElementById('sub-billing-monthly')
-    const annual = document.getElementById('sub-billing-annual')
-    if (monthly) { monthly.style.background = 'var(--primary)'; monthly.style.color = '#fff' }
-    if (annual) { annual.style.background = 'transparent'; annual.style.color = 'var(--foreground)' }
-    renderPlanCards()
-  })
+    currentBillingCycle = 'monthly';
+    setBillingCycleButtonStyles(currentBillingCycle);
+    renderPlanCards(currentBillingCycle);
+  });
 
   document.getElementById('sub-billing-annual')?.addEventListener('click', () => {
-    currentBillingCycle = 'annual'
-    const monthly = document.getElementById('sub-billing-monthly')
-    const annual = document.getElementById('sub-billing-annual')
-    if (annual) { annual.style.background = 'var(--primary)'; annual.style.color = '#fff' }
-    if (monthly) { monthly.style.background = 'transparent'; monthly.style.color = 'var(--foreground)' }
-    renderPlanCards()
-  })
-
-  async function renderPlanCards() {
-    const container = document.getElementById('sub-plan-cards')
-    if (!container) return
-    const orgId = new URLSearchParams(window.location.search).get('org_id') || localStorage.getItem('organizationId')
-    if (!orgId) return
-
-    const res = await api.get<SubscriptionInfo>(`/v1/organizations/${orgId}/subscription`)
-    const pricing = res.pricing || []
-    const plans = res.plans || []
-
-    const cyclePrice = (tier: string) => {
-      const p = pricing.find((x) => x.tier === tier && x.billing_cycle === currentBillingCycle)
-      return p ? Number(p.price) : 0
-    }
-
-    container.replaceChildren(...plans
-      .filter((p) => p.tier !== res.tier)
-      .map((p) => {
-        const price = cyclePrice(p.tier)
-        const periodLabel = currentBillingCycle === 'monthly' ? '/mo' : '/yr'
-        const priceNode = price === 0
-          ? el('div', { style: 'font-size:1.5rem;font-weight:700;color:var(--primary);', text: 'Free' })
-          : el('div', { style: 'font-size:1.5rem;font-weight:700;color:var(--primary);' },
-              `₹${price.toLocaleString('en-IN')}`,
-              el('span', { style: 'font-size:0.75rem;font-weight:400;color:var(--mutedForeground);', text: periodLabel })
-            )
-        return el('div', { style: 'border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;' },
-          el('div', { style: 'font-weight:700;font-size:1.125rem;', text: p.name }),
-          priceNode,
-          el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: `${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members` }),
-          el('ul', { style: 'list-style:none;padding:0;margin:0;font-size:0.8125rem;' },
-            ...(p.features || []).map((f: string) => el('li', { style: 'padding:2px 0;', text: `✓ ${f}` }))
-          ),
-          el('button', { className: 'btn btn-primary sub-confirm-upgrade', type: 'button', 'data-tier': p.tier, style: 'margin-top:auto;', text: `${price === 0 ? 'Downgrade to ' : 'Upgrade to '}${p.name}` })
-        )
-      }))
-
-    container.querySelectorAll('.sub-confirm-upgrade').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const tier = (btn as HTMLElement).dataset.tier
-        const paymentRef = (document.getElementById('sub-payment-ref') as HTMLInputElement | null)?.value.trim() || ''
-        try {
-          const res = await api.post(`/v1/organizations/${orgId}/subscription/upgrade`, { tier, billing_cycle: currentBillingCycle, ...(paymentRef ? { payment_ref: paymentRef } : {}) }) as { message?: string }
-          showToast(res.message || `Upgraded to ${TIER_LABELS[tier as string] || tier} successfully!`, 'success')
-          const upgradeSection = document.getElementById('sub-upgrade-section')
-          if (upgradeSection) upgradeSection.style.display = 'none'
-          loadSubscriptionInfo()
-        } catch (err) {
-          showToast(errMsg(err), 'error')
-        }
-      })
-    })
-  }
+    currentBillingCycle = 'annual';
+    setBillingCycleButtonStyles(currentBillingCycle);
+    renderPlanCards(currentBillingCycle);
+  });
 
   const upgradeBtn = document.getElementById('sub-upgrade-btn');
   upgradeBtn?.addEventListener('click', async () => {
@@ -180,7 +181,7 @@ export function initSubscriptionListeners() {
 
     if (!visible) {
       try {
-        await renderPlanCards()
+        await renderPlanCards(currentBillingCycle);
       } catch {
         showToast('Failed to load plans', 'error');
       }
@@ -201,8 +202,8 @@ async function submit2FACode(endpoint: string, code: string, successMessage: str
   }
 }
 
-export function initSettingsListeners() {
-  // 2FA Setup button
+/** Registers the 2FA setup button listener. */
+function register2faSetupListener(): void {
   document.getElementById('tfa-setup-btn')?.addEventListener('click', async () => {
     try {
       setLoading(true);
@@ -221,15 +222,19 @@ export function initSettingsListeners() {
       setLoading(false);
     }
   });
+}
 
-  // 2FA Verify button
+/** Registers the 2FA verify button listener. */
+function register2faVerifyListener(): void {
   document.getElementById('tfa-verify-btn')?.addEventListener('click', async () => {
     const code = (document.getElementById('tfa-verify-code') as HTMLInputElement).value;
     if (!code || code.length !== 6) { showToast('Enter a valid 6-digit code', 'error'); return; }
     await submit2FACode('/v1/auth/2fa/verify', code, '2FA enabled successfully', 'Verification failed');
   });
+}
 
-  // 2FA Disable button
+/** Registers the 2FA disable button listener. */
+function register2faDisableListener(): void {
   document.getElementById('tfa-disable-btn')?.addEventListener('click', async () => {
     const result = await showPromptDialog({
       title: 'Disable 2FA',
@@ -239,8 +244,10 @@ export function initSettingsListeners() {
     if (!code || code.length !== 6) { showToast('Invalid code', 'error'); return; }
     await submit2FACode('/v1/auth/2fa/disable', code, '2FA disabled', 'Failed to disable 2FA');
   });
+}
 
-  // GDPR / Privacy actions
+/** Registers the export data button listener. */
+function registerExportDataListener(): void {
   document.getElementById('export-my-data-btn')?.addEventListener('click', async () => {
     try {
       setLoading(true);
@@ -259,10 +266,21 @@ export function initSettingsListeners() {
       setLoading(false);
     }
   });
+}
 
+/** Registers the delete account button listener. */
+function registerDeleteAccountListener(): void {
   document.getElementById('delete-my-account-btn')?.addEventListener('click', async () => {
     window.location.href = '/privacy-settings.html';
   });
+}
+
+export function initSettingsListeners() {
+  register2faSetupListener();
+  register2faVerifyListener();
+  register2faDisableListener();
+  registerExportDataListener();
+  registerDeleteAccountListener();
 }
 
 export async function initScheduledReports() {

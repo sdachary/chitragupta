@@ -36,11 +36,7 @@ export async function updateApprovalStatus(db, requestId, user, status, review_n
   return data;
 }
 
-export function registerApprovalRoutes(app) {
-  // ════════════════════════════════════════════════════════════════════════
-  // SETTLEMENT SCHEDULING
-  // ════════════════════════════════════════════════════════════════════════
-
+function registerSettlementScheduleRoutes(app) {
   app.post(
     '/api/v1/organizations/:org_id/settlement-schedules',
     authMiddleware,
@@ -49,7 +45,6 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     createSettlementScheduleHandler
   );
-
   app.get(
     '/api/v1/organizations/:org_id/settlement-schedules',
     authMiddleware,
@@ -57,7 +52,6 @@ export function registerApprovalRoutes(app) {
     organizationValidationMiddleware,
     listSettlementSchedulesHandler
   );
-
   app.put(
     '/api/v1/organizations/:org_id/settlement-schedules/:scheduleId',
     authMiddleware,
@@ -66,7 +60,6 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     updateSettlementScheduleHandler
   );
-
   app.delete(
     '/api/v1/organizations/:org_id/settlement-schedules/:scheduleId',
     authMiddleware,
@@ -75,8 +68,6 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     deleteSettlementScheduleHandler
   );
-
-  // Execute settlement: creates settlement transactions to balance partners
   app.post(
     '/api/v1/organizations/:org_id/settlements/run',
     authMiddleware,
@@ -86,11 +77,9 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     runSettlementHandler
   );
+}
 
-  // ════════════════════════════════════════════════════════════════════════
-  // APPROVAL WORKFLOWS
-  // ════════════════════════════════════════════════════════════════════════
-
+function registerApprovalWorkflowRoutes(app) {
   app.post(
     '/api/v1/organizations/:org_id/approval-requests',
     authMiddleware,
@@ -98,7 +87,6 @@ export function registerApprovalRoutes(app) {
     organizationValidationMiddleware,
     createApprovalRequestHandler
   );
-
   app.get(
     '/api/v1/organizations/:org_id/approval-requests',
     authMiddleware,
@@ -106,7 +94,6 @@ export function registerApprovalRoutes(app) {
     organizationValidationMiddleware,
     listApprovalRequestsHandler
   );
-
   app.put(
     '/api/v1/organizations/:org_id/approval-requests/:requestId/approve',
     authMiddleware,
@@ -115,7 +102,6 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     approveApprovalRequestHandler
   );
-
   app.put(
     '/api/v1/organizations/:org_id/approval-requests/:requestId/reject',
     authMiddleware,
@@ -124,11 +110,9 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     rejectApprovalRequestHandler
   );
+}
 
-  // ════════════════════════════════════════════════════════════════════════
-  // WEBHOOK RETRIES
-  // ════════════════════════════════════════════════════════════════════════
-
+function registerWebhookRetryRoutes(app) {
   app.get(
     '/api/v1/organizations/:org_id/webhook-retries',
     authMiddleware,
@@ -136,7 +120,6 @@ export function registerApprovalRoutes(app) {
     organizationValidationMiddleware,
     listWebhookRetriesHandler
   );
-
   app.post(
     '/api/v1/organizations/:org_id/webhook-retries/:retryId/retry',
     authMiddleware,
@@ -145,11 +128,9 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageTransactions'),
     retryWebhookHandler
   );
+}
 
-  // ════════════════════════════════════════════════════════════════════════
-  // DEPRECATED /api/businesses/* SERVICES (alias for /api/v1/organizations/*)
-  // ════════════════════════════════════════════════════════════════════════
-
+function registerDeprecatedServiceRoutes(app) {
   app.get(
     '/api/businesses/:businessId/services',
     authMiddleware,
@@ -157,7 +138,6 @@ export function registerApprovalRoutes(app) {
     organizationValidationMiddleware,
     listDeprecatedServicesHandler
   );
-
   app.post(
     '/api/businesses/:businessId/services',
     authMiddleware,
@@ -166,7 +146,6 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageServices'),
     createDeprecatedServiceHandler
   );
-
   app.delete(
     '/api/businesses/:businessId/services/:serviceId',
     authMiddleware,
@@ -175,4 +154,11 @@ export function registerApprovalRoutes(app) {
     rbacMiddleware('canManageServices'),
     deleteDeprecatedServiceHandler
   );
+}
+
+export function registerApprovalRoutes(app) {
+  registerSettlementScheduleRoutes(app);
+  registerApprovalWorkflowRoutes(app);
+  registerWebhookRetryRoutes(app);
+  registerDeprecatedServiceRoutes(app);
 }

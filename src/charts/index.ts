@@ -225,91 +225,118 @@ export function createCategoryBreakdownChart(canvas: HTMLCanvasElement, data: Ag
   return new Chart(canvas, config);
 }
 
-export function createCashFlowProjectionChart(canvas: HTMLCanvasElement, historicalLabels: string[], historicalIncome: number[], historicalExpense: number[], projectedLabels: string[], projectedIncome: number[], projectedExpense: number[]): Chart {
-  const allLabels = [...historicalLabels, ...projectedLabels];
+/** Builds the four datasets for the cash flow projection chart. */
+function buildCashFlowProjectionDatasets(
+  historicalLabels: string[],
+  historicalIncome: number[],
+  historicalExpense: number[],
+  projectedLabels: string[],
+  projectedIncome: number[],
+  projectedExpense: number[]
+): ChartConfiguration['data']['datasets'] {
   const incomeData = [...historicalIncome, ...projectedIncome.map(() => null)];
   const expenseData = [...historicalExpense, ...projectedExpense.map(() => null)];
   const projectedIncomeData = [...historicalIncome.map(() => null), ...projectedIncome];
   const projectedExpenseData = [...historicalExpense.map(() => null), ...projectedExpense];
 
-  const config: ChartConfiguration = {
-    type: 'line',
-    data: {
-      labels: allLabels,
-      datasets: [
-        {
-          label: 'Historical Income',
-          data: incomeData,
-          borderColor: 'rgba(34, 197, 94, 0.8)',
-          backgroundColor: 'rgba(34, 197, 94, 0.1)',
-          fill: false,
-          tension: 0.3,
-          pointRadius: 3,
-          pointBackgroundColor: 'rgba(34, 197, 94, 1)',
-        },
-        {
-          label: 'Historical Expenses',
-          data: expenseData,
-          borderColor: 'rgba(239, 68, 68, 0.8)',
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          fill: false,
-          tension: 0.3,
-          pointRadius: 3,
-          pointBackgroundColor: 'rgba(239, 68, 68, 1)',
-        },
-        {
-          label: 'Projected Income',
-          data: projectedIncomeData,
-          borderColor: 'rgba(34, 197, 94, 0.4)',
-          backgroundColor: 'rgba(34, 197, 94, 0.05)',
-          borderDash: [5, 5],
-          fill: false,
-          tension: 0.3,
-          pointRadius: 2,
-          pointBackgroundColor: 'rgba(34, 197, 94, 0.4)',
-        },
-        {
-          label: 'Projected Expenses',
-          data: projectedExpenseData,
-          borderColor: 'rgba(239, 68, 68, 0.4)',
-          backgroundColor: 'rgba(239, 68, 68, 0.05)',
-          borderDash: [5, 5],
-          fill: false,
-          tension: 0.3,
-          pointRadius: 2,
-          pointBackgroundColor: 'rgba(239, 68, 68, 0.4)',
-        }
-      ]
+  return [
+    {
+      label: 'Historical Income',
+      data: incomeData,
+      borderColor: 'rgba(34, 197, 94, 0.8)',
+      backgroundColor: 'rgba(34, 197, 94, 0.1)',
+      fill: false,
+      tension: 0.3,
+      pointRadius: 3,
+      pointBackgroundColor: 'rgba(34, 197, 94, 1)',
     },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          position: 'top',
-          labels: { color: '#e2e8f0', boxWidth: 12, padding: 10, font: { size: 10 } }
-        },
-        tooltip: {
-          callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: ₹${ctx.parsed.y?.toLocaleString('en-IN') || 0}`
-          }
-        }
+    {
+      label: 'Historical Expenses',
+      data: expenseData,
+      borderColor: 'rgba(239, 68, 68, 0.8)',
+      backgroundColor: 'rgba(239, 68, 68, 0.1)',
+      fill: false,
+      tension: 0.3,
+      pointRadius: 3,
+      pointBackgroundColor: 'rgba(239, 68, 68, 1)',
+    },
+    {
+      label: 'Projected Income',
+      data: projectedIncomeData,
+      borderColor: 'rgba(34, 197, 94, 0.4)',
+      backgroundColor: 'rgba(34, 197, 94, 0.05)',
+      borderDash: [5, 5],
+      fill: false,
+      tension: 0.3,
+      pointRadius: 2,
+      pointBackgroundColor: 'rgba(34, 197, 94, 0.4)',
+    },
+    {
+      label: 'Projected Expenses',
+      data: projectedExpenseData,
+      borderColor: 'rgba(239, 68, 68, 0.4)',
+      backgroundColor: 'rgba(239, 68, 68, 0.05)',
+      borderDash: [5, 5],
+      fill: false,
+      tension: 0.3,
+      pointRadius: 2,
+      pointBackgroundColor: 'rgba(239, 68, 68, 0.4)',
+    }
+  ];
+}
+
+/** Builds the common chart options for cash flow charts. */
+function buildCashFlowChartOptions(): ChartConfiguration['options'] {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: {
+        position: 'top',
+        labels: { color: '#e2e8f0', boxWidth: 12, padding: 10, font: { size: 10 } }
       },
-      scales: {
-        x: {
-          ticks: { color: '#94a3b8', maxTicksLimit: 10 },
-          grid: { color: 'rgba(148, 163, 184, 0.1)' }
-        },
-        y: {
-          ticks: {
-            color: '#94a3b8',
-            callback: (val) => '₹' + Number(val).toLocaleString('en-IN')
-          },
-          grid: { color: 'rgba(148, 163, 184, 0.1)' }
+      tooltip: {
+        callbacks: {
+          label: (ctx) => `${ctx.dataset.label}: ₹${ctx.parsed.y?.toLocaleString('en-IN') || 0}`
         }
       }
+    },
+    scales: {
+      x: {
+        ticks: { color: '#94a3b8', maxTicksLimit: 10 },
+        grid: { color: 'rgba(148, 163, 184, 0.1)' }
+      },
+      y: {
+        ticks: {
+          color: '#94a3b8',
+          callback: (val) => '₹' + Number(val).toLocaleString('en-IN')
+        },
+        grid: { color: 'rgba(148, 163, 184, 0.1)' }
+      }
     }
+  };
+}
+
+export function createCashFlowProjectionChart(
+  canvas: HTMLCanvasElement,
+  historicalLabels: string[],
+  historicalIncome: number[],
+  historicalExpense: number[],
+  projectedLabels: string[],
+  projectedIncome: number[],
+  projectedExpense: number[]
+): Chart {
+  const datasets = buildCashFlowProjectionDatasets(
+    historicalLabels, historicalIncome, historicalExpense,
+    projectedLabels, projectedIncome, projectedExpense
+  );
+  const allLabels = [...historicalLabels, ...projectedLabels];
+
+  const config: ChartConfiguration = {
+    type: 'line',
+    data: { labels: allLabels, datasets },
+    options: buildCashFlowChartOptions()
   };
 
   return new Chart(canvas, config);

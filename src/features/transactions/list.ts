@@ -4,6 +4,7 @@ import { el, type ElChild, showToast, openModal } from '../../ui-utils';
 import { openQuickSettleModal } from '../partners';
 import { generateEInvoice, generateEWayBill } from './generation';
 import { deleteTransaction, fetchTransactionsPage, isAuthorizedToManageTransactions } from './data';
+import { populateEditTransactionForm, triggerEditFormTypeChange } from '../../builders/edit-transaction-form';
 
 export function renderTransactions(containerId: string = 'all-transactions', paginationId: string = 'transactions-pagination') {
   const container = document.getElementById(containerId);
@@ -203,93 +204,8 @@ export function openEditTransactionModal(txnId: string) {
   const form = document.getElementById('form-edit-transaction') as HTMLFormElement;
   if (!form) return;
 
-  form.dataset.editId = txnId;
-  
-  // Fill basic fields — null-safe so missing elements never crash
-  const typeRadio = form.querySelector(`[name="editTxnType"][value="${txn.type}"]`) as HTMLInputElement | null;
-  if (typeRadio) typeRadio.checked = true;
-  const amountEl = form.querySelector('#editTxnAmount') as HTMLInputElement | null;
-  if (amountEl) amountEl.value = txn.amount.toString();
-  // Parse description for qty/unit price if present
-  let qty = '1';
-  let unitPrice = '0';
-  let unit = '';
-  let useQty = false;
-  let cleanDesc = txn.description || '';
-
-  const qtyMatch = cleanDesc.match(/\s*\((\d+)(?:\s+(\w+))?\s*x\s*([\d.]+)\)$/);
-  if (qtyMatch) {
-    useQty = true;
-    qty = qtyMatch[1];
-    unit = qtyMatch[2] || '';
-    unitPrice = qtyMatch[3];
-    cleanDesc = cleanDesc.replace(/\s*\(\d+(?:\s+\w+)?\s*x\s*[\d.]+\)$/, '');
-  }
-
-  const descEl = form.querySelector('#editTxnDesc') as HTMLInputElement | null;
-  if (descEl) descEl.value = cleanDesc;
-
-  const useQtyEl = form.querySelector('#editTxnUseQty') as HTMLInputElement | null;
-  if (useQtyEl) {
-    useQtyEl.checked = useQty;
-    // Dispatch change event to toggle the Qty row display
-    setTimeout(() => {
-      useQtyEl.dispatchEvent(new Event('change', { bubbles: true }));
-    }, 0);
-  }
-  const qtyEl = form.querySelector('#editTxnQty') as HTMLInputElement | null;
-  if (qtyEl) qtyEl.value = qty;
-  const unitPriceEl = form.querySelector('#editTxnUnitPrice') as HTMLInputElement | null;
-  if (unitPriceEl) unitPriceEl.value = unitPrice;
-  const unitDisplayEl = form.querySelector('#editTxnUnitDisplay') as HTMLInputElement | null;
-  if (unitDisplayEl) unitDisplayEl.value = unit;
-
-  const partnerEl = form.querySelector('#editTxnPartner') as HTMLSelectElement | null;
-  if (partnerEl) partnerEl.value = txn.partner_id || '';
-  const serviceEl = form.querySelector('#editTxnService') as HTMLSelectElement | null;
-  if (serviceEl) serviceEl.value = txn.service_id || '';
-  const dateEl = form.querySelector('#editTxnDate') as HTMLInputElement | null;
-  if (dateEl) dateEl.value = new Date(txn.created_at).toISOString().split('T')[0];
-
-  // Populate enhanced / dynamic fields universally or based on transaction details
-  const custEl = form.querySelector('#editTxnCustomerName') as HTMLInputElement | null;
-  if (custEl) custEl.value = txn.customer_name || '';
-
-  const statusEl = form.querySelector('#editTxnStatus') as HTMLSelectElement | null;
-  if (statusEl) statusEl.value = txn.status || 'settled';
-
-  const borneEl = form.querySelector('#editTxnExpenseBorneBy') as HTMLSelectElement | null;
-  if (borneEl) borneEl.value = txn.expense_borne_by || '';
-
-  if (txn.type === 'income') {
-    const revEl = form.querySelector('#editTxnRevenue') as HTMLInputElement | null;
-    if (revEl) revEl.value = txn.revenue_amount?.toString() || '';
-    const costEl = form.querySelector('#editTxnCost') as HTMLInputElement | null;
-    if (costEl) costEl.value = txn.cost_amount?.toString() || '';
-    const recvEl = form.querySelector('#editTxnAmountReceivedBy') as HTMLSelectElement | null;
-    if (recvEl) recvEl.value = txn.amount_received_by || '';
-    const profitEl = form.querySelector('#editTxnProfitDisplay') as HTMLInputElement | null;
-    if (profitEl) {
-      const rev = txn.revenue_amount || 0;
-      const cost = txn.cost_amount || 0;
-      profitEl.value = (rev - cost).toFixed(2);
-    }
-  }
-
-  // GST fields
-  if (txn.hsn_sac_code) {
-    const hsnEl = form.querySelector('#editTxnHsnSac') as HTMLInputElement | null;
-    if (hsnEl) hsnEl.value = txn.hsn_sac_code;
-    const gstEl = form.querySelector('#editTxnGstRate') as HTMLInputElement | null;
-    if (gstEl) gstEl.value = txn.gst_rate?.toString() || '';
-  }
-
-  // Trigger change events to update UI visibility
-  form.querySelectorAll('input[name="editTxnType"]').forEach(radio => {
-    if ((radio as HTMLInputElement).checked) {
-      radio.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-  });
+  populateEditTransactionForm(txn, form);
+  triggerEditFormTypeChange(form);
 
   openModal('modal-edit-transaction');
 }

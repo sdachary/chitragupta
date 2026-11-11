@@ -103,7 +103,8 @@ export async function openEditPartnerModal(partnerId: string) {
   openModal('modal-edit-partner');
 }
 
-export function initPartnerListeners() {
+/** Registers the partners-updated event listener. */
+function registerPartnersUpdatedListener(): void {
   document.addEventListener('partners-updated', () => {
     populatePartnerSelect();
     populateEditPartnerSelect();
@@ -112,14 +113,20 @@ export function initPartnerListeners() {
     renderPartners();
     loadSettlementStatus();
   });
+}
 
+/** Registers the shop-setting-changed event listener. */
+function registerShopSettingChangedListener(): void {
   document.addEventListener('shop-setting-changed', () => {
     populatePartnerSelect();
     populateEditPartnerSelect();
     populateRecurringPartnerSelect();
     populateEnhancedIncomeSelects();
   });
+}
 
+/** Registers the add partner form submit handler. */
+function registerAddPartnerFormListener(): void {
   document.getElementById('form-partner')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('partner-email') as HTMLInputElement;
@@ -157,7 +164,10 @@ export function initPartnerListeners() {
       setLoading(false);
     }
   });
+}
 
+/** Registers the edit partner form submit handler. */
+function registerEditPartnerFormListener(): void {
   document.getElementById('form-edit-partner')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
@@ -191,7 +201,10 @@ export function initPartnerListeners() {
       setLoading(false);
     }
   });
+}
 
+/** Registers the silent partner toggle change handler. */
+function registerSilentPartnerToggleListener(): void {
   document.getElementById('partner-silent-toggle')?.addEventListener('change', (e) => {
     const isSilent = (e.target as HTMLInputElement).checked;
     const emailGroup = document.getElementById('partner-email-group');
@@ -212,6 +225,7 @@ export function initPartnerListeners() {
   });
 }
 
+/** Initializes all select dropdowns with current member data. */
 function populateSelect(id: string) {
   const select = document.getElementById(id) as HTMLSelectElement;
   if (!select) return;
@@ -303,4 +317,12 @@ export function populateEnhancedIncomeSelects() {
       }
     }
   });
+}
+
+export function initPartnerListeners() {
+  registerPartnersUpdatedListener();
+  registerShopSettingChangedListener();
+  registerAddPartnerFormListener();
+  registerEditPartnerFormListener();
+  registerSilentPartnerToggleListener();
 }

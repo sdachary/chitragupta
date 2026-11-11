@@ -231,14 +231,18 @@ export function calculateAndDisplayGst(amountId: string, rateId: string, cgstId:
   if (igstInput) igstInput.value = '0.00';
 }
 
-export function initComplianceListeners() {
+/** Registers the GST enable/disable toggle listener. */
+function registerGstToggleListener(): void {
   document.getElementById('gst-toggle-track')?.addEventListener('click', async () => {
     state.gstEnabled = !state.gstEnabled;
     localStorage.setItem('gstEnabled', String(state.gstEnabled));
     applyGstSettings();
     showToast(`GST Compliance ${state.gstEnabled ? 'Enabled' : 'Disabled'}`, 'success');
   });
+}
 
+/** Registers the GST settings save button listener. */
+function registerGstSaveListener(): void {
   document.getElementById('save-gst-settings-btn')?.addEventListener('click', async () => {
     const gstin = (document.getElementById('gstin') as HTMLInputElement).value;
     const hsn = (document.getElementById('default-hsn-sac') as HTMLInputElement).value;
@@ -269,7 +273,10 @@ export function initComplianceListeners() {
     showToast('GST Settings saved', 'success');
     renderTaxSummary();
   });
+}
 
+/** Registers the silent partner enable/disable toggle listener. */
+function registerSilentPartnerToggleListener(): void {
   document.getElementById('silent-partner-enable-toggle')?.addEventListener('click', async () => {
     const newValue = !state.silentPartnerEnabled;
     const organizationId = localStorage.getItem('organizationId');
@@ -294,7 +301,10 @@ export function initComplianceListeners() {
       setLoading(false);
     }
   });
+}
 
+/** Registers the shop enable/disable toggle listener. */
+function registerShopToggleListener(): void {
   document.getElementById('shop-enable-toggle')?.addEventListener('click', async () => {
     const newValue = !state.shopEnabled;
     const organizationId = localStorage.getItem('organizationId');
@@ -319,14 +329,23 @@ export function initComplianceListeners() {
       setLoading(false);
     }
   });
+}
 
+/** Registers the reconciliation run button listener. */
+function registerReconciliationListener(): void {
   document.getElementById('run-reconciliation-btn')?.addEventListener('click', runReconciliation);
+}
 
+/** Registers the TDS add button listener. */
+function registerTdsAddListener(): void {
   document.getElementById('add-tds-btn')?.addEventListener('click', () => {
     // Logic for adding TDS entry would go here
     showToast('TDS entry added (simulated)', 'info');
   });
+}
 
+/** Initializes GSTR year select dropdowns. */
+function initGstrYearSelects(): void {
   const gstrYearSelects = document.querySelectorAll('.gstr-year-select');
   const currentYear = new Date().getFullYear();
   gstrYearSelects.forEach(sel => {
@@ -338,4 +357,14 @@ export function initComplianceListeners() {
       sel.appendChild(opt);
     }
   });
+}
+
+export function initComplianceListeners() {
+  registerGstToggleListener();
+  registerGstSaveListener();
+  registerSilentPartnerToggleListener();
+  registerShopToggleListener();
+  registerReconciliationListener();
+  registerTdsAddListener();
+  initGstrYearSelects();
 }

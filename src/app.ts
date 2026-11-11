@@ -141,134 +141,155 @@ function initNavigation() {
   });
 }
 
+/** Checks authentication and redirects to login if not authenticated. */
+async function checkAuthAndRedirect(): Promise<string | null> {
+  let organizationId = localStorage.getItem('organizationId');
+  if (!organizationId) {
+    const { auth } = await import('./auth');
+    if (await auth.isAuthenticated()) {
+      await auth.bootstrapOrg();
+      organizationId = localStorage.getItem('organizationId');
+    }
+  }
+  if (!organizationId) {
+    window.location.href = '/login.html';
+    return null;
+  }
+  return organizationId;
+}
+
+/** Fetches organization details and applies settings. */
+async function loadOrganizationDetails(organizationId: string): Promise<void> {
+  try {
+    const orgDetails = await api.get<{ silentPartnerEnabled?: boolean; shopEnabled?: boolean }>(`/v1/organizations/${organizationId}`);
+    if (orgDetails && orgDetails.silentPartnerEnabled !== undefined) {
+      state.silentPartnerEnabled = orgDetails.silentPartnerEnabled;
+      localStorage.setItem('silentPartnerEnabled', String(orgDetails.silentPartnerEnabled));
+    }
+    if (orgDetails && orgDetails.shopEnabled !== undefined) {
+      state.shopEnabled = orgDetails.shopEnabled;
+      localStorage.setItem('shopEnabled', String(orgDetails.shopEnabled));
+    }
+    (window as { checkOnboarding?: () => void }).checkOnboarding?.();
+  } catch (e) {
+    console.error('Failed to load organization details:', e);
+  }
+}
+
+/** Registers all feature event listeners. */
+function registerFeatureListeners(): void {
+  initNavigation();
+  probeAdminAccess().then((ok) => {
+    if (ok) document.getElementById('nav-admin')?.removeAttribute('style');
+  });
+  initDashboardListeners();
+  initTransactionListeners();
+  initPartnerListeners();
+  initServiceListeners();
+  initSettingsListeners();
+  initSubscriptionListeners();
+  initComplianceListeners();
+  initReportListeners();
+  initCsvListeners();
+  initMiscListeners();
+  initAdvancedAnalytics();
+  initDpdpListeners();
+  initRealtimeSync();
+}
+
+/** Registers global event bus handlers for auto-refresh. */
+function registerSyncHandlers(): void {
+  bus.on('transactions:updated', async () => {
+    try {
+      await fetchTransactionsPage(state.pagination.currentPage);
+      await loadAllTransactions();
+      render();
+    } catch (e) {
+      console.error('Sync handler error (transactions):', e);
+    }
+  });
+  bus.on('partners:updated', async () => {
+    try {
+      await loadPartners();
+      await loadSettlementStatus();
+      render();
+    } catch (e) {
+      console.error('Sync handler error (partners):', e);
+    }
+  });
+  bus.on('services:updated', async () => {
+    try {
+      await loadServices();
+      render();
+    } catch (e) {
+      console.error('Sync handler error (services):', e);
+    }
+  });
+}
+
+/** Registers local event listeners for real-time UI updates. */
+function registerLocalEventListeners(): void {
+  document.addEventListener('transaction-updated', async () => {
+    await fetchTransactionsPage(state.pagination.currentPage);
+    await loadAllTransactions();
+    render();
+  });
+  document.addEventListener('partners-updated', () => render());
+  document.addEventListener('services-updated', () => render());
+  document.addEventListener('shop-setting-changed', () => render());
+  document.addEventListener('gst-settings-changed', () => render());
+  document.addEventListener('silent-partner-changed', () => render());
+}
+
+/** Loads initial data required for the dashboard. */
+async function loadInitialData(): Promise<void> {
+  await Promise.all([
+    fetchTransactionsPage(1),
+    loadAllTransactions(),
+    loadPartners(),
+    loadServices()
+  ]);
+}
+
+/** Applies settings and loads secondary data. */
+function applySettingsAndLoadSecondary(): void {
+  check2FAStatus();
+  loadSubscriptionInfo();
+  applyGstSettings();
+  applySilentPartnerSettings();
+  applyShopSettings();
+  applyChartSettings();
+  loadTdsEntries();
+  loadAuditLogs();
+  loadBudgets();
+  loadRecurringTransactions();
+  loadApprovalRequests();
+  loadSettlementStatus();
+  loadSettlementSchedules();
+}
+
 // Initialization
 async function init() {
   try {
     setLoading(true);
     
     // Check authentication
-    let organizationId = localStorage.getItem('organizationId');
-    if (!organizationId) {
-      const { auth } = await import('./auth');
-      if (await auth.isAuthenticated()) {
-        await auth.bootstrapOrg();
-        organizationId = localStorage.getItem('organizationId');
-      }
-    }
-    if (!organizationId) {
-      window.location.href = '/login.html';
-      return;
-    }
+    const organizationId = await checkAuthAndRedirect();
+    if (!organizationId) return;
 
-    // Fetch organization details to get server-side settings like silent partner preference
-    try {
-      const orgDetails = await api.get<{ silentPartnerEnabled?: boolean; shopEnabled?: boolean }>(`/v1/organizations/${organizationId}`);
-      if (orgDetails && orgDetails.silentPartnerEnabled !== undefined) {
-        state.silentPartnerEnabled = orgDetails.silentPartnerEnabled;
-        localStorage.setItem('silentPartnerEnabled', String(orgDetails.silentPartnerEnabled));
-      }
-      if (orgDetails && orgDetails.shopEnabled !== undefined) {
-        state.shopEnabled = orgDetails.shopEnabled;
-        localStorage.setItem('shopEnabled', String(orgDetails.shopEnabled));
-      }
-      (window as { checkOnboarding?: () => void }).checkOnboarding?.();
-    } catch (e) {
-      console.error('Failed to load organization details:', e);
-    }
+    // Fetch organization details
+    await loadOrganizationDetails(organizationId);
 
     // Initialize feature listeners
-    initNavigation();
-    // Reveal the Admin nav only for users the server gate accepts. One
-    // cheap probe at boot; failure hides the item silently (page guards too).
-    probeAdminAccess().then((ok) => {
-      if (ok) document.getElementById('nav-admin')?.removeAttribute('style');
-    });
-    initDashboardListeners();
-    initTransactionListeners();
-    initPartnerListeners();
-    initServiceListeners();
-    initSettingsListeners();
-    initSubscriptionListeners();
-    initComplianceListeners();
-    initReportListeners();
-    initCsvListeners();
-    initMiscListeners();
-    initAdvancedAnalytics();
-    initDpdpListeners();
-    initRealtimeSync();
-
-    // Subscribe to sync events for auto-refresh
-    bus.on('transactions:updated', async () => {
-      try {
-        await fetchTransactionsPage(state.pagination.currentPage);
-        await loadAllTransactions();
-        render();
-      } catch (e) {
-        console.error('Sync handler error (transactions):', e);
-      }
-    });
-    bus.on('partners:updated', async () => {
-      try {
-        await loadPartners();
-        await loadSettlementStatus();
-        render();
-      } catch (e) {
-        console.error('Sync handler error (partners):', e);
-      }
-    });
-    bus.on('services:updated', async () => {
-      try {
-        await loadServices();
-        render();
-      } catch (e) {
-        console.error('Sync handler error (services):', e);
-      }
-    });
-
-    // Local event listeners for immediate, premium real-time UI reflection
-    document.addEventListener('transaction-updated', async () => {
-      await fetchTransactionsPage(state.pagination.currentPage);
-      await loadAllTransactions();
-      render();
-    });
-    document.addEventListener('partners-updated', () => {
-      render();
-    });
-    document.addEventListener('services-updated', () => {
-      render();
-    });
-    document.addEventListener('shop-setting-changed', () => {
-      render();
-    });
-    document.addEventListener('gst-settings-changed', () => {
-      render();
-    });
-    document.addEventListener('silent-partner-changed', () => {
-      render();
-    });
+    registerFeatureListeners();
+    registerSyncHandlers();
+    registerLocalEventListeners();
 
     // Load initial data
-    await Promise.all([
-      fetchTransactionsPage(1),
-      loadAllTransactions(),
-      loadPartners(),
-      loadServices()
-    ]);
+    await loadInitialData();
 
     // Apply settings and load secondary data
-    check2FAStatus();
-    loadSubscriptionInfo();
-    applyGstSettings();
-    applySilentPartnerSettings();
-    applyShopSettings();
-    applyChartSettings();
-    loadTdsEntries();
-    loadAuditLogs();
-    loadBudgets();
-    loadRecurringTransactions();
-    loadApprovalRequests();
-    loadSettlementStatus();
-    loadSettlementSchedules();
+    applySettingsAndLoadSecondary();
 
     // Initial render
     render();
