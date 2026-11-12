@@ -22,6 +22,11 @@ export async function handleAuthProxy(request, env) {
 
   const modifiedHeaders = new Headers(request.headers);
   modifiedHeaders.delete('host');
+  // Set x-app-name so Better-Auth knows which app this request is for
+  modifiedHeaders.set('x-app-name', 'chitragupta');
+  // Forward Origin for Better-Auth app derivation (via hostname map)
+  const origin = request.headers.get('Origin');
+  if (origin) modifiedHeaders.set('Origin', origin);
 
   // Honeypot: bots POST a hidden `website` field. Swallow server-side —
   // fake success (no session cookie), never touch the auth service.

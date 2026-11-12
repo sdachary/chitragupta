@@ -101,7 +101,7 @@ export const auth = {
     try {
       const res = await authFetch('/forget-password', {
         method: 'POST',
-        body: JSON.stringify({ email, redirectTo: redirectTo || window.location.origin + '/reset-password.html' }),
+        body: JSON.stringify({ email, redirectTo: redirectTo || window.location.origin + '/reset-password.html', app: 'chitragupta' }),
       })
       return { data: res, error: null }
     } catch (err) {
