@@ -215,22 +215,6 @@ export async function runReconciliation() {
   }
 }
 
-export function calculateAndDisplayGst(amountId: string, rateId: string, cgstId: string, sgstId: string, igstId: string) {
-  const amount = Number((document.getElementById(amountId) as HTMLInputElement)?.value || 0);
-  const rate = Number((document.getElementById(rateId) as HTMLInputElement)?.value || 0);
-  
-  const totalGst = (amount * rate) / 100;
-  const halfGst = totalGst / 2;
-
-  const cgstInput = document.getElementById(cgstId) as HTMLInputElement;
-  const sgstInput = document.getElementById(sgstId) as HTMLInputElement;
-  const igstInput = document.getElementById(igstId) as HTMLInputElement;
-
-  if (cgstInput) cgstInput.value = halfGst.toFixed(2);
-  if (sgstInput) sgstInput.value = halfGst.toFixed(2);
-  if (igstInput) igstInput.value = '0.00';
-}
-
 /** Registers the GST enable/disable toggle listener. */
 function registerGstToggleListener(): void {
   document.getElementById('gst-toggle-track')?.addEventListener('click', async () => {

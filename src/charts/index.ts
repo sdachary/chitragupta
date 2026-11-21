@@ -17,14 +17,6 @@ export function registerChart(chart: Chart) {
   chartInstances.push(chart);
 }
 
-export function exportChartAsImage(chart: Chart, filename: string) {
-  const url = chart.toBase64Image();
-  const link = document.createElement('a');
-  link.download = `${filename}_${new Date().toISOString().split('T')[0]}.png`;
-  link.href = url;
-  link.click();
-}
-
 export function createRevenueChart(canvas: HTMLCanvasElement, data: AggregatedData): Chart {
   const months = data.monthlyIncome.map(m => m.month);
   const income = data.monthlyIncome.map(m => m.amount);

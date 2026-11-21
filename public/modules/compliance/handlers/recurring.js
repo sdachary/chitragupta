@@ -73,41 +73,6 @@ export async function deleteRecurringTransactionHandler(c) {
   return c.json({ success: true });
 }
 
-export async function exportArchiveHandler(c) {
-  try {
-    const orgId = c.get('organizationId');
-    const before = c.req.query('before');
-    const format = c.req.query('format') || 'json';
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-
-    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)')
-      .eq('business_id', orgId)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true });
-    if (before) query = query.lt('created_at', before + 'T23:59:59');
-
-    const { data: transactions, error } = await query;
-    if (error) throw error;
-
-    if (format === 'csv') {
-      const headers = ['id', 'type', 'amount', 'description', 'partner', 'service', 'created_at', 'hsn_sac_code', 'gst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount'];
-      const rows = [headers.join(',')];
-      for (const t of transactions || []) {
-        rows.push([
-          t.id, t.type, t.amount, `"${(t.description || '').replace(/"/g, '""')}"`,
-          t.partner?.member_name || '', t.service?.name || '', t.created_at,
-          t.hsn_sac_code || '', t.gst_rate || '', t.cgst_amount || '', t.sgst_amount || '', t.igst_amount || ''
-        ].join(','));
-      }
-      return c.text(rows.join('\n'), 200, { 'Content-Type': 'text/csv; charset=utf-8' });
-    }
-
-    return c.json({ transactions, count: transactions?.length || 0, exportedAt: new Date().toISOString() });
-  } catch (e) {
-    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
-  }
-}
-
 export async function getScheduledReportsHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);

@@ -8,19 +8,6 @@ export function initTheme() {
   updateMetaTheme(saved);
 }
 
-export function toggleTheme() {
-  const html = document.documentElement;
-  const current = html.getAttribute(THEME_ATTR);
-  const next = current === 'dark' ? 'light' : 'dark';
-
-  html.classList.add('theme-transition');
-  html.setAttribute(THEME_ATTR, next);
-  localStorage.setItem(THEME_KEY, next);
-  updateMetaTheme(next);
-
-  setTimeout(() => html.classList.remove('theme-transition'), 400);
-}
-
 function updateMetaTheme(theme) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme === 'dark' ? '#0A0A0A' : '#FAFAFA');

@@ -328,29 +328,3 @@ function renderForm26Q(statement: Form26QStatement) {
     line('Statement only — not filed with the TRC. Review with your tax professional before uploading.', '', true),
   );
 }
-
-export async function exportArchive() {
-  const organizationId = localStorage.getItem('organizationId');
-  if (!organizationId) return;
-  const cutoff = (document.getElementById('archive-cutoff-date') as HTMLInputElement)?.value;
-  if (!cutoff) { showToast('Please select a cutoff date', 'error'); return; }
-  if (!confirm(`Download all transactions before ${cutoff}? This may include a large dataset.`)) return;
-  const format = (document.getElementById('archive-format') as HTMLSelectElement)?.value || 'json';
-  try {
-    setLoading(true);
-    const url = `/v1/organizations/${organizationId}/archive/export?before=${cutoff}&format=${format}`;
-    const response = await api.getRaw(url);
-    const blob = await response.blob();
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = `archive-${cutoff}.${format}`;
-    a.click();
-    URL.revokeObjectURL(blobUrl);
-    showToast(`Archive downloaded (before ${cutoff})`, 'success');
-  } catch (err) {
-    showToast(errMsg(err), 'error');
-  } finally {
-    setLoading(false);
-  }
-}

@@ -37,7 +37,6 @@ import {
   createRecurringTransactionHandler,
   updateRecurringTransactionHandler,
   deleteRecurringTransactionHandler,
-  exportArchiveHandler,
   getScheduledReportsHandler,
   createScheduledReportHandler,
   updateScheduledReportHandler,
@@ -88,8 +87,6 @@ export function registerComplianceRoutes(app) {
   app.post('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), createRecurringTransactionHandler);
   app.patch('/api/v1/organizations/:org_id/recurring-transactions/:id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), updateRecurringTransactionHandler);
   app.delete('/api/v1/organizations/:org_id/recurring-transactions/:id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deleteRecurringTransactionHandler);
-  app.get('/api/v1/organizations/:org_id/archive/export', authMiddleware, organizationContextMiddleware, exportArchiveHandler);
-
   app.get('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getScheduledReportsHandler);
   app.post('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), createScheduledReportHandler);
   app.patch('/api/v1/organizations/:org_id/scheduled-reports/:reportId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), updateScheduledReportHandler);

@@ -23,11 +23,6 @@ export function formatInr(amount) {
   return amount.toLocaleString('en-IN', { maximumFractionDigits: 0 });
 }
 
-/** What the annual plan works out to per month, so the saving is never hand-typed. */
-export function annualMonthlyEquivalent() {
-  return Math.round(PRICING.annualPrice / 12);
-}
-
 export function annualSavingMonths() {
   return 12 - Math.round(PRICING.annualPrice / PRICING.monthlyPrice);
 }

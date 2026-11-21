@@ -1,33 +1,5 @@
-export function escHtml(str: string): string {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
 export const formatMoney = (val: number) => 
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(val);
-
-export function getRelativeTime(date: string | Date): string {
-  const d = new Date(date);
-  const now = new Date();
-  const diff = Math.floor((now.getTime() - d.getTime()) / 1000);
-  
-  if (diff < 60) return 'Just now';
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  if (diff < 2592000) return `${Math.floor(diff / 86400)}d ago`;
-  
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-export function debounce<Args extends unknown[]>(fn: (...args: Args) => void, delay: number) {
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  return function(...args: Args) {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => fn(...args), delay);
-  };
-}
 
 /**
  * One place to turn a caught value into a toast. Catch bindings are unknown

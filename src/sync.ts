@@ -40,12 +40,6 @@ const config: SyncConfig = {
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let lastSyncHash = '';
 
-export function configureSync(cfg: Partial<SyncConfig>) {
-  if (cfg.intervalMs) config.intervalMs = cfg.intervalMs;
-  if (cfg.endpoints) config.endpoints = cfg.endpoints;
-  if (cfg.enabled !== undefined) config.enabled = cfg.enabled;
-}
-
 export function startSync() {
   if (pollTimer) stopSync();
   if (!config.enabled) return;

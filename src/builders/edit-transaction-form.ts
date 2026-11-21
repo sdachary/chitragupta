@@ -139,11 +139,3 @@ export function triggerEditFormTypeChange(form: HTMLFormElement): void {
     }
   });
 }
-
-/** Dispatch change event on useQty checkbox to toggle qty row. */
-export function triggerEditFormQtyChange(form: HTMLFormElement): void {
-  const useQtyEl = form.querySelector('#editTxnUseQty') as HTMLInputElement | null;
-  if (useQtyEl) {
-    useQtyEl.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-}
