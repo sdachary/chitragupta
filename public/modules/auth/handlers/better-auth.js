@@ -8,6 +8,11 @@ export async function betterAuthFetch(path, options = {}) {
     method: options.method || 'POST',
     headers: {
       'Content-Type': 'application/json',
+      // Server-side calls reach the shared Better-Auth directly. Since app
+      // context is now mandatory (P0 cross-app leak fix), every call must
+      // identify chitragupta — otherwise it returns 400 APP_CONTEXT_REQUIRED.
+      'x-app-name': 'chitragupta',
+      'Origin': 'https://chitragupta.vayalabs.in',
       ...options.headers,
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
