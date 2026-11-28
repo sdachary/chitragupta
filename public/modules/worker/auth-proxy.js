@@ -92,7 +92,13 @@ export async function handleAuthProxy(request, env) {
   });
   // Force clear all session cookies on sign-out regardless of Better-Auth response
   if (baPath === '/api/auth/sign-out') {
-    const clear = ['chitragupta_token', 'better-auth.session_token', 'better-auth.session_data', 'better-auth.dont_remember'];
+    // HTTPS uses the __Secure- prefix; missing it leaves the session alive and
+    // /login immediately bounces the user back in after logout.
+    const clear = [
+      'chitragupta_token',
+      'better-auth.session_token', 'better-auth.session_data', 'better-auth.dont_remember',
+      '__Secure-better-auth.session_token', '__Secure-better-auth.session_data', '__Secure-better-auth.dont_remember',
+    ];
     clear.forEach(n => newHeaders.append('Set-Cookie', `${n}=; Path=/; Max-Age=0; SameSite=Lax; Secure`));
   }
 

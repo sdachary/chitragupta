@@ -22,4 +22,9 @@ describe('auth email link proxy', () => {
   it('still forwards Set-Cookie for sessions', () => {
     expect(proxy).toMatch(/set-cookie/)
   })
+
+  it('clears the __Secure session cookies on sign-out', () => {
+    expect(proxy).toMatch(/__Secure-better-auth\.session_token/)
+    expect(proxy).toMatch(/__Secure-better-auth\.session_data/)
+  })
 })
