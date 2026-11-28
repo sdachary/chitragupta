@@ -70,6 +70,9 @@ export async function createBusinessAndMember(db, businessName, userId, fullName
 export function setAuthCookie(c, token) {
   if (token) {
     const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
-    c.header('Set-Cookie', `chitragupta_token=${token}; ${cookieOpts}`);
+    // Better-Auth /verify looks up the short token only; the signature is not
+    // part of the session row token and makes every session check fail.
+    const shortToken = token.split('.')[0];
+    c.header('Set-Cookie', `chitragupta_token=${shortToken}; ${cookieOpts}`);
   }
 }

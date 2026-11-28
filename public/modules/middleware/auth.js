@@ -2,19 +2,25 @@ import { errorResponse } from '../utils/errors.js';
 
 const BETTER_AUTH_URL = 'https://api.vayalabs.in/api/auth';
 
-function extractToken(c) {
+export function extractToken(c) {
   // 1. Authorization: Bearer <token> (legacy)
   const authHeader = c.req.header('Authorization');
   if (authHeader?.startsWith('Bearer ')) return authHeader.split(' ')[1];
 
   // 2. chitragupta_token cookie (set by backend on login/signup)
   const chitraguptaCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
-  if (chitraguptaCookie) return chitraguptaCookie;
+  if (chitraguptaCookie) return chitraguptaCookie.split('.')[0];
 
-  // 3. Better-Auth session cookie (set via the same-origin proxy).
-  //    Cookie is `shortToken.signature` (URL-encoded); /verify matches ONLY the short token.
-  const baCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('better-auth.session_token='))?.split('=')[1];
-  if (baCookie) return decodeURIComponent(baCookie).split('.')[0];
+  // 3. Better-Auth session cookie (set via the same-origin proxy). On HTTPS the
+  //    real name is `__Secure-better-auth.session_token` — assuming the bare
+  //    name makes every session check return 401 and drives the login loop.
+  //    Cookie value is `shortToken.signature` (URL-encoded); /verify matches
+  //    ONLY the short token.
+  const cookies = c.req.header('Cookie')?.split(';').map(x => x.trim()) || [];
+  for (const name of ['__Secure-better-auth.session_token', 'better-auth.session_token']) {
+    const raw = cookies.find(x => x.startsWith(`${name}=`))?.slice(name.length + 1);
+    if (raw) return decodeURIComponent(raw).split('.')[0];
+  }
 
   return null;
 }
