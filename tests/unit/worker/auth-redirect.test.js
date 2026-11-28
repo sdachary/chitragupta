@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Regression pins for the shared auth-email link behaviour (chitragupta#22):
@@ -26,5 +26,14 @@ describe('auth email link proxy', () => {
   it('clears the __Secure session cookies on sign-out', () => {
     expect(proxy).toMatch(/__Secure-better-auth\.session_token/)
     expect(proxy).toMatch(/__Secure-better-auth\.session_data/)
+  })
+})
+
+describe('dashboard state module', () => {
+  it('keeps the toast skeleton from shadowing the real state module', () => {
+    const root = process.cwd()
+    expect(existsSync(`${root}/src/state.js`)).toBe(false)
+    expect(existsSync(`${root}/src/state.ts`)).toBe(true)
+    expect(readFileSync(`${root}/dashboard.html`, 'utf8')).toMatch(/src="src\/toast\.js"/)
   })
 })
