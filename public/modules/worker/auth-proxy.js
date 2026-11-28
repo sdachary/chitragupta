@@ -45,7 +45,9 @@ export async function handleAuthProxy(request, env) {
     method: request.method,
     headers: modifiedHeaders,
     body: request.method === 'GET' || request.method === 'HEAD' ? null : await request.arrayBuffer(),
-    redirect: 'follow',
+    // Do not follow Better-Auth's 302s: returning them to the browser keeps the
+    // URL/asset base correct and shows the success state on the target page.
+    redirect: 'manual',
   });
 
   const rid = crypto.randomUUID().slice(0, 8);

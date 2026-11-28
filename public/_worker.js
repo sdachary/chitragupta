@@ -67,6 +67,13 @@ export default {
       }
     }
     
+    // Shared auth email links use /api/auth/verify-email; the app's own
+    // /api/auth/* routes are registered below, so forward only this path to
+    // the Better-Auth proxy (app-level routes stay untouched).
+    if (url.pathname === '/api/auth/verify-email') {
+      return handleAuthProxy(request, env);
+    }
+
     // Auth Hub Discovery & API
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/')) {
       return app.fetch(request, env, ctx);
