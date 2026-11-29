@@ -125,9 +125,11 @@ jobs:
 ## Health Check
 
 ```bash
-curl https://chitragupta.vayalabs.in/api/openapi.json
-# Expected: OpenAPI spec JSON for the API
+curl https://chitragupta.vayalabs.in/api/health
+# Expected: {"ok":true}
 ```
+
+The OpenAPI spec is at `/openapi.json`.
 
 ---
 
