@@ -10,6 +10,16 @@ import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequests
 import { getCapabilitiesHandler, updateCapabilitiesHandler } from './handlers/capabilities.js';
 
 export function registerBusinessRoutes(app) {
+  app.get('/api/v1/debug/env', async (c) => {
+    const env = c.env;
+    return c.json({
+      hasSupabaseUrl: !!env.SUPABASE_URL,
+      hasSupabaseAnonKey: !!env.SUPABASE_ANON_KEY,
+      hasSupabaseSchema: !!env.SUPABASE_SCHEMA,
+      keys: Object.keys(env).filter(k => k.includes('SUPABASE') || k.includes('NEXT_PUBLIC')),
+    });
+  });
+
   app.get('/api/v1/organizations', authMiddleware, getOrganizationsHandler);
   app.post('/api/v1/organizations', authMiddleware, createOrganizationHandler);
   app.get('/api/v1/organizations/:org_id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getOrganizationHandler);
