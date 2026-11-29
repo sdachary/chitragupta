@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
-import { Save, User, Building2, Loader2, ShieldCheck, Mail, Phone, MapPin, BadgeCheck, Globe, Lock, Download, Trash2, Clock } from 'lucide-react'
+import { Save, User, Building2, Loader2, ShieldCheck, Mail, Phone, MapPin, BadgeCheck, Globe, Lock, Download, Trash2, Clock, Key, Shield } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageHeader } from '@/components/ui/page-header'
 import { Switch } from '@/components/ui/switch'
@@ -524,6 +525,28 @@ export default function SettingsPage() {
                   </>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card className="border-border rounded-lg bg-background overflow-hidden">
+            <div className="px-5 py-3 border-b border-border text-[10px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+              <Key className="h-3.5 w-3.5 text-primary" />
+              Two-Factor Authentication
+            </div>
+            <CardContent className="p-5 space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Add an extra layer of security with TOTP-based 2FA. Requires a 6-digit code from
+                your authenticator app (Google Authenticator, Authy, 1Password, etc.) on each login.
+              </p>
+              <Link
+                href="/settings/2fa"
+                className="inline-flex items-center gap-2 w-full h-10 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-bold transition-all"
+              >
+                <Shield className="h-4 w-4" />
+                Manage 2FA
+              </Link>
             </CardContent>
           </Card>
         </div>
