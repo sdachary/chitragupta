@@ -5,7 +5,7 @@ export const entitySchemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      organization_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       type: { type: 'string', enum: ['income', 'expense', 'investment', 'withdrawal', 'settlement'] },
       amount: { type: 'number', example: 1000 },
       description: { type: 'string' },
@@ -26,7 +26,6 @@ export const entitySchemas = {
       member_name: { type: 'string' },
       name: { type: 'string' },
       role: { type: 'string', enum: ['OWNER', 'ADMIN', 'MEMBER'] },
-      organization_id: { type: 'string', format: 'uuid' },
       created_at: { type: 'string', format: 'date-time' },
     },
   },
@@ -34,7 +33,7 @@ export const entitySchemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      business_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       user_id: { type: 'string', format: 'uuid' },
       member_name: { type: 'string' },
       role: { type: 'string', enum: ['OWNER', 'ADMIN', 'MEMBER'] },

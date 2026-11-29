@@ -25,14 +25,14 @@ export async function getLegacyTransactionsHandler(c) {
   const dateFrom = c.req.query('dateFrom') || '';
   const dateTo = c.req.query('dateTo') || '';
 
-  let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('business_id', orgId).is('deleted_at', null);
+  let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)', { count: 'exact' }).eq('workspace_id', orgId).is('deleted_at', null);
 
   if (type && type !== 'all' && ['income', 'expense', 'investment', 'withdrawal', 'settlement'].includes(type)) query = query.eq('type', type);
   if (partner && partner !== 'all') query = query.eq('partner_id', partner);
   if (dateFrom) query = query.gte('created_at', dateFrom);
   if (dateTo) query = query.lte('created_at', dateTo + 'T23:59:59');
   if (search) {
-    const { data: partnerIds } = await db.from('business_members').select('id').ilike('member_name', `%${search}%`);
+    const { data: partnerIds } = await db.from('workspace_members').select('id').ilike('member_name', `%${search}%`);
     const partnerIdList = (partnerIds || []).map(p => p.id);
     if (partnerIdList.length > 0) {
       query = query.or(`description.ilike.%${search}%,partner_id.in.(${partnerIdList.join(',')})`);
@@ -70,7 +70,7 @@ export async function createLegacyTransactionHandler(c) {
         (revenue > 0 && body.amount_received_by === 'pending');
 
       const { data, error } = await db.from('transactions').insert({
-        business_id: orgId,
+        workspace_id: orgId,
         type: 'income',
         amount: effectiveAmount,
         description: body.description || '',
@@ -93,13 +93,13 @@ export async function createLegacyTransactionHandler(c) {
       insertedId = data.id;
       insertedData = data;
     } else {
-      const { data, error } = await db.from('transactions').insert({ business_id: orgId, ...body }).select().single();
+      const { data, error } = await db.from('transactions').insert({ workspace_id: orgId, ...body }).select().single();
       if (error) throw error;
       insertedId = data.id;
       insertedData = data;
 
       if (body.type === 'investment' || body.type === 'withdrawal') {
-        const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
+        const { error: ownershipError } = await db.rpc('calculate_ownership_percentage', { p_workspace_id: orgId });
         if (ownershipError) {
           await db.from('transactions').delete().eq('id', insertedId);
           throw new Error('Ownership update failed: ' + ownershipError.message);
@@ -128,14 +128,14 @@ export async function updateLegacyTransactionHandler(c) {
     const body = BaseTransactionSchema.partial().parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     
-    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
     if (existing.needs_refinement && body.revenue_amount !== undefined && body.amount_received_by && body.amount_received_by !== 'pending') {
       body.needs_refinement = false;
     }
 
-    const { data, error } = await db.from('transactions').update(body).eq('id', txnId).eq('business_id', orgId).select().single();
+    const { data, error } = await db.from('transactions').update(body).eq('id', txnId).eq('workspace_id', orgId).select().single();
     if (error) throw error;
 
     if (existing.type === 'investment' || existing.type === 'withdrawal' || body.type === 'investment' || body.type === 'withdrawal') {
@@ -157,11 +157,11 @@ export async function deleteLegacyTransactionHandler(c) {
     const user = c.get('user');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
     if (existing.deleted_at) return errorResponse(c, 'INVALID_INPUT', { message: 'Transaction already deleted' });
 
-    const { error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: user.userId }).eq('id', txnId).eq('business_id', orgId);
+    const { error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: user.userId }).eq('id', txnId).eq('workspace_id', orgId);
     if (error) throw error;
 
     if (existing.type === 'investment' || existing.type === 'withdrawal') {
@@ -181,11 +181,11 @@ export async function restoreLegacyTransactionHandler(c) {
     const txnId = c.req.param('txnId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+    const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
     if (!existing.deleted_at) return errorResponse(c, 'INVALID_INPUT', { message: 'Transaction is not deleted' });
 
-    const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('business_id', orgId);
+    const { error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null }).eq('id', txnId).eq('workspace_id', orgId);
     if (error) throw error;
 
     await logAudit(c, 'update', 'transaction', txnId, null, { restored: true });
@@ -198,7 +198,7 @@ export async function restoreLegacyTransactionHandler(c) {
 export async function getLegacyMembersHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('business_members').select('*').eq('business_id', orgId);
+  const { data, error } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
   c.header('Deprecation', 'true');
   c.header('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
   return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
@@ -224,7 +224,7 @@ export async function legacyInvitePartnerHandler(c) {
       userId = userRecord.id;
     }
 
-    const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
+    const { data: existingMembers } = await db.from('workspace_members').select('ownership_percentage').eq('workspace_id', orgId);
     const currentTotal = existingMembers?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
     const newTotal = currentTotal + Number(body.ownership);
     
@@ -232,8 +232,8 @@ export async function legacyInvitePartnerHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: `Adding this partner would make total ownership ${newTotal}% (currently ${currentTotal}%). Maximum allowed is 100%.` });
     }
 
-    const { data, error } = await db.from('business_members').insert({ 
-      business_id: orgId, 
+    const { data, error } = await db.from('workspace_members').insert({ 
+      workspace_id: orgId, 
       user_id: userId, 
       member_name: body.partnerName, 
       role: body.role, 
@@ -276,7 +276,7 @@ export async function updateMemberOwnershipHandler(c) {
     }
     
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data: members } = await db.from('business_members').select('ownership_percentage, id').eq('organization_id', orgId);
+    const { data: members } = await db.from('workspace_members').select('ownership_percentage, id').eq('workspace_id', orgId);
     const currentTotal = members?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
     const memberToUpdate = members?.find(m => m.id === memberId);
     const currentMemberOwnership = memberToUpdate ? Number(memberToUpdate.ownership_percentage) : 0;
@@ -286,7 +286,7 @@ export async function updateMemberOwnershipHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: `Setting ownership to ${ownership}% would make total ownership ${newTotal}% (excluding this member's current ${currentMemberOwnership}%). Maximum allowed is 100%.` });
     }
     
-    const { data, error } = await db.from('business_members')
+    const { data, error } = await db.from('workspace_members')
       .update({ ownership_percentage: ownership })
       .eq('id', memberId)
       .select()
@@ -306,8 +306,8 @@ export async function calculateLegacySettlementsHandler(c) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const [membersRes, txnsRes] = await Promise.all([
-      db.from('business_members').select('*').eq('business_id', orgId),
-      db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null),
+      db.from('workspace_members').select('*').eq('workspace_id', orgId),
+      db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null),
     ]);
 
     if (membersRes.error) throw new Error(`Members query failed: ${membersRes.error.message}`);
@@ -323,7 +323,7 @@ export async function calculateLegacySettlementsHandler(c) {
 export async function getLegacyServicesHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('services').select('*').eq('business_id', orgId).eq('is_active', true);
+  const { data, error } = await db.from('services').select('*').eq('workspace_id', orgId).eq('is_active', true);
   c.header('Deprecation', 'true');
   c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
   return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json(data);
@@ -333,7 +333,7 @@ export async function createLegacyServiceHandler(c) {
   const orgId = c.get('organizationId');
   const body = await c.req.json();
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('services').insert({ business_id: orgId, ...body }).select().single();
+  const { data, error } = await db.from('services').insert({ workspace_id: orgId, ...body }).select().single();
   c.header('Deprecation', 'true');
   c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
@@ -346,7 +346,7 @@ export async function updateLegacyServiceHandler(c) {
   const orgId = c.get('organizationId');
   const body = ServiceSchema.parse(await c.req.json());
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('business_id', orgId).select().single();
+  const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('workspace_id', orgId).select().single();
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   try { await logAudit(c, 'update', 'service', serviceId, null, data); } catch { /* best-effort audit */ }
   return c.json(data);

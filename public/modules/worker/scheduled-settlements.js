@@ -16,9 +16,9 @@ export async function processSettlementSchedules(env) {
 
     for (const schedule of schedules) {
       try {
-        const orgId = schedule.organization_id;
-        const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
-        const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).is('deleted_at', null);
+        const orgId = schedule.workspace_id;
+        const { data: members } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
+        const { data: txns } = await db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null);
         
         if (!members || members.length < 2) continue;
 
@@ -26,8 +26,7 @@ export async function processSettlementSchedules(env) {
 
         if (entries.length > 0) {
           const settlements = entries.map(e => ({
-            business_id: orgId,
-            organization_id: orgId,
+            workspace_id: orgId,
             type: 'settlement',
             amount: Number(e.amount.toFixed(2)),
             amount_paise: Math.round(e.amount * 100),

@@ -21,7 +21,7 @@ const RecurringTransactionSchema = z.object({
 export async function getRecurringTransactionsHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('recurring_transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('organization_id', orgId).order('next_occurrence', { ascending: true });
+  const { data, error } = await db.from('recurring_transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('workspace_id', orgId).order('next_occurrence', { ascending: true });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ recurringTransactions: data });
 }
@@ -33,7 +33,7 @@ export async function createRecurringTransactionHandler(c) {
     const body = RecurringTransactionSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('recurring_transactions').insert({
-      organization_id: orgId, business_id: orgId, created_by: userId,
+      workspace_id: orgId, created_by: userId,
       type: body.type, amount: body.amount, description: body.description,
       partner_id: body.partner_id || null, service_id: body.service_id || null,
       frequency: body.frequency, day_of_month: body.day_of_month || null, day_of_week: body.day_of_week || null,
@@ -54,7 +54,7 @@ export async function updateRecurringTransactionHandler(c) {
     const orgId = c.get('organizationId');
     const body = RecurringTransactionSchema.partial().parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('recurring_transactions').update(body).eq('id', id).eq('organization_id', orgId).select().single();
+    const { data, error } = await db.from('recurring_transactions').update(body).eq('id', id).eq('workspace_id', orgId).select().single();
     if (error) throw error;
     try { await logAudit(c, 'update', 'recurring_transaction', id, null, data); } catch { /* best-effort audit */ }
     return c.json({ recurringTransaction: data });
@@ -76,7 +76,7 @@ export async function deleteRecurringTransactionHandler(c) {
 export async function getScheduledReportsHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('scheduled_reports').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+  const { data, error } = await db.from('scheduled_reports').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ scheduled: data || [] });
 }
@@ -88,7 +88,7 @@ export async function createScheduledReportHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data, error } = await db.from('scheduled_reports').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       report_type: body.report_type,
       frequency: body.frequency,
       format: body.format || 'json',
@@ -109,7 +109,7 @@ export async function updateScheduledReportHandler(c) {
   const reportId = c.req.param('reportId');
   const body = await c.req.json();
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('scheduled_reports').update({ is_active: body.is_active }).eq('id', reportId).eq('organization_id', orgId).select().single();
+  const { data, error } = await db.from('scheduled_reports').update({ is_active: body.is_active }).eq('id', reportId).eq('workspace_id', orgId).select().single();
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   try { await logAudit(c, 'update', 'scheduled_report', reportId, null, { is_active: body.is_active }); } catch { /* best-effort audit */ }
   return c.json({ scheduled: data });
@@ -119,7 +119,7 @@ export async function deleteScheduledReportHandler(c) {
   const orgId = c.get('organizationId');
   const reportId = c.req.param('reportId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { error } = await db.from('scheduled_reports').delete().eq('id', reportId).eq('organization_id', orgId);
+  const { error } = await db.from('scheduled_reports').delete().eq('id', reportId).eq('workspace_id', orgId);
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   try { await logAudit(c, 'delete', 'scheduled_report', reportId, null, null); } catch { /* best-effort audit */ }
   return c.json({ success: true });
@@ -129,7 +129,7 @@ export async function getReportHistoryHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   try {
-    const { data, error } = await db.from('report_history').select('*').eq('organization_id', orgId).order('generated_at', { ascending: false }).limit(50);
+    const { data, error } = await db.from('report_history').select('*').eq('workspace_id', orgId).order('generated_at', { ascending: false }).limit(50);
     if (error) {
       if (error.code === '42P01' || error.message?.includes('does not exist')) return c.json({ history: [] });
       return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
@@ -170,7 +170,7 @@ export async function cronGenerateReportsHandler(c) {
   for (const schedule of (schedules || [])) {
     const now = new Date();
     const period = now.toISOString().slice(0, 7);
-    const report = await generateComplianceReport(c.env, schedule.organization_id, schedule.report_type, period, schedule.id);
+    const report = await generateComplianceReport(c.env, schedule.workspace_id, schedule.report_type, period, schedule.id);
     for (const email of schedule.email_to || []) {
       sendEmail(c.env, {
         to: email,
@@ -193,13 +193,13 @@ async function generateComplianceReport(env, orgId, reportType, period, schedule
   let data = {};
 
   if (reportType === 'gstr1' || reportType === 'gstr3b') {
-    const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+    const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('workspace_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
     data = { period, transactions: txns || [], totalRevenue: (txns || []).reduce((sum, t) => sum + Number(t.amount || 0), 0), totalTax: (txns || []).reduce((sum, t) => sum + Number(t.cgst_amount || 0) + Number(t.sgst_amount || 0) + Number(t.igst_amount || 0), 0) };
   } else if (reportType === 'tds_summary') {
-    const { data: tds } = await db.from('tds_tracking').select('*').eq('organization_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+    const { data: tds } = await db.from('tds_tracking').select('*').eq('workspace_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
     data = { period, tds_entries: tds || [], totalTds: (tds || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0) };
   } else if (reportType === 'profit_loss') {
-    const { data: txns } = await db.from('transactions').select('type, amount, revenue_amount, cost_amount').eq('business_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+    const { data: txns } = await db.from('transactions').select('type, amount, revenue_amount, cost_amount').eq('workspace_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
     const income = (txns || []).filter(t => t.type === 'income').reduce((sum, t) => sum + Number(t.revenue_amount || t.amount || 0), 0);
     const expenses = (txns || []).filter(t => t.type === 'expense').reduce((sum, t) => sum + Number(t.cost_amount || t.amount || 0), 0);
     data = { period, revenue: income, expenses, profit: income - expenses };
@@ -210,7 +210,7 @@ async function generateComplianceReport(env, orgId, reportType, period, schedule
   }
 
   await Promise.resolve(db.from('report_history').insert({
-    organization_id: orgId,
+    workspace_id: orgId,
     scheduled_report_id: scheduledReportId,
     report_type: reportType,
     period,

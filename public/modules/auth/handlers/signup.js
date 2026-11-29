@@ -29,7 +29,7 @@ export async function signupHandler(c) {
     let authUserId;
 
     if (existingUser) {
-      const { data: memberData } = await db.from('business_members').select('id').eq('user_id', existingUser.id).limit(1);
+      const { data: memberData } = await db.from('workspace_members').select('id').eq('user_id', existingUser.id).limit(1);
       if (memberData && memberData.length > 0) {
         return errorResponse(c, 'DUPLICATE_ENTRY', { message: 'Email already registered. Please login.' });
       }
@@ -64,7 +64,7 @@ export async function signupHandler(c) {
     let organizations = [];
 
     if (inviteCode) {
-      const { data: invite } = await db.from('organization_invites').select('*, organization:businesses(*)').eq('code', inviteCode).single();
+      const { data: invite } = await db.from('workspace_invites').select('*, organization:workspaces(*)').eq('code', inviteCode).single();
       const inviteResult = await handleInviteCode(db, inviteCode, existingUser.id, fullName, invite);
       if (inviteResult.error) return inviteResult;
       organizationId = inviteResult.organizationId;

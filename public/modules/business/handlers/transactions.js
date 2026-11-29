@@ -25,7 +25,7 @@ export async function getTransactionsHandler(c) {
   const cached = await CacheService.get(c, cacheKey);
   if (cached) return c.json(cached);
 
-  let query = db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)', { count: 'exact' }).eq('business_id', orgId).is('deleted_at', null).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  let query = db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)', { count: 'exact' }).eq('workspace_id', orgId).is('deleted_at', null).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
 
   if (type) query = query.eq('type', type);
   if (partnerId) query = query.eq('partner_id', partnerId);
@@ -45,7 +45,7 @@ export async function getTransactionHandler(c) {
   const orgId = c.get('organizationId');
   const txnId = c.req.param('txnId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)').eq('id', txnId).eq('business_id', orgId).is('deleted_at', null).single();
+  const { data, error } = await db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)').eq('id', txnId).eq('workspace_id', orgId).is('deleted_at', null).single();
   if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
   return c.json(data);
 }
@@ -59,8 +59,7 @@ export async function createTransactionHandler(c) {
 
     const amountPaise = parsed.amount_paise || toPaise(parsed.amount);
     const txnData = {
-      business_id: orgId,
-      organization_id: orgId,
+      workspace_id: orgId,
       type: parsed.type,
       amount: parsed.amount,
       amount_paise: amountPaise,
@@ -110,7 +109,7 @@ export async function updateTransactionHandler(c) {
     }
 
     const { data: old } = await db.from('transactions').select('*').eq('id', txnId).single();
-    const { data, error } = await db.from('transactions').update(updateData).eq('id', txnId).eq('business_id', orgId).select('*, partner:partner_id(id, member_name), service:service_id(id, name)').single();
+    const { data, error } = await db.from('transactions').update(updateData).eq('id', txnId).eq('workspace_id', orgId).select('*, partner:partner_id(id, member_name), service:service_id(id, name)').single();
     if (error) throw error;
 
     await logAudit(c, 'update', 'transaction', txnId, old, data);
@@ -127,7 +126,7 @@ export async function deleteTransactionHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data: old } = await db.from('transactions').select('*').eq('id', txnId).single();
-    const { data, error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: c.get('user').userId }).eq('id', txnId).eq('business_id', orgId).select().single();
+    const { data, error } = await db.from('transactions').update({ deleted_at: new Date().toISOString(), deleted_by: c.get('user').userId }).eq('id', txnId).eq('workspace_id', orgId).select().single();
     if (error) throw error;
 
     await logAudit(c, 'delete', 'transaction', txnId, old, data);
@@ -143,7 +142,7 @@ export async function restoreTransactionHandler(c) {
     const txnId = c.req.param('txnId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const { data, error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null, updated_at: new Date().toISOString() }).eq('id', txnId).eq('business_id', orgId).select().single();
+    const { data, error } = await db.from('transactions').update({ deleted_at: null, deleted_by: null, updated_at: new Date().toISOString() }).eq('id', txnId).eq('workspace_id', orgId).select().single();
     if (error) throw error;
 
     await logAudit(c, 'restore', 'transaction', txnId);
@@ -162,8 +161,7 @@ export async function batchTransactionsHandler(c) {
 
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const enriched = transactions.map(t => ({
-      business_id: orgId,
-      organization_id: orgId,
+      workspace_id: orgId,
       type: t.type,
       amount: Number(t.amount),
       amount_paise: toPaise(Number(t.amount)),
@@ -197,12 +195,12 @@ export async function createEInvoiceHandler(c) {
     const body = await c.req.json().catch(() => ({}));
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('business_id', orgId).single();
+    const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!transaction) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
     const einvoice = {
       transaction_id: txnId,
-      organization_id: orgId,
+      workspace_id: orgId,
       invoice_number: body.invoice_number || `INV-${Date.now()}`,
       invoice_date: body.invoice_date || new Date().toISOString().split('T')[0],
       buyer_gstin: body.buyer_gstin,
@@ -236,7 +234,7 @@ export async function createEWaybillHandler(c) {
 
     const ewaybill = {
       transaction_id: txnId,
-      organization_id: orgId,
+      workspace_id: orgId,
       ewaybill_number: body.ewaybill_number || `EWB-${Date.now()}`,
       generated_date: new Date().toISOString().split('T')[0],
       valid_from: body.valid_from || new Date().toISOString().split('T')[0],

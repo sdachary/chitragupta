@@ -60,10 +60,10 @@ export async function upgradeSubscriptionHandler(c) {
       if (!org.trial_end) {
         patch.trial_end = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
       }
-      const { error } = await db.from('businesses').update(patch).eq('id', orgId).select().single();
+      const { error } = await db.from('workspaces').update(patch).eq('id', orgId).select().single();
       if (error) throw error;
       await db.from('subscription_events').insert({
-        business_id: orgId, from_tier: currentTier, to_tier: 'FREE',
+        workspace_id: orgId, from_tier: currentTier, to_tier: 'FREE',
         reason: body.reason || 'manual_downgrade', created_by: c.get('user')?.userId,
       }).then(() => {}, () => {});
       return c.json({ message: 'Downgraded to FREE', tier: 'FREE', previousTier: currentTier });
@@ -80,7 +80,7 @@ export async function upgradeSubscriptionHandler(c) {
     }
 
     const { data: existing } = await db.from('payment_requests')
-      .select('id').eq('business_id', orgId).eq('status', 'pending').limit(1);
+      .select('id').eq('workspace_id', orgId).eq('status', 'pending').limit(1);
     if (existing?.length) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'A payment request is already pending review. Wait for approval.' });
     }
@@ -95,7 +95,7 @@ export async function upgradeSubscriptionHandler(c) {
     }
 
     const { data: req, error: reqErr } = await db.from('payment_requests').insert({
-      business_id: orgId, tier: 'PAID', billing_cycle: cycle,
+      workspace_id: orgId, tier: 'PAID', billing_cycle: cycle,
       amount, utr: paymentRef, status: 'pending',
       created_by: c.get('user')?.userId || null,
     }).select().single();
@@ -128,7 +128,7 @@ export async function listPaymentRequestsHandler(c) {
     const gate = await requireSuperAdmin(c);
     if (gate.error) return gate.error;
     const { data, error } = await gate.db.from('payment_requests')
-      .select('*, business:business_id(id, name, subscription_tier)')
+      .select('*, business:workspace_id(id, name, subscription_tier)')
       .eq('status', 'pending').order('created_at');
     if (error) throw error;
     return c.json({ requests: data || [] });
@@ -167,8 +167,8 @@ export async function decidePaymentRequestHandler(c) {
     // tier is flipped second — a customer who has paid must never be left
     // without the document that proves it.
     const seller = await getSellerConfig(c.env);
-    const { data: buyerConfig } = await db.from('organization_gst_config')
-      .select('gstin').eq('organization_id', req.business_id).maybeSingle();
+    const { data: buyerConfig } = await db.from('workspace_gst_config')
+      .select('gstin').eq('workspace_id', req.workspace_id).maybeSingle();
     const grossPaise = Math.round(Number(req.amount) * 100);
     const totals = computeSubscriptionInvoiceTotals({
       seller,
@@ -182,9 +182,9 @@ export async function decidePaymentRequestHandler(c) {
 
     // Approval flips the tier and clears trial_end so the 14-day gate in
     // utils/subscription.js can never expire a paying account.
-    const { error: upErr } = await db.from('businesses')
+    const { error: upErr } = await db.from('workspaces')
       .update({ subscription_tier: 'PAID', trial_end: null })
-      .eq('id', req.business_id).select().single();
+      .eq('id', req.workspace_id).select().single();
     if (upErr) throw upErr;
     await db.from('payment_requests')
       .update({
@@ -205,7 +205,7 @@ export async function decidePaymentRequestHandler(c) {
       })
       .eq('id', id);
     await db.from('subscription_events').insert({
-      business_id: req.business_id, from_tier: 'FREE', to_tier: 'PAID',
+      workspace_id: req.workspace_id, from_tier: 'FREE', to_tier: 'PAID',
       reason: `manual_upgrade:${req.utr}`, created_by: userId,
     }).then(() => {}, () => {});
     return c.json({ message: 'Approved. PAID is active.', status: 'approved', invoice_number: invoiceNumber });
@@ -227,7 +227,7 @@ export async function getSubscriptionInvoiceHandler(c) {
     const { data: req, error } = await db.from('payment_requests')
       .select('*')
       .eq('id', requestId)
-      .eq('business_id', orgId)
+      .eq('workspace_id', orgId)
       .single();
     if (error || !req) return errorResponse(c, 'NOT_FOUND', { message: 'Invoice not found.' });
     if (req.status !== 'approved') {
@@ -235,7 +235,7 @@ export async function getSubscriptionInvoiceHandler(c) {
     }
 
     const seller = await getSellerConfig(c.env);
-    const { data: business } = await db.from('businesses').select('name').eq('id', orgId).single();
+    const { data: business } = await db.from('workspaces').select('name').eq('id', orgId).single();
 
     return c.json({
       invoice: {

@@ -54,14 +54,14 @@ export async function getGstReportHandler(c) {
     const { data: transactions, error: txnError } = await db
       .from('transactions')
       .select('*, service:service_id(name)')
-      .eq('business_id', orgId)
+      .eq('workspace_id', orgId)
       .eq('type', 'income')
       .gte('created_at', startDate)
       .lte('created_at', endDate + 'T23:59:59');
 
     if (txnError) throw txnError;
 
-    const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
+    const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('workspace_id', orgId);
     const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
 
     const hsnSummary = {};
@@ -121,8 +121,8 @@ export async function getTaxSummaryHandler(c) {
 
     for (let q = 1; q <= 4; q++) {
       const { start: startDate, end: endDate } = getQuarterDates(q, year);
-      const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').is('deleted_at', null).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
+      const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('workspace_id', orgId).eq('type', 'income').is('deleted_at', null).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('workspace_id', orgId);
       const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
       let quarterTax = 0, quarterRevenue = 0;
       for (const txn of txns || []) {
@@ -156,8 +156,8 @@ export async function exportTaxHandler(c) {
 
     for (let q = 1; q <= 4; q++) {
       const { start: startDate, end: endDate } = getQuarterDates(q, year);
-      const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('business_id', orgId).eq('type', 'income').is('deleted_at', null).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('organization_id', orgId);
+      const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('workspace_id', orgId).eq('type', 'income').is('deleted_at', null).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
+      const { data: gstConfigs } = await db.from('service_gst_config').select('*').eq('workspace_id', orgId);
       const configMap = new Map((gstConfigs || []).map((c) => [c.service_id, c]));
       const invoices = [];
       for (const txn of txns || []) {
@@ -188,7 +188,7 @@ export async function upsertServiceGstConfigHandler(c) {
     const serviceId = c.req.param('serviceId');
     const body = GstConfigSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: serviceId, hsn_code: body.hsn_code, gst_rate: body.gst_rate, is_inter_state: body.is_inter_state, updated_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
+    const { data, error } = await db.from('service_gst_config').upsert({ workspace_id: orgId, service_id: serviceId, hsn_code: body.hsn_code, gst_rate: body.gst_rate, is_inter_state: body.is_inter_state, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id,service_id' }).select().single();
     if (error) throw error;
     try { await logAudit(c, 'upsert', 'gst_config', `${orgId}_${serviceId}`, null, data); } catch { /* best-effort audit */ }
     return c.json({ gstConfig: data }, 201);
@@ -202,7 +202,7 @@ export async function getServiceGstConfigHandler(c) {
   const orgId = c.get('organizationId');
   const serviceId = c.req.param('serviceId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('service_gst_config').select('*').eq('organization_id', orgId).eq('service_id', serviceId).single();
+  const { data, error } = await db.from('service_gst_config').select('*').eq('workspace_id', orgId).eq('service_id', serviceId).single();
   if (error && error.code !== 'PGRST116') return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ gstConfig: data || null });
 }
@@ -211,8 +211,8 @@ export async function autoCategorizeTaxHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data: services } = await db.from('services').select('id, name').eq('business_id', orgId).eq('is_active', true);
-    const { data: existingConfigs } = await db.from('service_gst_config').select('service_id, hsn_code, gst_rate').eq('organization_id', orgId);
+    const { data: services } = await db.from('services').select('id, name').eq('workspace_id', orgId).eq('is_active', true);
+    const { data: existingConfigs } = await db.from('service_gst_config').select('service_id, hsn_code, gst_rate').eq('workspace_id', orgId);
     const configMap = new Map((existingConfigs || []).map((c) => [c.service_id, c]));
     const updated = [];
     for (const service of services || []) {
@@ -222,7 +222,7 @@ export async function autoCategorizeTaxHandler(c) {
         if (nameLower.includes('education') || nameLower.includes('training')) { hsnCode = '9992'; gstRate = 0; }
         else if (nameLower.includes('consult') || nameLower.includes('legal')) { hsnCode = '9982'; gstRate = 18; }
         else if (nameLower.includes('financial') || nameLower.includes('bank')) { hsnCode = '9971'; gstRate = 18; }
-        const { data: config } = await db.from('service_gst_config').upsert({ organization_id: orgId, service_id: service.id, hsn_code: hsnCode, gst_rate: gstRate, is_inter_state: false, created_at: new Date().toISOString() }, { onConflict: 'organization_id,service_id' }).select().single();
+        const { data: config } = await db.from('service_gst_config').upsert({ workspace_id: orgId, service_id: service.id, hsn_code: hsnCode, gst_rate: gstRate, is_inter_state: false, created_at: new Date().toISOString() }, { onConflict: 'workspace_id,service_id' }).select().single();
         if (config) updated.push({ service: service.name, hsnCode, gstRate });
       }
     }
@@ -236,7 +236,7 @@ export async function autoCategorizeTaxHandler(c) {
 export async function getOrgGstConfigHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
+  const { data, error } = await db.from('workspace_gst_config').select('*').eq('workspace_id', orgId).single();
   if (error && error.code !== 'PGRST116') return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ gstConfig: data || null });
 }
@@ -246,7 +246,7 @@ export async function updateOrgGstConfigHandler(c) {
     const orgId = c.get('organizationId');
     const body = OrgGstConfigSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('organization_gst_config').upsert({ organization_id: orgId, ...body, updated_at: new Date().toISOString() }, { onConflict: 'organization_id' }).select().single();
+    const { data, error } = await db.from('workspace_gst_config').upsert({ workspace_id: orgId, ...body, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id' }).select().single();
     if (error) throw error;
     try { await logAudit(c, 'upsert', 'gst_config', orgId, null, data); } catch { /* best-effort audit */ }
     return c.json({ gstConfig: data });

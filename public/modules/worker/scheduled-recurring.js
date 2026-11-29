@@ -16,8 +16,7 @@ export async function processRecurringTransactions(env) {
     for (const rt of recurring) {
       try {
         const { error: txnErr } = await db.from('transactions').insert({
-          organization_id: rt.organization_id,
-          business_id: rt.organization_id,
+          workspace_id: rt.workspace_id,
           type: rt.type,
           amount: Number(rt.amount),
           description: rt.description || `Recurring: ${rt.frequency}`,

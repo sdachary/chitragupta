@@ -11,7 +11,7 @@ export async function getAuditLogsHandler(c) {
   const limit = parseInt(c.req.query('limit')) || 100;
   const offset = parseInt(c.req.query('offset')) || 0;
 
-  let query = db.from('audit_logs').select('*', { count: 'exact' }).eq('organization_id', orgId).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  let query = db.from('audit_logs').select('*', { count: 'exact' }).eq('workspace_id', orgId).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
 
   if (action) query = query.eq('action', action);
   if (entity) query = query.eq('entity_type', entity);

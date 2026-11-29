@@ -7,6 +7,7 @@ import { getServicesHandler, getServiceHandler, createServiceHandler, deleteServ
 import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHandler, syncCheckHandler } from './handlers/reports.js';
 import { createCustomReportHandler } from '../compliance/handlers/custom-reports.js';
 import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler, getSubscriptionInvoiceHandler } from './handlers/subscription.js';
+import { getCapabilitiesHandler, updateCapabilitiesHandler } from './handlers/capabilities.js';
 
 export function registerBusinessRoutes(app) {
   app.get('/api/v1/organizations', authMiddleware, getOrganizationsHandler);
@@ -46,4 +47,6 @@ export function registerBusinessRoutes(app) {
   app.get('/api/v1/admin/payment-requests', authMiddleware, listPaymentRequestsHandler);
   app.post('/api/v1/admin/payment-requests/:requestId/decide', authMiddleware, decidePaymentRequestHandler);
   app.get('/api/v1/organizations/:org_id/sync-check', authMiddleware, organizationContextMiddleware, syncCheckHandler);
+  app.get('/api/v1/organizations/:org_id/capabilities', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getCapabilitiesHandler);
+  app.put('/api/v1/organizations/:org_id/capabilities', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), updateCapabilitiesHandler);
 }

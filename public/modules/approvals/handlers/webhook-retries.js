@@ -8,7 +8,7 @@ export async function listWebhookRetriesHandler(c) {
     const status = c.req.query('status') || 'all';
     const limit = parseInt(c.req.query('limit')) || 50;
     const offset = parseInt(c.req.query('offset')) || 0;
-    let query = db.from('webhook_retries').select('*', { count: 'exact' }).eq('organization_id', orgId).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+    let query = db.from('webhook_retries').select('*', { count: 'exact' }).eq('workspace_id', orgId).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
     if (status !== 'all') query = query.eq('status', status);
     const { data, error, count } = await query;
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });

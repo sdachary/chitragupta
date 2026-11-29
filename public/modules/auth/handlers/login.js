@@ -50,7 +50,7 @@ export async function loginHandler(c) {
       return errorResponse(c, 'UNAUTHORIZED', { message: 'User has no organization access' });
     }
 
-    const organizations = memberData.map(m => ({ id: m.business_id, role: m.role }));
+    const organizations = memberData.map(m => ({ id: m.workspace_id, role: m.role }));
     const defaultOrg = organizations[0];
     const token = baData.token || baData.session?.token || null;
 

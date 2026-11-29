@@ -44,7 +44,7 @@ export async function checkOrgLimit(env, orgId, resource) {
   const db = getSupabaseAdmin(env) || getSupabase(env)
 
   const { data: biz, error: bizErr } = await db
-    .from('businesses')
+    .from('workspaces')
     .select('subscription_tier')
     .eq('id', orgId)
     .single()
@@ -64,8 +64,8 @@ export async function checkOrgLimit(env, orgId, resource) {
 
   if (max === -1) return { allowed: true, tier, max: -1 }
 
-  const table = resource === 'transactions' ? 'transactions' : 'business_members'
-  const column = resource === 'transactions' ? 'business_id' : 'business_id'
+  const table = resource === 'transactions' ? 'transactions' : 'workspace_members'
+  const column = 'workspace_id'
 
   let query = db
     .from(table)
@@ -103,7 +103,7 @@ async function subscriptionBlockReason(env, orgId) {
   try {
     const db = getSupabaseAdmin(env) || getSupabase(env)
     const { data } = await db
-      .from('businesses')
+      .from('workspaces')
       .select('subscription_status, subscription_period_end, subscription_tier, trial_end')
       .eq('id', orgId)
       .single()

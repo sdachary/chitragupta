@@ -13,7 +13,7 @@ export const complianceSchemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      organization_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       section_code: { type: 'string' },
       recipient_name: { type: 'string' },
       recipient_tan: { type: 'string' },

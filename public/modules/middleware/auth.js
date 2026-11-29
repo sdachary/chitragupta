@@ -44,25 +44,25 @@ export const authMiddleware = async (c, next) => {
     const authUserId = data.user.id;
 
     const db = (await import('../utils/supabase.js')).getSupabaseAdmin(c.env) || (await import('../utils/supabase.js')).getSupabase(c.env);
-    const { data: userData } = await db.from('users').select('id, name, role, organization_id').eq('auth_user_id', authUserId).maybeSingle();
+    const { data: userData } = await db.from('users').select('id, name, role').eq('auth_user_id', authUserId).maybeSingle();
 
     if (!userData) {
       const email = data.user.email;
       if (email) {
-        const { data: byEmail } = await db.from('users').select('id, name, role, organization_id, auth_user_id').eq('email', email).maybeSingle();
+        const { data: byEmail } = await db.from('users').select('id, name, role, auth_user_id').eq('email', email).maybeSingle();
         if (byEmail) {
           if (!byEmail.auth_user_id) {
             await db.from('users').update({ auth_user_id: authUserId }).eq('id', byEmail.id);
           }
-          const { data: members } = await db.from('business_members').select('business_id, role').eq('user_id', byEmail.id);
-          c.set('user', { userId: byEmail.id, authUserId, email, name: byEmail.name, role: byEmail.role, organizationId: byEmail.organization_id, organizations: members?.map(m => ({ id: m.business_id, role: m.role })) || [] });
+          const { data: members } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', byEmail.id);
+          c.set('user', { userId: byEmail.id, authUserId, email, name: byEmail.name, role: byEmail.role, organizationId: null, organizations: members?.map(m => ({ id: m.workspace_id, role: m.role })) || [] });
           return await next();
         }
       }
       return errorResponse(c, 'UNAUTHORIZED', { message: 'User not found' });
     }
 
-    const { data: memberData } = await db.from('business_members').select('business_id, role').eq('user_id', userData.id);
+    const { data: memberData } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', userData.id);
     const email = data.user.email || '';
 
     // Env allowlist (ADMIN_EMAILS) — verified-email gate: counts ONLY when email_verified=true.
@@ -78,10 +78,10 @@ export const authMiddleware = async (c, next) => {
       email,
       name: userData.name,
       role: userData.role,
-      organizationId: userData.organization_id,
+      organizationId: null,
       isAdmin: isAdminByEnv || (userData.role === 'OWNER' || userData.role === 'ADMIN'),
       isAdminByEnv,
-      organizations: memberData?.map(m => ({ id: m.business_id, role: m.role })) || [],
+      organizations: memberData?.map(m => ({ id: m.workspace_id, role: m.role })) || [],
     });
     return await next();
   } catch (error) {

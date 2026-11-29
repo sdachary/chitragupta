@@ -14,11 +14,11 @@ export async function switchOrgHandler(c) {
     const hasAccess = user.organizations.some(o => o.id === organizationId);
     if (!hasAccess) return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Access denied' });
 
-    const { data: member } = await db.from('business_members').select('role').eq('business_id', organizationId).eq('user_id', user.userId).single();
+    const { data: member } = await db.from('workspace_members').select('role').eq('workspace_id', organizationId).eq('user_id', user.userId).single();
     if (!member) return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Not a member' });
 
     try { await db.from('audit_logs').insert({
-      organization_id: organizationId,
+      workspace_id: organizationId,
       user_id: user.userId,
       action: 'switch_org',
       entity_type: 'organization',
@@ -37,7 +37,7 @@ export async function listAuthOrgsHandler(c) {
   const user = c.get('user');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const orgIds = user.organizations.map(o => o.id);
-  const { data: orgs } = await db.from('businesses').select('*').in('id', orgIds);
+  const { data: orgs } = await db.from('workspaces').select('*').in('id', orgIds);
   const orgsWithRole = orgs.map(o => ({ ...o, role: user.organizations.find(uo => uo.id === o.id)?.role }));
   return c.json(orgsWithRole);
 }
@@ -53,9 +53,9 @@ export async function inviteMemberHandler(c) {
 
     const { data: existingUser } = await db.from('users').select('id').eq('email', email).maybeSingle();
     if (existingUser) {
-      await db.from('business_members').insert({ business_id: orgId, organization_id: orgId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
+      await db.from('workspace_members').insert({ workspace_id: orgId, user_id: existingUser.id, member_name: memberName, role, ownership_percentage: role === 'OWNER' ? 100 : 0 });
       try { await db.from('audit_logs').insert({
-        organization_id: orgId,
+        workspace_id: orgId,
         user_id: user.userId,
         action: 'create',
         entity_type: 'member',
@@ -67,11 +67,11 @@ export async function inviteMemberHandler(c) {
 
     const inviteCode = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    const { error } = await db.from('organization_invites').insert({ business_id: orgId, organization_id: orgId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
+    const { error } = await db.from('workspace_invites').insert({ workspace_id: orgId, code: inviteCode, email, role, expires_at: expiresAt }).select().single();
     if (error) throw error;
 
     try { await db.from('audit_logs').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       user_id: user.userId,
       action: 'invite',
       entity_type: 'member',
@@ -102,23 +102,23 @@ export async function acceptInviteHandler(c) {
     if (!code) return errorResponse(c, 'INVALID_INPUT', { message: 'Invite code required' });
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const { data: invite } = await db.from('organization_invites').select('*').eq('code', code).maybeSingle();
+    const { data: invite } = await db.from('workspace_invites').select('*').eq('code', code).maybeSingle();
     if (!invite) return errorResponse(c, 'NOT_FOUND', { message: 'Invalid or expired invite code' });
     if (invite.expires_at && new Date(invite.expires_at) < new Date()) return errorResponse(c, 'INVALID_INPUT', { message: 'Invite code expired' });
     if (invite.email && invite.email.toLowerCase() !== (user.email || '').toLowerCase()) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'This invite was sent to a different email address' });
     }
 
-    const orgId = invite.business_id || invite.organization_id;
-    const already = await db.from('business_members').select('id').eq('business_id', orgId).eq('user_id', user.userId).maybeSingle();
+    const orgId = invite.workspace_id;
+    const already = await db.from('workspace_members').select('id').eq('workspace_id', orgId).eq('user_id', user.userId).maybeSingle();
     if (!already?.data) {
-      await db.from('business_members').insert({
-        business_id: orgId, organization_id: orgId, user_id: user.userId,
+      await db.from('workspace_members').insert({
+        workspace_id: orgId, user_id: user.userId,
         member_name: user.name || user.email?.split('@')[0] || 'Member',
         role: invite.role || 'MEMBER', ownership_percentage: invite.role === 'OWNER' ? 100 : 0
       });
     }
-    await db.from('organization_invites').delete().eq('id', invite.id);
+    await db.from('workspace_invites').delete().eq('id', invite.id);
 
     return c.json({ message: 'Invitation accepted', organizationId: orgId, role: invite.role || 'MEMBER' });
   } catch (e) {
@@ -131,7 +131,7 @@ export async function listOrganizationsHandler(c) {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const orgIds = user.organizations.map(o => o.id);
   if (orgIds.length === 0) return c.json([]);
-  const { data: orgs } = await db.from('businesses').select('*').in('id', orgIds);
+  const { data: orgs } = await db.from('workspaces').select('*').in('id', orgIds);
   return c.json(orgs.map(o => ({ ...o, role: user.organizations.find(uo => uo.id === o.id)?.role })));
 }
 
@@ -139,7 +139,7 @@ export async function updateOrganizationHandler(c) {
   try {
     const body = OrganizationUpdateSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data } = await db.from('businesses').update({ ...body, updated_at: new Date().toISOString() }).eq('id', c.get('organizationId')).select().single();
+    const { data } = await db.from('workspaces').update({ ...body, updated_at: new Date().toISOString() }).eq('id', c.get('organizationId')).select().single();
     try { await logAudit(c, 'update', 'organization', c.get('organizationId'), null, data); } catch { /* best-effort audit */ }
     return c.json(data);
   } catch (e) {
@@ -152,9 +152,9 @@ export async function deleteOrganizationHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    await db.from('business_members').delete().eq('business_id', orgId);
-    await db.from('transactions').delete().eq('business_id', orgId);
-    await db.from('businesses').delete().eq('id', orgId);
+    await db.from('workspace_members').delete().eq('workspace_id', orgId);
+    await db.from('transactions').delete().eq('workspace_id', orgId);
+    await db.from('workspaces').delete().eq('id', orgId);
     try { await logAudit(c, 'delete', 'organization', orgId, null, null); } catch { /* best-effort audit */ }
     return c.json({ success: true });
   } catch (e) {

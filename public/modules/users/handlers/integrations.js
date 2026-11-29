@@ -43,7 +43,7 @@ export async function createKarmaTransactionHandler(c) {
     const db = getSupabase(c.env);
 
     const { data, error } = await db.from('transactions').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       type: 'income',
       category: 'compute',
       description: `Karma Task #${task_id} - ${task_type}`,
@@ -76,7 +76,7 @@ export async function createKarmaPayoutHandler(c) {
     const db = getSupabase(c.env);
 
     const { data, error } = await db.from('transactions').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       type: 'payout',
       category: 'compute',
       description: `Payout Worker #${worker_id}`,
@@ -108,7 +108,7 @@ export async function getKarmaTaxSummaryHandler(c) {
 
   const { data: transactions } = await db.from('transactions')
     .select('*')
-    .eq('organization_id', orgId)
+    .eq('workspace_id', orgId)
     .eq('category', 'compute')
     .is('deleted_at', null)
     .gte('date', new Date(new Date().getFullYear(), 0, 1).toISOString());
@@ -149,7 +149,7 @@ export async function createVishwakarmaAssetHandler(c) {
     const db = getSupabase(c.env);
 
     const { data, error } = await db.from('transactions').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       type: 'asset',
       category: 'infrastructure',
       description: `Vishwakarma: ${asset_type}`,
@@ -172,7 +172,7 @@ export async function getComplianceReportHandler(c) {
 
   const { data: txns } = await db.from('transactions')
     .select('*')
-    .eq('organization_id', orgId)
+    .eq('workspace_id', orgId)
     .is('deleted_at', null)
     .gte('date', new Date(new Date().getFullYear(), 0, 1).toISOString());
 
@@ -244,7 +244,7 @@ export async function karmaSyncHandler(c) {
   const db = getSupabase(c.env);
 
   const { error } = await db.from('transactions').insert({
-    organization_id: c.env.MAIN_ORG_ID || 'default',
+    workspace_id: c.env.MAIN_ORG_ID || 'default',
     type: 'income',
     category: 'compute',
     description: `Karma Monthly Summary - ${month}`,
@@ -284,7 +284,7 @@ export async function vishwakarmaSyncHandler(c) {
   const db = getSupabase(c.env);
 
   const { error } = await db.from('transactions').insert({
-    organization_id: c.env.MAIN_ORG_ID || 'default',
+    workspace_id: c.env.MAIN_ORG_ID || 'default',
     type: 'expense',
     category: 'infrastructure',
     description: `Vishwakarma Monthly Summary - ${month}`,

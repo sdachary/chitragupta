@@ -29,7 +29,7 @@ export function registerMiddleware(app) {
   app.get('/api/ready', async (c) => {
     try {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-      const { error } = await db.from('businesses').select('id').limit(1);
+      const { error } = await db.from('workspaces').select('id').limit(1);
       if (error) throw error;
       return c.json({ ok: true, db: true });
     } catch {

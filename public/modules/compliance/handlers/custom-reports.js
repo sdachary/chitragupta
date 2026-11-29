@@ -18,7 +18,7 @@ export async function createCustomReportHandler(c) {
     const body = CustomReportSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('business_id', orgId).is('deleted_at', null);
+    let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('workspace_id', orgId).is('deleted_at', null);
 
     if (body.filters.dateRange) {
       query = query.gte('created_at', body.filters.dateRange.start).lte('created_at', body.filters.dateRange.end);

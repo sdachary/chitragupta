@@ -28,7 +28,7 @@ export async function refreshHandler(c) {
       token: newToken,
       refreshToken: newToken,
       userId: userData.id,
-      organizationId: memberData[0].business_id,
+      organizationId: memberData[0].workspace_id,
     });
   } catch (e) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });

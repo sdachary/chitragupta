@@ -39,7 +39,7 @@ export async function registerUserHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data: existing } = await db.from('users')
-      .select('id, organization_id, role, name, email')
+      .select('id, role, name, email')
       .eq('email', email)
       .maybeSingle();
 
@@ -68,7 +68,6 @@ export async function registerUserHandler(c) {
         id: user.id,
         email: user.email,
         name: user.name,
-        organization_id: user.organization_id,
         role: user.role
       },
       message: isNewUser
@@ -139,9 +138,12 @@ export async function listOrgUsersHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabase(c.env);
 
-  const { data: users, error } = await db.from('users')
-    .select('id, email, name, phone, user_type, status, created_at, upi_id')
-    .eq('organization_id', orgId);
+  // The tenant link lives on workspace_members, not on users: a person
+  // can belong to several workspaces, so the membership row is the tenant.
+  const { data: memberships, error } = await db.from('workspace_members')
+    .select('user:user_id(id, email, name, phone, role, created_at)')
+    .eq('workspace_id', orgId);
+  const users = memberships?.map(m => m.user).filter(Boolean) || [];
 
   if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
@@ -152,7 +154,7 @@ export async function listOrgUsersHandler(c) {
   const clientStats = await calculateClientStats(clients);
 
   return c.json({
-    organization_id: orgId,
+    workspace_id: orgId,
     total: users?.length || 0,
     providers: { count: providers.length, ...providerStats },
     clients: { count: clients.length, ...clientStats },
@@ -167,39 +169,27 @@ export async function inviteOrgUserHandler(c) {
     const { email, user_type } = body;
     const db = getSupabase(c.env);
 
-    const { data: existing } = await db.from('users')
-      .select('id, organization_id')
-      .eq('email', email)
-      .single();
+    // The invite table is workspace_invites: an invitation to a
+    // workspace, redeemed by code. (user_invites never existed in the
+    // live schema, so this handler could not have worked.)
+    const inviteCode = crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase();
+    const { data: invite, error } = await db.from('workspace_invites').insert({
+      workspace_id: orgId,
+      code: inviteCode,
+      email,
+      role: 'MEMBER',
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    }).select().single();
 
-    if (existing) {
-      if (existing.organization_id) {
-        return errorResponse(c, 'INVALID_INPUT', { message: 'User already belongs to another organization' });
-      }
-      await db.from('users').update({ organization_id: orgId }).eq('id', existing.id);
-      try { await logAudit(c, 'update', 'member', existing.id, null, { organization_id: orgId }); } catch { /* best-effort audit */ }
-    } else {
-      const inviteToken = crypto.randomUUID();
-      const { data: invite, error } = await db.from('user_invites').insert({
-        organization_id: orgId,
-        email,
-        user_type,
-        invite_token: inviteToken,
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-      }).select().single();
+    if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
 
-      if (error) return errorResponse(c, 'INVALID_INPUT', { message: error.message });
-
-      try { await logAudit(c, 'invite', 'member', invite.id, null, { email, user_type }); } catch { /* best-effort audit */ }
-      return c.json({
-        success: true,
-        invite_sent: true,
-        invite_token: inviteToken,
-        message: `Invitation sent to ${email}`
-      });
-    }
-
-    return c.json({ success: true, user_linked: true });
+    try { await logAudit(c, 'invite', 'member', invite.id, null, { email, user_type }); } catch { /* best-effort audit */ }
+    return c.json({
+      success: true,
+      invite_sent: true,
+      invite_code: inviteCode,
+      message: `Invitation sent to ${email}`
+    });
   } catch (e) {
     if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
@@ -212,8 +202,8 @@ export async function exportUserDataHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data: profile } = await db.from('users').select('*').eq('id', user.userId).single();
-    const { data: memberships } = await db.from('business_members').select('*, business:business_id(*)').eq('user_id', user.userId);
-    const { data: transactions } = await db.from('transactions').select('*').in('business_id', memberships?.map(m => m.business_id) || []);
+    const { data: memberships } = await db.from('workspace_members').select('*, business:workspace_id(*)').eq('user_id', user.userId);
+    const { data: transactions } = await db.from('transactions').select('*').in('workspace_id', memberships?.map(m => m.workspace_id) || []);
     const { data: auditLogs } = await db.from('audit_logs').select('*').eq('user_id', user.userId);
 
     return c.json({
@@ -240,7 +230,7 @@ export async function getMonitoringErrorsHandler(c) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { data, error } = await db.from('error_logs').select('*').eq('organization_id', orgId).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
+    const { data, error } = await db.from('error_logs').select('*').eq('org_id', orgId).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
     if (error) return c.json({ count: 0, errors: [] });
     return c.json({ count: data?.length || 0, errors: data || [] });
   } catch {

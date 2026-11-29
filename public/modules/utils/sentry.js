@@ -20,7 +20,7 @@ export function captureException(error, context = {}) {
       environment: env.ENVIRONMENT || 'development',
       metadata: {
         extra: context.extra || {},
-        ...(context.orgId ? { organization_id: context.orgId } : {}),
+        ...(context.orgId ? { workspace_id: context.orgId } : {}),
         ...(context.userId ? { user_id: context.userId } : {}),
       },
     }

@@ -16,7 +16,7 @@ export async function createSettlementScheduleHandler(c) {
     const body = SettlementScheduleSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('settlement_schedules').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       ...body,
     }).select().single();
     if (error) throw error;
@@ -31,7 +31,7 @@ export async function listSettlementSchedulesHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data, error } = await db.from('settlement_schedules').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+    const { data, error } = await db.from('settlement_schedules').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json(Array.isArray(data) ? data : []);
   } catch (e) {

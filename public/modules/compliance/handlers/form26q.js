@@ -34,20 +34,20 @@ export async function getForm26QHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { start, end } = quarterDates(quarter, fyStartYear);
     // Tenant isolation: every read is scoped to the organization in the request
-    // context. A missing .eq('organization_id') here leaks one business's TDS
+    // context. A missing .eq('workspace_id') here leaks one workspace's TDS
     // data into another business's compliance statement.
     const { data, error } = await db
       .from('tds_tracking')
       .select(TDS_COLUMNS)
-      .eq('organization_id', orgId)
+      .eq('workspace_id', orgId)
       .gte('created_at', start)
       .lte('created_at', end + 'T23:59:59.999Z');
     if (error) throw error;
 
     const { data: gstConfig } = await db
-      .from('organization_gst_config')
+      .from('workspace_gst_config')
       .select('gstin, business_name')
-      .eq('organization_id', orgId)
+      .eq('workspace_id', orgId)
       .maybeSingle();
 
     const statement = buildForm26Q(data || [], {

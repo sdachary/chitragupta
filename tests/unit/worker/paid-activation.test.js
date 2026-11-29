@@ -46,7 +46,7 @@ beforeEach(() => {
     if (url.includes('/seller_config')) {
       return json({ legal_name: 'Vayalabs', gstin: null, state_code: '21', tax_mode: 'none', sac_code: '998314' });
     }
-    if (url.includes('/organization_gst_config')) {
+    if (url.includes('/workspace_gst_config')) {
       return json({ gstin: null });
     }
     if (url.includes('/rpc/next_seller_invoice_number')) {
@@ -59,7 +59,7 @@ beforeEach(() => {
       // Single-row fetch carries id=eq.<uuid>; the pending-dupe check is a
       // filtered list and comes back an array.
       if (/[?&]id=eq\./.test(url)) {
-        return json({ id: 'r1', business_id: ORG, tier: 'PAID', billing_cycle: 'monthly', amount: 999, utr: 'UTR1', status: 'pending' });
+        return json({ id: 'r1', workspace_id: ORG, tier: 'PAID', billing_cycle: 'monthly', amount: 999, utr: 'UTR1', status: 'pending' });
       }
       return json(pendingExists ? [{ id: 'r0', status: 'pending' }] : []);
     }
@@ -70,12 +70,12 @@ beforeEach(() => {
     if (url.includes('/payment_requests') && method === 'PATCH') {
       return json({});
     }
-    if (url.includes('/businesses') && method === 'PATCH') {
+    if (url.includes('/workspaces') && method === 'PATCH') {
       const patch = JSON.parse(init.body);
       Object.assign(orgState, patch);
       return json({ ...orgState });
     }
-    if (url.includes('/businesses')) {
+    if (url.includes('/workspaces')) {
       if (method === 'HEAD') return new Response(null, { headers: { 'content-range': `*/${monthCount}` } });
       return json({ ...orgState });
     }
@@ -223,7 +223,7 @@ describe('admin approval', () => {
   it('approval flips PAID, clears trial_end, records the UTR', async () => {
     const res = await decidePaymentRequestHandler(adminCtx(true, { requestId: 'r1' }, { decision: 'approve' }));
     expect(res.status).toBe(200);
-    const patch = requests.find((r) => r.url.includes('/businesses') && r.method === 'PATCH');
+    const patch = requests.find((r) => r.url.includes('/workspaces') && r.method === 'PATCH');
     expect(patch.body).toEqual({ subscription_tier: 'PAID', trial_end: null });
     const marked = requests.find((r) => r.url.includes('/payment_requests') && r.method === 'PATCH');
     expect(marked.body.status).toBe('approved');
@@ -246,7 +246,7 @@ describe('admin approval', () => {
     expect(marked.body.place_of_supply).toBe('21');
 
     const rpcAt = requests.findIndex((r) => r.url.includes('/rpc/next_seller_invoice_number'));
-    const patchAt = requests.findIndex((r) => r.url.includes('/businesses') && r.method === 'PATCH');
+    const patchAt = requests.findIndex((r) => r.url.includes('/workspaces') && r.method === 'PATCH');
     expect(rpcAt).toBeGreaterThanOrEqual(0);
     expect(rpcAt).toBeLessThan(patchAt);
   });
@@ -254,7 +254,7 @@ describe('admin approval', () => {
   it('rejection marks without touching the tier', async () => {
     const res = await decidePaymentRequestHandler(adminCtx(true, { requestId: 'r1' }, { decision: 'reject' }));
     expect(res.status).toBe(200);
-    expect(requests.some((r) => r.url.includes('/businesses'))).toBe(false);
+    expect(requests.some((r) => r.url.includes('/workspaces'))).toBe(false);
     const marked = requests.find((r) => r.url.includes('/payment_requests') && r.method === 'PATCH');
     expect(marked.body.status).toBe('rejected');
   });

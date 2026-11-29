@@ -33,7 +33,7 @@ export const settlementSchemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      organization_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       frequency: { type: 'string', enum: ['daily', 'weekly', 'monthly', 'quarterly'] },
       day_of_week: { type: 'integer', minimum: 0, maximum: 6 },
       day_of_month: { type: 'integer', minimum: 1, maximum: 31 },

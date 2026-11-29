@@ -22,10 +22,10 @@ export const organizationValidationMiddleware = async (c, next) => {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   
   const { data: membership, error: membershipError } = await db
-    .from('business_members')
-    .select('*, business:business_id(id, name, status, subscription_tier, trial_end, silent_partner_enabled, shop_enabled)')
+    .from('workspace_members')
+    .select('*, business:workspace_id(id, name, status, subscription_tier, trial_end, silent_partner_enabled, shop_enabled)')
     .eq('user_id', user.userId)
-    .eq('business_id', orgId)
+    .eq('workspace_id', orgId)
     .single();
   
   if (membershipError || !membership) {

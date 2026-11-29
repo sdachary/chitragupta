@@ -10,8 +10,8 @@ export async function calculateSettlementsHandler(c) {
   const cached = await CacheService.get(c, cacheKey);
   if (cached) return c.json(cached);
 
-  const { data: members } = await db.from('business_members').select('*').eq('organization_id', orgId);
-  const { data: txns } = await db.from('transactions').select('*').eq('organization_id', orgId).is('deleted_at', null);
+  const { data: members } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
+  const { data: txns } = await db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null);
 
   const result = computeBusinessSettlements(members || [], txns || []);
   await CacheService.set(c, cacheKey, result, 30);
@@ -26,8 +26,8 @@ export async function getPartnerSummaryHandler(c) {
   if (cached) return c.json(cached);
 
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data: members } = await db.from('business_members').select('id, member_name, ownership_percentage').eq('business_id', orgId);
-  const { data: transactions } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
+  const { data: members } = await db.from('workspace_members').select('id, member_name, ownership_percentage').eq('workspace_id', orgId);
+  const { data: transactions } = await db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null);
 
   const startOfYear = new Date(new Date().getFullYear(), 0, 1).toISOString();
   const ytdTransactions = transactions.filter(t => t.created_at >= startOfYear);
@@ -66,7 +66,7 @@ export async function getProfitLossHandler(c) {
   const { data: transactions } = await db
     .from('transactions')
     .select('*')
-    .eq('business_id', orgId)
+    .eq('workspace_id', orgId)
     .is('deleted_at', null)
     .gte('created_at', startDate)
     .lte('created_at', endDate + 'T23:59:59.999Z');
@@ -99,9 +99,9 @@ export async function syncCheckHandler(c) {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
   const [txns, members, services] = await Promise.all([
-    db.from('transactions').select('id, updated_at').eq('business_id', orgId).order('updated_at', { ascending: false }).limit(1),
-    db.from('business_members').select('id, updated_at').eq('business_id', orgId).order('updated_at', { ascending: false }).limit(1),
-    db.from('services').select('id, updated_at').eq('business_id', orgId).order('updated_at', { ascending: false }).limit(1),
+    db.from('transactions').select('id, updated_at').eq('workspace_id', orgId).order('updated_at', { ascending: false }).limit(1),
+    db.from('workspace_members').select('id, updated_at').eq('workspace_id', orgId).order('updated_at', { ascending: false }).limit(1),
+    db.from('services').select('id, updated_at').eq('workspace_id', orgId).order('updated_at', { ascending: false }).limit(1),
   ]);
 
   const parts = [txns.data?.[0]?.updated_at || '', members.data?.[0]?.updated_at || '', services.data?.[0]?.updated_at || ''];

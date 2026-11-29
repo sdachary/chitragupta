@@ -8,8 +8,8 @@ export async function runSettlementHandler(c) {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
   try {
-    const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
-    const { data: txns } = await db.from('transactions').select('*').eq('business_id', orgId).is('deleted_at', null);
+    const { data: members } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
+    const { data: txns } = await db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null);
     if (!members || members.length < 2) return errorResponse(c, 'INVALID_INPUT', { message: 'Need at least 2 partners to settle' });
 
     const { balances } = computeApprovalsBalances(members || [], txns || []);
@@ -17,8 +17,7 @@ export async function runSettlementHandler(c) {
 
     // Create settlement transactions
     const settlements = entries.map(e => ({
-      business_id: orgId,
-      organization_id: orgId,
+      workspace_id: orgId,
       type: 'settlement',
       amount: Number(e.amount.toFixed(2)),
       amount_paise: Math.round(e.amount * 100),
@@ -42,9 +41,9 @@ export async function runSettlementHandler(c) {
     // Notify partners via email
     try {
       const { sendEmail } = await import('../../utils/email.js');
-      const org = await db.from('organizations').select('name').eq('id', orgId).single();
+      const org = await db.from('workspaces').select('name').eq('id', orgId).single();
       const entrySummary = entries.map(e => `${e.from_name} \u2192 ${e.to_name}: \u20B9${e.amount.toFixed(2)}`).join('<br>');
-      const { data: orgUsers } = await db.from('users').select('email').in('organization_id', [orgId]);
+      const { data: orgUsers } = await db.from('workspace_members').select('email').eq('workspace_id', orgId);
       if (orgUsers) {
         const emails = [...new Set(orgUsers.map(u => u.email).filter(Boolean))];
         for (const email of emails) {

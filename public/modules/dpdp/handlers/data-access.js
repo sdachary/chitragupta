@@ -8,11 +8,11 @@ export async function exportDataHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { data: profile } = await db.from('users').select('*').eq('id', user.userId).single();
-    const { data: memberships } = await db.from('business_members')
-      .select('*, business:business_id(*)').eq('user_id', user.userId);
-    const businessIds = memberships?.map(m => m.business_id) || [];
+    const { data: memberships } = await db.from('workspace_members')
+      .select('*, business:workspace_id(*)').eq('user_id', user.userId);
+    const businessIds = memberships?.map(m => m.workspace_id) || [];
     const { data: transactions } = await db.from('transactions')
-      .select('*').in('business_id', businessIds);
+      .select('*').in('workspace_id', businessIds);
     const { data: consents } = await db.from('consent_records')
       .select('*').eq('user_id', user.userId);
     const { data: auditLogs } = await db.from('audit_logs')

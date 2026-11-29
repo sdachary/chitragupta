@@ -9,8 +9,8 @@ export async function getOrganizationsHandler(c) {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
   const { data, error } = await db
-    .from('business_members')
-    .select('*, business:business_id(id, name, status, subscription_tier, trial_end, created_at, silent_partner_enabled, shop_enabled)')
+    .from('workspace_members')
+    .select('*, business:workspace_id(id, name, status, subscription_tier, trial_end, created_at, silent_partner_enabled, shop_enabled)')
     .eq('user_id', user.userId);
 
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
@@ -41,16 +41,15 @@ export async function createOrganizationHandler(c) {
     if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'SERVER_CONFIG_ERROR' });
 
     const { data, error } = await db
-      .from('businesses')
+      .from('workspaces')
       .insert({ name, owner_id: user.userId, status: 'active', subscription_tier: 'FREE' })
       .select()
       .single();
 
     if (error) throw error;
 
-    await db.from('business_members').insert({
-      business_id: data.id,
-      organization_id: data.id,
+    await db.from('workspace_members').insert({
+      workspace_id: data.id,
       user_id: user.userId,
       member_name: user.name || 'Owner',
       role: 'OWNER',
@@ -70,7 +69,7 @@ export async function getOrganizationHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const org = c.get('organization');
     if (!org) return errorResponse(c, 'NOT_FOUND', { message: 'Organization not found' });
-    const { data: members, error } = await db.from('business_members').select('*').eq('business_id', orgId);
+    const { data: members, error } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
     if (error) throw error;
     org.members = members || [];
     return c.json(org);
@@ -85,7 +84,7 @@ export async function updateOrganizationHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { error } = await db
-      .from('businesses')
+      .from('workspaces')
       .update({ ...body, updated_at: new Date().toISOString() })
       .eq('id', c.get('organizationId'));
 
@@ -102,10 +101,10 @@ export async function deleteOrganizationHandler(c) {
     const orgId = c.get('organizationId');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    await db.from('business_members').delete().eq('business_id', orgId);
-    await db.from('transactions').delete().eq('business_id', orgId);
-    await db.from('services').delete().eq('business_id', orgId);
-    await db.from('businesses').delete().eq('id', orgId);
+    await db.from('workspace_members').delete().eq('workspace_id', orgId);
+    await db.from('transactions').delete().eq('workspace_id', orgId);
+    await db.from('services').delete().eq('workspace_id', orgId);
+    await db.from('workspaces').delete().eq('id', orgId);
 
     await logAudit(c, 'delete_org', 'organization', orgId);
     return c.json({ success: true });
@@ -118,9 +117,9 @@ export async function getMembersHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data: members, error } = await db
-    .from('business_members')
+    .from('workspace_members')
     .select('*')
-    .eq('business_id', orgId);
+    .eq('workspace_id', orgId);
 
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ members: members || [] });
@@ -134,10 +133,10 @@ export async function updateMemberHandler(c) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
     const { error } = await db
-      .from('business_members')
+      .from('workspace_members')
       .update({ ...body, updated_at: new Date().toISOString() })
       .eq('id', memberId)
-      .eq('business_id', orgId);
+      .eq('workspace_id', orgId);
 
     if (error) throw error;
     return c.json({ success: true });
@@ -162,7 +161,7 @@ export async function invitePartnerHandler(c) {
       } else {
         const inviteCode = crypto.randomUUID();
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-        const { error: inviteError } = await db.from('organization_invites').insert({ business_id: orgId, organization_id: orgId, code: inviteCode, email: body.email, role: body.role || 'MEMBER', expires_at: expiresAt });
+        const { error: inviteError } = await db.from('workspace_invites').insert({ workspace_id: orgId, code: inviteCode, email: body.email, role: body.role || 'MEMBER', expires_at: expiresAt });
         if (inviteError) return errorResponse(c, 'INTERNAL_ERROR', { message: inviteError.message });
 
         const origin = new URL(c.req.url).origin;
@@ -177,14 +176,14 @@ export async function invitePartnerHandler(c) {
       }
     }
 
-    const { data: existingMembers } = await db.from('business_members').select('ownership_percentage').eq('organization_id', orgId);
+    const { data: existingMembers } = await db.from('workspace_members').select('ownership_percentage').eq('workspace_id', orgId);
     const currentTotal = existingMembers?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
     if (currentTotal + Number(body.ownership) > 100) {
       return errorResponse(c, 'INVALID_INPUT', { message: `Adding this partner would make total ownership ${currentTotal + Number(body.ownership)}% (currently ${currentTotal}%). Maximum allowed is 100%.` });
     }
 
-    const { data, error } = await db.from('business_members').insert({
-      business_id: orgId, user_id: userId,
+    const { data, error } = await db.from('workspace_members').insert({
+      workspace_id: orgId, user_id: userId,
       member_name: body.partnerName, role: body.role || 'MEMBER',
       ownership_percentage: body.ownership, is_silent: body.is_silent || false,
       gstin: body.gstin || null

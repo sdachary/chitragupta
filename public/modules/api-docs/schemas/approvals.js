@@ -5,7 +5,7 @@ export const approvalSchemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      organization_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       requested_by: { type: 'string', format: 'uuid' },
       entity_type: { type: 'string', enum: ['transaction', 'budget', 'service', 'partner_invite', 'settlement'] },
       entity_id: { type: 'string', format: 'uuid', nullable: true },
@@ -33,7 +33,7 @@ export const approvalSchemas = {
     type: 'object',
     properties: {
       id: { type: 'string', format: 'uuid' },
-      organization_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       target_url: { type: 'string', format: 'uri' },
       payload: { type: 'object' },
       status: { type: 'string', enum: ['pending', 'delivering', 'delivered', 'failed'] },

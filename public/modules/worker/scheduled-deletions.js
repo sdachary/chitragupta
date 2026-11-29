@@ -15,8 +15,8 @@ export async function processDeletionRequests(env) {
 
     for (const req of requests) {
       try {
-        const { data: memberships } = await db.from('business_members').select('organization_id').eq('user_id', req.user_id);
-        const orgIds = memberships?.map(m => m.organization_id) || [];
+        const { data: memberships } = await db.from('workspace_members').select('workspace_id').eq('user_id', req.user_id);
+        const orgIds = memberships?.map(m => m.workspace_id) || [];
 
         if (req.status === 'pending') {
           await db.from('deletion_requests').update({ status: 'exporting', updated_at: now }).eq('id', req.id);
@@ -26,12 +26,12 @@ export async function processDeletionRequests(env) {
         await db.from('deletion_requests').update({ status: 'deleting', updated_at: now }).eq('id', req.id);
 
         if (orgIds.length > 0) {
-          await db.from('transactions').delete().in('organization_id', orgIds);
-          await db.from('business_members').delete().eq('user_id', req.user_id);
+          await db.from('transactions').delete().in('workspace_id', orgIds);
+          await db.from('workspace_members').delete().eq('user_id', req.user_id);
         }
 
-        await db.from('budgets').delete().in('organization_id', orgIds);
-        await db.from('settlement_schedules').delete().in('organization_id', orgIds);
+        await db.from('budgets').delete().in('workspace_id', orgIds);
+        await db.from('settlement_schedules').delete().in('workspace_id', orgIds);
         await db.from('consent_records').delete().eq('user_id', req.user_id);
         await db.from('grievances').delete().eq('user_id', req.user_id);
         await db.from('pii_audit_log').delete().eq('user_id', req.user_id);

@@ -18,7 +18,7 @@ export async function createApprovalRequestHandler(c) {
     const user = c.get('user');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('approval_requests').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       requested_by: user.userId,
       ...body,
     }).select().single();
@@ -37,7 +37,7 @@ export async function listApprovalRequestsHandler(c) {
     const status = c.req.query('status') || 'pending';
     let query = db.from('approval_requests')
       .select('*, requester:requested_by(id, email, name), reviewer:reviewed_by(id, email, name)')
-      .eq('organization_id', orgId)
+      .eq('workspace_id', orgId)
       .order('created_at', { ascending: false });
     if (status !== 'all') query = query.eq('status', status);
     const { data, error } = await query;
@@ -63,8 +63,7 @@ export async function approveApprovalRequestHandler(c) {
     // Execute the approved action
     if (request.entity_type === 'transaction' && request.action_type === 'create' && request.payload) {
       const { data: txn } = await db.from('transactions').insert({
-        business_id: orgId,
-        organization_id: orgId,
+        workspace_id: orgId,
         ...request.payload,
       }).select().single();
       if (!txn) throw new Error('Failed to create transaction');

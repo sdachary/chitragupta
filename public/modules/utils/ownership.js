@@ -2,16 +2,16 @@ import { toPaise } from './crypto.js';
 
 export async function updateDynamicOwnership(orgId, db) {
   try {
-    const { error } = await db.rpc('calculate_ownership_percentage', { p_business_id: orgId });
+    const { error } = await db.rpc('calculate_ownership_percentage', { p_workspace_id: orgId });
     if (!error) return;
   } catch (e) {
     console.warn(`[ownership] RPC failed for org ${orgId}; computing ownership locally`, e);
   }
 
-  const { data: members } = await db.from('business_members').select('*').eq('business_id', orgId);
+  const { data: members } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
   if (!members || members.length === 0) return;
 
-  const { data: txns } = await db.from('transactions').select('partner_id, amount, amount_paise, type').eq('business_id', orgId).in('type', ['investment', 'withdrawal']).is('deleted_at', null);
+  const { data: txns } = await db.from('transactions').select('partner_id, amount, amount_paise, type').eq('workspace_id', orgId).in('type', ['investment', 'withdrawal']).is('deleted_at', null);
 
   let totalNet = 0;
   const partnerNet = {};
@@ -50,6 +50,6 @@ export async function updateDynamicOwnership(orgId, db) {
   }
 
   for (const p of partnerPcts) {
-    await db.from('business_members').update({ ownership_percentage: p.pct }).eq('id', p.id);
+    await db.from('workspace_members').update({ ownership_percentage: p.pct }).eq('id', p.id);
   }
 }

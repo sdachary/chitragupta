@@ -18,7 +18,7 @@ export async function createTdsEntryHandler(c) {
       const { data: prior } = await db
         .from('tds_tracking')
         .select('amount_paise, filing_period')
-        .eq('organization_id', orgId)
+        .eq('workspace_id', orgId)
         .eq('recipient_tan', body.recipient_tan);
       const fy = body.filing_period || '';
       fyTotalPaidPaise = (prior || [])
@@ -37,7 +37,7 @@ export async function createTdsEntryHandler(c) {
     const tdsAmount = tdsAmountPaise / 100;
 
     const { data, error } = await db.from('tds_tracking').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       transaction_id: body.transaction_id,
       recipient_name: body.recipient_name,
       recipient_tan: body.recipient_tan,
@@ -63,7 +63,7 @@ export async function createTdsEntryHandler(c) {
 export async function getTdsEntriesHandler(c) {
   const orgId = c.get('organizationId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('tds_tracking').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+  const { data, error } = await db.from('tds_tracking').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   const totalTds = (data || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0);
   return c.json({ tdsEntries: data, totalTds: Math.round(totalTds * 100) / 100 });

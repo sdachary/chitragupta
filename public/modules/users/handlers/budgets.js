@@ -21,7 +21,7 @@ export async function createBudgetHandler(c) {
     const body = BudgetSchema.parse(await c.req.json());
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
     const { data, error } = await db.from('budgets').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       name: body.name,
       category: body.category,
       limit_amount: body.limit_amount,
@@ -38,12 +38,12 @@ export async function createBudgetHandler(c) {
 export async function listBudgetsHandler(c) {
   const orgId = c.req.param('org_id');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('budgets').select('*').eq('organization_id', orgId).order('created_at', { ascending: false });
+  const { data, error } = await db.from('budgets').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
 
   const budgetsWithSpent = await Promise.all((data || []).map(async (budget) => {
     const { data: txnData } = await db.from('transactions').select('amount')
-      .eq('organization_id', orgId)
+      .eq('workspace_id', orgId)
       .eq('type', budget.category === 'expense' ? 'expense' : budget.category === 'income' ? 'income' : 'investment')
       .is('deleted_at', null)
       .gte('created_at', budget.start_date)
@@ -80,7 +80,7 @@ export async function getBudgetHandler(c) {
   const orgId = c.req.param('org_id');
   const budgetId = c.req.param('budgetId');
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('budgets').select('*').eq('id', budgetId).eq('organization_id', orgId).single();
+  const { data, error } = await db.from('budgets').select('*').eq('id', budgetId).eq('workspace_id', orgId).single();
   if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Budget not found' });
   return c.json(data);
 }
@@ -94,7 +94,7 @@ export async function getBudgetStatusHandler(c) {
   if (error || !budget) return errorResponse(c, 'NOT_FOUND', { message: 'Budget not found' });
 
   const { data: txns } = await db.from('transactions').select('amount')
-    .eq('organization_id', orgId)
+    .eq('workspace_id', orgId)
     .eq('type', budget.category === 'expense' ? 'expense' : budget.category === 'income' ? 'income' : 'investment')
     .is('deleted_at', null)
     .gte('created_at', budget.start_date)
@@ -123,7 +123,7 @@ export async function listBudgetAlertsHandler(c) {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data, error } = await db.from('budget_alerts')
     .select('*, budget:budget_id(name, category, limit_amount)')
-    .eq('organization_id', orgId)
+    .eq('workspace_id', orgId)
     .eq('is_dismissed', false)
     .order('id', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });

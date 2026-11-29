@@ -7,14 +7,14 @@ export async function generateInvoiceHandler(c) {
     const body = await c.req.json();
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const { data: config } = await db.from('organization_gst_config').select('invoice_prefix').eq('organization_id', orgId).single();
+    const { data: config } = await db.from('workspace_gst_config').select('invoice_prefix').eq('workspace_id', orgId).single();
     const prefix = config?.invoice_prefix || 'BPR';
 
-    const { data: invoiceNum } = await db.rpc('next_invoice_number', { p_org_id: orgId, p_prefix: prefix });
+    const { data: invoiceNum } = await db.rpc('next_invoice_number', { p_workspace_id: orgId, p_prefix: prefix });
     const invoiceNumber = invoiceNum || `INV-${Date.now()}`;
 
     const invoice = await db.from('invoices').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       invoice_number: invoiceNumber,
       customer_name: body.customer_name,
       customer_email: body.customer_email,
@@ -30,7 +30,7 @@ export async function generateInvoiceHandler(c) {
     if (invoice.error) throw invoice.error;
 
     await Promise.resolve(db.from('invoice_audit_log').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       invoice_number: invoiceNumber,
       action: 'created',
       new_values: body,
@@ -52,13 +52,13 @@ export async function getInvoiceJsonHandler(c) {
     const { data: txn, error } = await db.from('transactions')
       .select('*, partner:partner_id(member_name), service:service_id(name)')
       .eq('id', txnId)
-      .eq('organization_id', orgId)
+      .eq('workspace_id', orgId)
       .is('deleted_at', null)
       .single();
     if (error || !txn) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
-    const { data: org } = await db.from('organizations').select('name').eq('id', orgId).single();
-    const { data: config } = await db.from('organization_gst_config').select('*').eq('organization_id', orgId).single();
+    const { data: org } = await db.from('workspaces').select('name').eq('id', orgId).single();
+    const { data: config } = await db.from('workspace_gst_config').select('*').eq('workspace_id', orgId).single();
 
     return c.json({ transaction: txn, organization: org, gst_config: config || {} });
   } catch (e) {

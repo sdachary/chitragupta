@@ -1,12 +1,12 @@
 // Auth user lookup helpers — shared by login/refresh/signup handlers.
 
 export async function lookupUserByAuthId(db, authUserId) {
-  const { data } = await db.from('users').select('id, name, email, role, organization_id').eq('auth_user_id', authUserId).maybeSingle();
+  const { data } = await db.from('users').select('id, name, email, role').eq('auth_user_id', authUserId).maybeSingle();
   return data;
 }
 
 export async function getUserMemberships(db, userId) {
-  const { data } = await db.from('business_members').select('business_id, role').eq('user_id', userId);
+  const { data } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', userId);
   return data || [];
 }
 
@@ -15,7 +15,7 @@ export async function auditLogin(db, userId, orgId, c) {
   const userAgent = c.req.header('User-Agent');
   try {
     await db.from('audit_logs').insert({
-      organization_id: orgId,
+      workspace_id: orgId,
       user_id: userId,
       action: 'login',
       entity_type: 'user',

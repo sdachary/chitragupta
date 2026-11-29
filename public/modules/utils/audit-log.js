@@ -8,7 +8,7 @@ export async function logAudit(c, action, entityType, entityId, oldValues, newVa
   const userAgent = c.req.header('User-Agent') || null;
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   await db.from('audit_logs').insert({
-    organization_id: orgId,
+    workspace_id: orgId,
     user_id: user.userId,
     action,
     entity_type: entityType,
