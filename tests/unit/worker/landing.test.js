@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { taxOnPaise, calculateTdsPaise, formatPaise } from '../../../public/modules/utils/tax.js';
-import { PRICING, TRIAL_DAYS, TRIAL_TRANSACTION_LIMIT, annualBlock } from '../../../src/pricing.ts';
+import { PRICING, TRIAL_DAYS, TRIAL_DAILY_LIMIT, annualBlock } from '../../../src/pricing.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(resolve(here, '../../../index.html'), 'utf8');
@@ -157,24 +157,27 @@ describe('landing-page pricing', () => {
   });
 
   it('renders the annual plan at ten months for twelve', () => {
-    // Owner decision 2026-10-04: pay for 10 months, 2 free.
+    // Owner decision 2026-11-29: ₹9,999 a year. It is NOT 999 * 10 — it is
+    // ₹9,990 plus ₹9 — so the old "ten times the monthly price" assertion is
+    // gone. What still has to hold is "two months free".
     expect(PRICING.monthlyPrice).toBe(999);
-    expect(PRICING.annualPrice).toBe(PRICING.monthlyPrice * 10);
-    expect(PRICING.annualPrice).toBe(9990);
+    expect(PRICING.annualPrice).toBe(9999);
     expect(annualBlock().available).toBe(true);
-    expect(annualBlock().label).toBe('₹9,990/year');
+    expect(annualBlock().label).toBe('₹9,999/year');
     expect(annualBlock().note).toContain('2 months free');
     expect(html).toContain('id="annual-price"');
   });
 
   it('states the trial limit instead of claiming no caps', () => {
     // "No tiers, no transaction caps" stopped being true when the FREE tier
-    // capped transactions at 100. The honest version names both limits.
+    // capped transactions. The honest version names the daily cap.
     expect(html).not.toMatch(/no transaction caps/i);
     expect(TRIAL_DAYS).toBe(14);
-    expect(TRIAL_TRANSACTION_LIMIT).toBe(100);
-    expect(html).toContain(`Your trial runs ${TRIAL_DAYS} days or ${TRIAL_TRANSACTION_LIMIT} transactions`);
-    expect(html).toContain(`If you reach the ${TRIAL_TRANSACTION_LIMIT}-transaction limit first`);
+    expect(TRIAL_DAILY_LIMIT).toBe(25);
+    expect(html).toContain(`Your trial runs ${TRIAL_DAYS} days from email verification`);
+    expect(html).toContain(`${TRIAL_DAILY_LIMIT} transactions a day`);
+    // The old lifetime cap must not come back in the copy.
+    expect(html).not.toContain('100 transactions');
   });
 
   it('has a demo contact CTA', () => {

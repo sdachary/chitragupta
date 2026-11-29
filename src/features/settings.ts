@@ -9,7 +9,7 @@ const TIER_LABELS: Record<string, string> = { FREE: 'Trial', PAID: 'Paid' };
 
 interface PlanPrice { tier: string; billing_cycle: string; price: number }
 interface PlanCard {
-  tier: string; name: string; maxTransactions?: number; maxMembers?: number;
+  tier: string; name: string; maxTransactionsPerDay?: number; maxMembers?: number;
   features?: string[];
 }
 interface SubscriptionInfo {
@@ -128,7 +128,7 @@ async function renderPlanCards(currentBillingCycle: 'monthly' | 'annual'): Promi
       return el('div', { style: 'border:1px solid var(--border);border-radius:8px;padding:1.25rem;display:flex;flex-direction:column;gap:0.75rem;' },
         el('div', { style: 'font-weight:700;font-size:1.125rem;', text: p.name }),
         priceNode,
-        el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: `${p.maxTransactions === -1 ? 'Unlimited' : p.maxTransactions} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members` }),
+        el('div', { style: 'font-size:0.75rem;color:var(--mutedForeground);', text: `${p.maxTransactionsPerDay === -1 ? 'Unlimited' : `${p.maxTransactionsPerDay}/day`} transactions · ${p.maxMembers === -1 ? 'Unlimited' : p.maxMembers} members` }),
         el('ul', { style: 'list-style:none;padding:0;margin:0;font-size:0.8125rem;' },
           ...(p.features || []).map((f: string) => el('li', { style: 'padding:2px 0;', text: `✓ ${f}` }))
         ),

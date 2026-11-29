@@ -1,42 +1,64 @@
 import { errorResponse } from '../utils/errors.js';
 
+// ponytail: the counters live in the isolate's memory, not Cloudflare KV.
+// KV's free tier allows 1,000 writes a day and a rate limiter writes on every
+// request, so the limiter would spend the whole quota on itself and then fail
+// open — the exact thing it exists to prevent. The cost of memory is that the
+// limit is per isolate, so a burst spread across many isolates can exceed it.
+// That is acceptable for abuse friction and costs nothing.
+
+const MAX_KEYS = 10000;
+const counters = new Map();
+
+/**
+ * Fixed-window counter. Returns whether the request is allowed and how many
+ * are left in the current window.
+ */
+function allow(key, limit, windowMs) {
+  const window = Math.floor(Date.now() / windowMs);
+  const entry = counters.get(key);
+  const fresh = !entry || entry.window !== window;
+  const count = fresh ? 1 : entry.count + 1;
+
+  if (fresh) {
+    counters.set(key, { window, count });
+    prune(window);
+  } else {
+    entry.count = count;
+  }
+
+  return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
+}
+
+/**
+ * Keep the map bounded. Stale windows go first; if everything is current and
+ * the map is still over the limit it is cleared, because an unbounded map is a
+ * memory leak and a cleared one costs a burst, not correctness.
+ */
+function prune(currentWindow) {
+  if (counters.size <= MAX_KEYS) return;
+  for (const [key, entry] of counters) {
+    if (entry.window !== currentWindow) counters.delete(key);
+  }
+  if (counters.size > MAX_KEYS) counters.clear();
+}
+
 export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
   return async (c, next) => {
-    if (!c.env.CACHE) return next();
-    
     const key = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || 'unknown';
     const now = Math.floor(Date.now() / 1000);
-    const windowKey = `ratelimit:${key}:${Math.floor(now / windowSeconds)}`;
-    
-    let count = 0;
-    try {
-      const current = await c.env.CACHE.get(windowKey);
-      count = current ? parseInt(current) : 0;
-    } catch {
-      return next();
-    }
-    
-    if (count >= maxRequests) {
-      return c.json({ 
+    const { allowed, remaining } = allow(`ip:${key}`, maxRequests, windowSeconds * 1000);
+
+    if (!allowed) {
+      return c.json({
         error: 'Too many requests. Try again later.',
         retryAfter: windowSeconds - (now % windowSeconds)
       }, 429);
     }
-    
-    // Lazy-write: batch KV writes to avoid exhausting free-tier PUT quota (1000/day).
-    // Write on first request (initialize), every 10th request (periodic sync),
-    // and when within 5 of the limit (accuracy near threshold).
-    if (count === 0 || count >= maxRequests - 5 || count % 10 === 0) {
-      try {
-        await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
-      } catch {
-        // Rate limit tracking unavailable — allow request
-      }
-    }
-    
+
     c.header('X-RateLimit-Limit', String(maxRequests));
-    c.header('X-RateLimit-Remaining', String(maxRequests - count - 1));
-    
+    c.header('X-RateLimit-Remaining', String(remaining));
+
     return next();
   };
 };
@@ -48,7 +70,6 @@ const TIER_LIMITS = { FREE: 100, PAID: 500 }
 
 export const orgRateLimitMiddleware = (windowSeconds = 60) => {
   return async (c, next) => {
-    if (!c.env.CACHE) return next();
     const orgId = c.get('organizationId');
     if (!orgId) return next();
 
@@ -57,26 +78,13 @@ export const orgRateLimitMiddleware = (windowSeconds = 60) => {
     const orgMaxRequests = TIER_LIMITS[tier] || TIER_LIMITS.FREE
 
     const now = Math.floor(Date.now() / 1000);
-    const windowKey = `ratelimit:org:${orgId}:${Math.floor(now / windowSeconds)}`;
-    
-    let count = 0;
-    try {
-      const current = await c.env.CACHE.get(windowKey);
-      count = current ? parseInt(current) : 0;
-    } catch {
-      return next();
-    }
-    
-    if (count >= orgMaxRequests) {
+    const { allowed, remaining } = allow(`org:${orgId}`, orgMaxRequests, windowSeconds * 1000);
+
+    if (!allowed) {
       return errorResponse(c, 'RATE_LIMITED', { message: 'Organization rate limit exceeded', details: { retryAfter: windowSeconds - (now % windowSeconds), tier, limit: orgMaxRequests } });
     }
-    if (count === 0 || count >= orgMaxRequests - 5 || count % 10 === 0) {
-      try {
-        await c.env.CACHE.put(windowKey, String(count + 1), { expirationTtl: windowSeconds * 2 });
-      } catch { /* continue on cache failure */ }
-    }
     c.header('X-Org-RateLimit-Limit', String(orgMaxRequests));
-    c.header('X-Org-RateLimit-Remaining', String(orgMaxRequests - count - 1));
+    c.header('X-Org-RateLimit-Remaining', String(remaining));
     return next();
   };
 };

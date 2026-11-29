@@ -4,12 +4,12 @@
 // scheduled report) 403d for everyone including owners. These drive the real
 // handlers with a stubbed fetch standing in for PostgREST, because the bug was
 // only ever visible in what the middleware let through and what SQL the
-// handler built. The DB-level lifecycle (cap at exactly 100, trial gate both
+// handler built. The DB-level lifecycle (the daily cap, the trial gate both
 // sides, PAID clears trial_end, FREE downgrade renews 14 days) was walked
 // against pgtest cgtest on 2026-10-06; these pin the code half of it.
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler } from '../../../public/modules/business/handlers/subscription.js';
-import { checkOrgLimit, subscriptionLimitCheck } from '../../../public/modules/utils/subscription.js';
+import { checkOrgLimit, subscriptionLimitCheck, startOfIstDayIso } from '../../../public/modules/utils/subscription.js';
 import { rbacMiddleware } from '../../../public/modules/middleware/auth.js';
 
 const ORG = '8460f7b3-12ea-45aa-9c2e-974d5f55b0c1';
@@ -36,12 +36,21 @@ beforeEach(() => {
 
     if (url.includes('/plan_limits')) {
       return json([
-        { tier: 'FREE', max_transactions: 100, max_members: 5, max_organizations: 1 },
-        { tier: 'PAID', max_transactions: -1, max_members: -1, max_organizations: -1 },
+        { tier: 'FREE', max_transactions_per_day: 25, max_members: 2, max_organizations: 1 },
+        { tier: 'PAID', max_transactions_per_day: -1, max_members: -1, max_organizations: -1 },
       ]);
     }
     if (url.includes('/subscription_pricing')) {
-      return json({ tier: 'PAID', billing_cycle: 'annual', price: 9990 });
+      return json({ tier: 'PAID', billing_cycle: 'annual', price: 9999 });
+    }
+    if (url.includes('/seller_config')) {
+      return json({ legal_name: 'Vayalabs', gstin: null, state_code: '21', tax_mode: 'none', sac_code: '998314' });
+    }
+    if (url.includes('/organization_gst_config')) {
+      return json({ gstin: null });
+    }
+    if (url.includes('/rpc/next_seller_invoice_number')) {
+      return json('VAY/2026-27/000001');
     }
     if (url.includes('/users') && !url.includes('/users/register')) {
       return json({ id: 'x', is_admin: url.includes('id=eq.admin1') });
@@ -114,18 +123,28 @@ describe('rbac gates settings routes by role', () => {
   });
 });
 
-describe('trial cap: 100 transactions, whichever ends first', () => {
-  it('allows the 99th write and blocks the 101st', async () => {
-    monthCount = 99;
+describe('trial cap: 25 transactions a day', () => {
+  it('allows the 25th write of the day and blocks the 26th', async () => {
+    monthCount = 24;
     expect((await checkOrgLimit(env, ORG, 'transactions')).allowed).toBe(true);
-    monthCount = 100;
+    monthCount = 25;
     const at = await checkOrgLimit(env, ORG, 'transactions');
     expect(at.allowed).toBe(false);
-    expect(at).toMatchObject({ current: 100, max: 100, tier: 'FREE' });
+    expect(at).toMatchObject({ current: 25, max: 25, tier: 'FREE' });
+  });
+
+  it('counts only today, in IST', async () => {
+    await checkOrgLimit(env, ORG, 'transactions');
+    const count = requests.find((r) => r.url.includes('/transactions') && r.method === 'HEAD');
+    // The window starts at midnight IST, not at midnight UTC and not at the
+    // start of the calendar month. PostgREST spells the operator into the
+    // value: created_at=gte.<timestamp>.
+    const since = new URL(count.url).searchParams.get('created_at').replace(/^gte\./, '');
+    expect(new Date(since).toISOString()).toBe(startOfIstDayIso());
   });
 
   it('answers the cap with 403 + the one paid tier to buy', async () => {
-    monthCount = 100;
+    monthCount = 25;
     const res = await subscriptionLimitCheck(fakeCtx(), 'transactions');
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('SUBSCRIPTION_LIMIT_REACHED');
@@ -153,7 +172,7 @@ describe('upgrade to PAID is request-then-approve, never self-activate', () => {
     // No tier flip on submit — that happens on approval.
     expect(requests.some((r) => r.method === 'PATCH')).toBe(false);
     const insert = requests.find((r) => r.url.includes('/payment_requests') && r.method === 'POST');
-    expect(insert.body).toMatchObject({ tier: 'PAID', billing_cycle: 'annual', amount: 9990, utr: 'UTR123', status: 'pending' });
+    expect(insert.body).toMatchObject({ tier: 'PAID', billing_cycle: 'annual', amount: 9999, utr: 'UTR123', status: 'pending' });
   });
 
   it('rejects a second request while one is pending', async () => {
@@ -210,6 +229,26 @@ describe('admin approval', () => {
     expect(marked.body.status).toBe('approved');
     const event = requests.find((r) => r.url.includes('/subscription_events'));
     expect(event.body.reason).toContain('UTR1');
+  });
+
+  it('approval issues the invoice before the tier flips', async () => {
+    // A customer who has paid must never be left without the document that
+    // proves it. So the invoice is allocated first, and a failure to allocate
+    // one stops the activation rather than silently skipping it.
+    const res = await decidePaymentRequestHandler(adminCtx(true, { requestId: 'r1' }, { decision: 'approve' }));
+    expect(res.status).toBe(200);
+    const marked = requests.find((r) => r.url.includes('/payment_requests') && r.method === 'PATCH');
+    expect(marked.body.invoice_number).toBe('VAY/2026-27/000001');
+    // Unregistered seller: a Bill of Supply with no tax and no GSTIN.
+    expect(marked.body.invoice_type).toBe('bill_of_supply');
+    expect(marked.body.tax_mode).toBe('none');
+    expect(marked.body.total_tax).toBe(0);
+    expect(marked.body.place_of_supply).toBe('21');
+
+    const rpcAt = requests.findIndex((r) => r.url.includes('/rpc/next_seller_invoice_number'));
+    const patchAt = requests.findIndex((r) => r.url.includes('/businesses') && r.method === 'PATCH');
+    expect(rpcAt).toBeGreaterThanOrEqual(0);
+    expect(rpcAt).toBeLessThan(patchAt);
   });
 
   it('rejection marks without touching the tier', async () => {

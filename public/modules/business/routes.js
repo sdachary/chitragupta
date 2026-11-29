@@ -6,7 +6,7 @@ import { getTransactionsHandler, getTransactionHandler, createTransactionHandler
 import { getServicesHandler, getServiceHandler, createServiceHandler, deleteServiceHandler, updateServiceHandler, upsertOrgGstConfigHandler, getOrgGstConfigHandler } from './handlers/services.js';
 import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHandler, syncCheckHandler } from './handlers/reports.js';
 import { createCustomReportHandler } from '../compliance/handlers/custom-reports.js';
-import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler } from './handlers/subscription.js';
+import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler, getSubscriptionInvoiceHandler } from './handlers/subscription.js';
 
 export function registerBusinessRoutes(app) {
   app.get('/api/v1/organizations', authMiddleware, getOrganizationsHandler);
@@ -41,6 +41,7 @@ export function registerBusinessRoutes(app) {
   app.get('/api/v1/organizations/:org_id/reports/profit-loss', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getProfitLossHandler);
   app.post('/api/v1/organizations/:org_id/custom-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, createCustomReportHandler);
   app.get('/api/v1/organizations/:org_id/subscription', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getSubscriptionHandler);
+  app.get('/api/v1/organizations/:org_id/subscription/invoice/:requestId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getSubscriptionInvoiceHandler);
   app.post('/api/v1/organizations/:org_id/subscription/upgrade', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), upgradeSubscriptionHandler);
   app.get('/api/v1/admin/payment-requests', authMiddleware, listPaymentRequestsHandler);
   app.post('/api/v1/admin/payment-requests/:requestId/decide', authMiddleware, decidePaymentRequestHandler);

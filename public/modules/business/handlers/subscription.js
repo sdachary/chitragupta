@@ -1,6 +1,7 @@
 import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { checkOrgLimit } from '../../utils/subscription.js';
+import { computeSubscriptionInvoiceTotals, getSellerConfig } from '../../utils/seller.js';
 
 export async function getSubscriptionHandler(c) {
   const orgId = c.get('organizationId');
@@ -17,8 +18,8 @@ export async function getSubscriptionHandler(c) {
   // matching the card they clicked. They said ₹499/₹4,999 and ₹1,499/₹14,999
   // for tiers that no longer exist.
   const plans = pricing ? [
-    { tier: 'FREE', name: 'Trial', maxTransactions: 100, maxMembers: 5, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'], monthly: 0, annual: 0 },
-    { tier: 'PAID', name: 'Paid', maxTransactions: -1, maxMembers: -1, features: ['Unlimited transactions', 'Unlimited members', 'TDS Compliance', 'CSV Import', 'Reports', 'API Access', 'Priority Support'], monthly: 999, annual: 9990 },
+    { tier: 'FREE', name: 'Trial', maxTransactionsPerDay: 25, maxMembers: 2, features: ['Reports', 'CSV Import', 'GST Compliance', 'API Access'], monthly: 0, annual: 0 },
+    { tier: 'PAID', name: 'Paid', maxTransactionsPerDay: -1, maxMembers: -1, features: ['Unlimited transactions', 'Unlimited members', 'TDS Compliance', 'CSV Import', 'Reports', 'API Access', 'Priority Support'], monthly: 999, annual: 9999 },
   ] : [];
 
   return c.json({
@@ -159,6 +160,26 @@ export async function decidePaymentRequestHandler(c) {
       return c.json({ message: 'Request rejected.', status: 'rejected' });
     }
 
+    // The invoice, before the activation. Vayalabs is the seller of record, so
+    // the tax treatment is the seller's: a Bill of Supply until GST
+    // registration, a Tax Invoice after. The price the customer paid is gross,
+    // so the tax is carved back out of it. The invoice is issued first and the
+    // tier is flipped second — a customer who has paid must never be left
+    // without the document that proves it.
+    const seller = await getSellerConfig(c.env);
+    const { data: buyerConfig } = await db.from('organization_gst_config')
+      .select('gstin').eq('organization_id', req.business_id).maybeSingle();
+    const grossPaise = Math.round(Number(req.amount) * 100);
+    const totals = computeSubscriptionInvoiceTotals({
+      seller,
+      buyerGstin: buyerConfig?.gstin,
+      grossPaise,
+    });
+    const { data: invoiceNumber, error: invoiceErr } = await db.rpc('next_seller_invoice_number');
+    if (invoiceErr || !invoiceNumber) {
+      throw new Error(`Could not issue the invoice number: ${invoiceErr?.message || 'no number returned'}`);
+    }
+
     // Approval flips the tier and clears trial_end so the 14-day gate in
     // utils/subscription.js can never expire a paying account.
     const { error: upErr } = await db.from('businesses')
@@ -166,13 +187,81 @@ export async function decidePaymentRequestHandler(c) {
       .eq('id', req.business_id).select().single();
     if (upErr) throw upErr;
     await db.from('payment_requests')
-      .update({ status: 'approved', decided_by: userId, decided_at: new Date().toISOString() })
+      .update({
+        status: 'approved',
+        decided_by: userId,
+        decided_at: new Date().toISOString(),
+        invoice_number: invoiceNumber,
+        invoice_type: totals.invoice_type,
+        tax_mode: totals.tax_mode,
+        taxable_amount: totals.taxable_paise / 100,
+        cgst_amount: totals.cgst_paise / 100,
+        sgst_amount: totals.sgst_paise / 100,
+        igst_amount: totals.igst_paise / 100,
+        total_tax: totals.total_tax_paise / 100,
+        place_of_supply: totals.place_of_supply,
+        buyer_gstin: buyerConfig?.gstin || null,
+        invoice_issued_at: new Date().toISOString(),
+      })
       .eq('id', id);
     await db.from('subscription_events').insert({
       business_id: req.business_id, from_tier: 'FREE', to_tier: 'PAID',
       reason: `manual_upgrade:${req.utr}`, created_by: userId,
     }).then(() => {}, () => {});
-    return c.json({ message: 'Approved. PAID is active.', status: 'approved' });
+    return c.json({ message: 'Approved. PAID is active.', status: 'approved', invoice_number: invoiceNumber });
+  } catch (e) {
+    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+  }
+}
+
+/**
+ * The subscription invoice for one approved payment. Scoped to the caller's
+ * own organization, so a merchant can download their invoice and nobody else's.
+ */
+export async function getSubscriptionInvoiceHandler(c) {
+  try {
+    const orgId = c.get('organizationId');
+    const requestId = c.req.param('requestId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const { data: req, error } = await db.from('payment_requests')
+      .select('*')
+      .eq('id', requestId)
+      .eq('business_id', orgId)
+      .single();
+    if (error || !req) return errorResponse(c, 'NOT_FOUND', { message: 'Invoice not found.' });
+    if (req.status !== 'approved') {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'No invoice has been issued for this request yet.' });
+    }
+
+    const seller = await getSellerConfig(c.env);
+    const { data: business } = await db.from('businesses').select('name').eq('id', orgId).single();
+
+    return c.json({
+      invoice: {
+        invoice_number: req.invoice_number,
+        invoice_type: req.invoice_type,
+        issued_at: req.invoice_issued_at,
+        period: req.billing_cycle,
+        seller: {
+          legal_name: seller.legal_name,
+          gstin: seller.gstin,
+          state_code: seller.state_code,
+          address: seller.address,
+          email: seller.email,
+        },
+        buyer: { name: business?.name, gstin: req.buyer_gstin },
+        place_of_supply: req.place_of_supply,
+        sac_code: seller.sac_code,
+        amount: Number(req.amount),
+        taxable_amount: Number(req.taxable_amount || 0),
+        cgst_amount: Number(req.cgst_amount || 0),
+        sgst_amount: Number(req.sgst_amount || 0),
+        igst_amount: Number(req.igst_amount || 0),
+        total_tax: Number(req.total_tax || 0),
+        total: Number(req.amount),
+      },
+    });
   } catch (e) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }

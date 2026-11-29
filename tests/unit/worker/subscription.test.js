@@ -18,10 +18,14 @@ const rateLimit = read('public/modules/middleware/rate-limit.js');
 const schemas = read('public/modules/utils/schemas.js');
 const settings = read('src/features/settings.ts');
 const guide = read('public/guide.html');
-const migration = read('supabase/migrations/20261004002_single_paid_tier.sql');
+const dashboard = read('dashboard.html');
+const migration = read('supabase/migrations/20261129001_consolidate_foundation.sql');
+const tierMigration = read('supabase/migrations/20261004002_single_paid_tier.sql');
 
 const OWNER_MONTHLY = 999;
-const OWNER_ANNUAL = 9990; // ten paid, two free
+const OWNER_ANNUAL = 9999; // ten paid, two free — ₹9,990 plus ₹9
+const OWNER_DAILY_CAP = 25;
+const OWNER_MEMBER_CAP = 2;
 
 // Comments are stripped before the tier-key checks. Each of these files
 // explains in a comment which tiers it used to have and why, and matching that
@@ -37,9 +41,12 @@ describe('the single paid plan', () => {
     expect(paid).toMatch(new RegExp(`annual: ${OWNER_ANNUAL}`));
 
     // The migration, which is the DB.
-    expect(migration).toMatch(new RegExp(`'PAID', 'monthly', ${OWNER_MONTHLY}`));
-    // Written as a multiplication, so "two months free" stays checkable.
-    expect(migration).toContain(`'PAID', 'annual', ${OWNER_MONTHLY} * 10`);
+    expect(migration).toMatch(new RegExp(`SET price = ${OWNER_MONTHLY}`));
+    expect(migration).toMatch(new RegExp(`SET price = ${OWNER_ANNUAL}`));
+    // ₹9,999 is NOT 999 * 10. If the multiplication comes back, the price
+    // goes back to ₹9,990. (Comments are stripped so the header's explanation
+    // of the old expression is not read as the old expression itself.)
+    expect(migration.replace(/--.*$/gm, '')).not.toContain(`999 * 10`);
 
     // The public guide.
     expect(guide).toContain(`₹${OWNER_MONTHLY.toLocaleString('en-IN')}`);
@@ -59,24 +66,37 @@ describe('the single paid plan', () => {
       expect(`${name}: ${code(source)}`).not.toMatch(/STARTER/);
       expect(`${name}: ${code(source)}`).not.toMatch(/'PRO'/);
     }
+
+    // The dashboard's help panel listed STARTER and PRO with their prices for
+    // months after they were deleted. The page a customer opens to check what
+    // they are paying for must not quote a tier that cannot be bought.
+    expect(dashboard).not.toMatch(/STARTER/);
+    expect(dashboard).not.toMatch(/₹499/);
+    expect(dashboard).not.toMatch(/₹1,499/);
   });
 
   it('keeps the trial capped, because collapsing the paid tiers must not uncap it', () => {
-    // This is the actual risk of a migration that deletes rows: the 100 cap is
-    // the only thing bounding a trial, and it lives in the row we kept. The
-    // migration does not rewrite it, so the guarantee is its verification block
-    // reading the value back and raising if it moved — assert that, not an
-    // INSERT that does not exist.
-    expect(migration).toMatch(/SELECT max_transactions INTO v_free_trial FROM chitragupta\.plan_limits WHERE tier = 'FREE'/);
-    expect(migration).toMatch(/IF v_free_trial <> 100 THEN/);
-    expect(utils).toMatch(/FREE: \{ max_transactions: 100/);
+    // The cap is now a daily one — 25 records a day and 2 members — not a
+    // lifetime one. The guarantee is the migration's verification block
+    // reading the values back and raising if they moved.
+    expect(migration).toMatch(/max_transactions_per_day, max_members INTO v_free_day, v_free_members/);
+    expect(migration).toMatch(new RegExp(`IF v_free_day <> ${OWNER_DAILY_CAP} THEN`));
+    expect(migration).toMatch(new RegExp(`IF v_free_members <> ${OWNER_MEMBER_CAP} THEN`));
+    expect(utils).toMatch(new RegExp(`FREE: \\{ max_transactions_per_day: ${OWNER_DAILY_CAP}, max_members: ${OWNER_MEMBER_CAP}`));
     // The gate itself must still compare against FREE.
     expect(utils).toMatch(/tier === 'FREE' && data\.trial_end/);
   });
 
+  it('counts the daily cap against today, in IST', () => {
+    // A calendar-month count gave someone who signed up on the 28th three days
+    // of allowance and someone who signed up on the 1st a whole month.
+    expect(utils).toMatch(/query = query\.gte\('created_at', startOfIstDayIso\(\)\)/);
+    expect(utils).toMatch(/export function startOfIstDayIso/);
+  });
+
   it('gives the paid plan no caps', () => {
-    expect(migration).toMatch(/'PAID', -1, -1, -1/);
-    expect(utils).toMatch(/PAID: \{ max_transactions: -1, max_members: -1/);
+    expect(migration).toMatch(/SET max_transactions_per_day = -1/);
+    expect(utils).toMatch(/PAID: \{ max_transactions_per_day: -1, max_members: -1/);
     // PRO's rate limit, not STARTER's, so collapsing is not a quiet downgrade.
     expect(rateLimit).toMatch(/TIER_LIMITS = \{ FREE: 100, PAID: 500 \}/);
   });
@@ -101,7 +121,7 @@ describe('the single paid plan', () => {
     // The upgrade endpoint validated against a list the migration no longer allows.
     expect(handler).toMatch(/if \(!\['FREE', 'PAID'\]\.includes\(targetTier\)\)/);
     expect(schemas).toMatch(/z\.enum\(\['FREE', 'PAID'\]\)/);
-    // Same list as the CHECK constraint the migration adds.
-    expect(migration).toMatch(/CHECK \(tier IN \('FREE', 'PAID'\)\)/);
+    // Same list as the CHECK constraint the tier migration adds.
+    expect(tierMigration).toMatch(/CHECK \(tier IN \('FREE', 'PAID'\)\)/);
   });
 });

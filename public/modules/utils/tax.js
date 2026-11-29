@@ -54,10 +54,13 @@ export function fyLabel(fyStartYear) {
 
 /**
  * Decide intra- vs inter-state supply from place of supply vs seller state.
- * An unregistered / B2C buyer is always intra-state.
+ *
+ * The seller is identified by its state code, not its GSTIN: Vayalabs is not
+ * GST-registered yet, so it has no GSTIN to read the state from. An
+ * unregistered / B2C buyer has no state either, and is always intra-state —
+ * place of supply falls back to the seller's own state.
  */
-export function resolveSupplyType(sellerGstin, buyerGstin) {
-  const sellerState = stateCodeFromGstin(sellerGstin);
+export function resolveSupplyType(sellerState, buyerGstin) {
   if (!sellerState) return 'intra';
   const buyerState = stateCodeFromGstin(buyerGstin);
   if (!buyerState) return 'intra';
@@ -71,11 +74,38 @@ export function resolveSupplyType(sellerGstin, buyerGstin) {
  */
 export function taxOnPaise(taxablePaise, rate, supplyType) {
   const totalTaxPaise = Math.round((taxablePaise * rate) / 100);
+  return taxSplitOnKnownTax(totalTaxPaise, supplyType);
+}
+
+/**
+ * Split a tax amount that is already known into CGST/SGST or IGST.
+ *
+ * Unlike taxOnPaise this never re-derives the tax from the taxable value.
+ * Inclusive pricing knows the tax exactly — it is whatever is left of the
+ * gross the customer paid — and re-deriving it can land a paisa away from
+ * that gross (₹100 gross at 18% derives ₹1,525.50 of tax but contains only
+ * ₹1,525).
+ */
+export function taxSplitOnKnownTax(totalTaxPaise, supplyType) {
   if (supplyType === 'inter') {
     return { cgstPaise: 0, sgstPaise: 0, igstPaise: totalTaxPaise, totalTaxPaise };
   }
   const cgstPaise = Math.round(totalTaxPaise / 2);
   return { cgstPaise, sgstPaise: totalTaxPaise - cgstPaise, igstPaise: 0, totalTaxPaise };
+}
+
+/**
+ * Split a GST-inclusive gross amount into its taxable value and the tax
+ * inside it, in paise.
+ *
+ * The tax is whatever is left of the gross after the taxable value is taken
+ * out, so the two always re-add to the gross exactly. Computing the tax
+ * separately from the taxable value does not: rounding lands the pair a paisa
+ * apart from what the customer was charged.
+ */
+export function splitInclusiveTax(grossPaise, rate) {
+  const taxablePaise = Math.round(grossPaise / (1 + rate / 100));
+  return { taxablePaise, totalTaxPaise: grossPaise - taxablePaise };
 }
 
 /** Format paise as an Indian-locale amount with exactly two decimals. */

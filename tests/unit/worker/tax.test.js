@@ -3,6 +3,8 @@
 import { describe, it, expect } from '@jest/globals';
 import {
   taxOnPaise,
+  taxSplitOnKnownTax,
+  splitInclusiveTax,
   resolveSupplyType,
   stateCodeFromGstin,
   formatPaise,
@@ -10,9 +12,11 @@ import {
   calculateTdsPaise,
   TDS_THRESHOLD_194J_PAISE,
 } from '../../../public/modules/utils/tax.js';
+import { computeSubscriptionInvoiceTotals } from '../../../public/modules/utils/seller.js';
 
 const SELLER_29 = '29AABCR1234A1Z5';
 const BUYER_27 = '27AAXPG8731L1ZP';
+const ODISHA_GSTIN = '21AAXPG8731L1ZP';
 
 describe('GSTIN state code', () => {
   it('extracts the state code', () => {
@@ -30,11 +34,83 @@ describe('GSTIN state code', () => {
 
 describe('resolveSupplyType', () => {
   it('is inter-state when the state codes differ', () => {
-    expect(resolveSupplyType(SELLER_29, BUYER_27)).toBe('inter');
+    expect(resolveSupplyType('29', BUYER_27)).toBe('inter');
   });
 
   it('is intra-state for an unregistered buyer', () => {
-    expect(resolveSupplyType(SELLER_29, null)).toBe('intra');
+    expect(resolveSupplyType('29', null)).toBe('intra');
+  });
+
+  it('works for a seller with no GSTIN, only a state', () => {
+    // Vayalabs is not GST-registered yet, so the seller is identified by its
+    // state code alone.
+    expect(resolveSupplyType('21', ODISHA_GSTIN)).toBe('intra');
+    expect(resolveSupplyType('21', BUYER_27)).toBe('inter');
+    expect(resolveSupplyType(null, BUYER_27)).toBe('intra');
+  });
+});
+
+describe('splitInclusiveTax — the price already carries the GST', () => {
+  it('carves 18% back out of ₹999 and ₹9,999', () => {
+    expect(splitInclusiveTax(99900, 18)).toEqual({ taxablePaise: 84661, totalTaxPaise: 15239 });
+    expect(splitInclusiveTax(999900, 18)).toEqual({ taxablePaise: 847373, totalTaxPaise: 152527 });
+  });
+
+  it('leaves the two halves adding back to the gross, to the paisa', () => {
+    // Deriving the tax from the taxable value instead would land a paisa
+    // apart: ₹100 gross at 18% derives ₹1,525.50 of tax but contains only
+    // ₹1,525.
+    for (const gross of [10000, 99900, 999900, 1, 7]) {
+      const { taxablePaise, totalTaxPaise } = splitInclusiveTax(gross, 18);
+      expect(taxablePaise + totalTaxPaise).toBe(gross);
+    }
+  });
+
+  it('splits a known tax into CGST and SGST, or all IGST', () => {
+    expect(taxSplitOnKnownTax(15239, 'intra')).toEqual({
+      cgstPaise: 7620, sgstPaise: 7619, igstPaise: 0, totalTaxPaise: 15239,
+    });
+    expect(taxSplitOnKnownTax(15239, 'inter')).toEqual({
+      cgstPaise: 0, sgstPaise: 0, igstPaise: 15239, totalTaxPaise: 15239,
+    });
+  });
+});
+
+describe('the Vayalabs subscription invoice', () => {
+  const seller = { legal_name: 'Vayalabs', gstin: null, state_code: '21', tax_mode: 'none', sac_code: '998314' };
+
+  it('is a Bill of Supply with no tax while Vayalabs is unregistered', () => {
+    const totals = computeSubscriptionInvoiceTotals({ seller, grossPaise: 99900 });
+    expect(totals.invoice_type).toBe('bill_of_supply');
+    expect(totals.taxable_paise).toBe(99900);
+    expect(totals.total_tax_paise).toBe(0);
+    expect(totals.place_of_supply).toBe('21');
+  });
+
+  it('is CGST + SGST for an Odisha customer once registered', () => {
+    const registered = { ...seller, gstin: ODISHA_GSTIN, tax_mode: 'inclusive' };
+    const totals = computeSubscriptionInvoiceTotals({ seller: registered, buyerGstin: ODISHA_GSTIN, grossPaise: 99900 });
+    expect(totals.invoice_type).toBe('tax_invoice');
+    expect(totals.taxable_paise).toBe(84661);
+    expect(totals.cgst_paise + totals.sgst_paise).toBe(15239);
+    expect(totals.igst_paise).toBe(0);
+    expect(totals.place_of_supply).toBe('21');
+  });
+
+  it('is IGST for a customer in another state', () => {
+    const registered = { ...seller, gstin: ODISHA_GSTIN, tax_mode: 'inclusive' };
+    const totals = computeSubscriptionInvoiceTotals({ seller: registered, buyerGstin: BUYER_27, grossPaise: 99900 });
+    expect(totals.igst_paise).toBe(15239);
+    expect(totals.cgst_paise).toBe(0);
+    expect(totals.place_of_supply).toBe('27');
+  });
+
+  it('sends a B2C buyer the Odisha split, because that is where the supply is from', () => {
+    const registered = { ...seller, gstin: ODISHA_GSTIN, tax_mode: 'inclusive' };
+    const totals = computeSubscriptionInvoiceTotals({ seller: registered, buyerGstin: null, grossPaise: 99900 });
+    expect(totals.igst_paise).toBe(0);
+    expect(totals.cgst_paise + totals.sgst_paise).toBe(15239);
+    expect(totals.place_of_supply).toBe('21');
   });
 });
 

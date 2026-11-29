@@ -18,11 +18,25 @@ async function getPlanLimits(env) {
 
   // Mirrors chitragupta.plan_limits. Only reached when that read fails.
   const FALLBACK = {
-    FREE: { max_transactions: 100, max_members: 5, max_organizations: 1 },
-    PAID: { max_transactions: -1, max_members: -1, max_organizations: -1 },
+    FREE: { max_transactions_per_day: 25, max_members: 2, max_organizations: 1 },
+    PAID: { max_transactions_per_day: -1, max_members: -1, max_organizations: -1 },
   }
   for (const [k, v] of Object.entries(FALLBACK)) PLANS_CACHE.set(k, v)
   return PLANS_CACHE
+}
+
+/**
+ * The start of today in IST, as an ISO timestamp.
+ *
+ * A merchant's "day" is the Indian day. A cap that resets at 05:30 IST reads
+ * as broken, and the trial quota is the one number a test user watches. India
+ * has no daylight saving, so a fixed +05:30 offset is exact.
+ */
+export function startOfIstDayIso(now = new Date()) {
+  const offsetMs = 5.5 * 60 * 60 * 1000
+  const ist = new Date(now.getTime() + offsetMs)
+  const istMidnight = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate())
+  return new Date(istMidnight - offsetMs).toISOString()
 }
 
 export async function checkOrgLimit(env, orgId, resource) {
@@ -39,7 +53,12 @@ export async function checkOrgLimit(env, orgId, resource) {
 
   const tier = biz.subscription_tier || 'FREE'
   const limits = plans.get(tier) || plans.get('FREE')
-  const max = resource === 'transactions' ? limits?.max_transactions
+  // max_transactions_per_day was max_transactions until 20261129001. The old
+  // name is still read so a code deploy that lands before the migration sees
+  // a number rather than undefined — undefined would read as "no limit
+  // configured" and silently block every write.
+  const max = resource === 'transactions'
+    ? (limits?.max_transactions_per_day ?? limits?.max_transactions)
     : resource === 'members' ? limits?.max_members
     : -1
 
@@ -55,8 +74,10 @@ export async function checkOrgLimit(env, orgId, resource) {
     .is('deleted_at', null)
 
   if (resource === 'transactions') {
-    const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-    query = query.gte('created_at', startOfMonth)
+    // The cap is per day, not per calendar month: a trial that resets at
+    // midnight gives someone who signed up on the 28th three days of
+    // allowance and someone who signed up on the 1st a whole month.
+    query = query.gte('created_at', startOfIstDayIso())
   }
 
   const { count, error: countErr } = await query
@@ -97,9 +118,10 @@ async function subscriptionBlockReason(env, orgId) {
       return 'Subscription is past_due. Please renew to continue.'
     }
 
-    // Owner decision 2026-10-04: the trial is 14 days or 100 transactions,
-    // whichever ends first. The 100 is enforced by checkOrgLimit below; this is
-    // the 14 days. Before this existed nothing expired a trial at all — a FREE
+    // Owner decision 2026-10-04, revised 2026-11-29: the trial is 14 days from
+    // email verification, with a soft cap of 25 records a day and 2 members
+    // inside it. The daily cap is enforced by checkOrgLimit below; this is the
+    // 14 days. Before this existed nothing expired a trial at all — a FREE
     // organization stayed FREE forever, so the trial on the landing page never
     // ended. Only FREE is gated: an admin applying a paid tier clears trial_end,
     // and a paid org must never be expired by a stale trial date.
@@ -137,8 +159,9 @@ export async function subscriptionLimitCheck(c, resource) {
   // trialling customer to "upgrade to STARTER" — a plan that no longer exists.
   const upgradeTo = 'PAID'
 
+  const what = resource === 'transactions' ? 'Daily transaction' : 'Member'
   return c.json({
-    error: `${resource === 'transactions' ? 'Transaction' : 'Member'} limit reached (${result.current}/${result.max}). Subscribe to the paid plan for unlimited.`,
+    error: `${what} limit reached (${result.current}/${result.max}). Subscribe to the paid plan for unlimited.`,
     code: 'SUBSCRIPTION_LIMIT_REACHED',
     current: result.current,
     limit: result.max,
