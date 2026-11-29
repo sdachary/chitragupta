@@ -133,20 +133,45 @@ So the schema rename is **not** blocked by the frontend swap. The order is:
 
 ## Pre-existing gaps the rename surfaced
 
-Not caused by the rename, and not fixed by it — recorded so they are not lost:
+Not caused by the rename, and not fixed by it — recorded so they are not lost. Every item below was
+checked against the schema of record **as it was before the rename** and was already wrong.
 
-- **Five tables the API queries do not exist in the live schema**: `scheduled_reports` and
-  `report_history` (the Scheduled Reports feature in Settings), `user_invites`, `einvoices` and
-  `ewaybills` (the E-Invoice / E-Way Bill buttons). Their columns are named `workspace_id` now, so
-  they will be created correctly when they are.
-- **`error_logs` calls its tenant column `org_id`**, not `organization_id` — one API call was
-  filtering on a column that has never existed. Fixed to `org_id`.
-- **`listOrgUsersHandler` and `inviteOrgUserHandler` could not have worked**: the first selected
-  `user_type`, `status` and `upi_id` from `users` (none of which exist) and filtered on a column
-  that was always NULL; the second inserted into `user_invites`, a table that does not exist. Both
-  are rewritten against `workspace_members` and `workspace_invites`.
-- **`businesses.type`** holds `'partnership'` — a business-model label, not a product vertical.
-  It stays; `vertical` is a different thing and both columns coexist.
+**Five tables the API queries do not exist in the live schema** — `scheduled_reports` and
+`report_history` (the Scheduled Reports feature in Settings), `user_invites`, `einvoices` and
+`ewaybills` (the E-Invoice / E-Way Bill buttons). Their columns are named `workspace_id` now, so
+they will be created correctly when they are.
+
+**Columns the API names that the table has never had** — 19 distinct mismatches, found by
+auditing every table and column the API touches against the live schema:
+
+| table | the API writes/reads | the table has |
+|---|---|---|
+| `service_gst_config` | `gst_rate`, `is_inter_state`, `updated_at` | `tax_rate`, `tax_rate_paise` |
+| `transactions` | `category`, `date` | — |
+| `budget_alerts` | `category`, `amount_at_threshold`, `percentage` | — |
+| `tds_tracking` | `notes` | — |
+| `audit_logs` | `member_name`, `role`, `change_reason` | — |
+| `grievances` | `expected_response` | — |
+| `approval_requests` | `email` | — |
+| `workspace_members` | `description` | — |
+
+The `service_gst_config` one is the interesting one: the API speaks `gst_rate` consistently on
+that table (six sites) and the table speaks `tax_rate`. `transactions.gst_rate` and
+`workspace_gst_config.default_gst_rate` both exist and are used correctly — so the mismatch is
+local to `service_gst_config`, and the fix is a decision (rename the column, or rename the API's
+six sites) rather than a mechanical change. It is not touched here.
+
+**Two handlers that could not have worked** — `listOrgUsersHandler` selected `user_type`, `status`
+and `upi_id` from `users` (none of which exist) and filtered on a column that was always NULL;
+`inviteOrgUserHandler` inserted into `user_invites`, a table that does not exist. Both are
+rewritten against `workspace_members` and `workspace_invites` as part of this change, because the
+migration dropped the column the first one depended on.
+
+**One wrong column name** — `getMonitoringErrorsHandler` filtered `error_logs` on
+`organization_id`; that table has always called it `org_id`. Fixed.
+
+**`businesses.type`** holds `'partnership'` — a business-model label, not a product vertical. It
+stays; `vertical` is a different thing and both columns coexist.
 
 ## Repo layout
 
