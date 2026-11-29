@@ -70,7 +70,7 @@ export default {
     // Shared auth email links use /api/auth/verify-email; the app's own
     // /api/auth/* routes are registered below, so forward only this path to
     // the Better-Auth proxy (app-level routes stay untouched).
-    if (url.pathname === '/api/auth/verify-email') {
+    if (url.pathname === '/api/auth/verify-email' || url.pathname === '/api/auth/verify-email/') {
       return handleAuthProxy(request, env);
     }
 
@@ -83,6 +83,12 @@ export default {
 
     // Better-Auth Proxy (/auth/v2/* -> /api/auth/*)
     if (url.pathname.startsWith('/auth/v2/')) {
+      return handleAuthProxy(request, env);
+    }
+
+    // Fallback: any unhandled /api/auth/* path -> Better-Auth proxy
+    // (catches verify-email with trailing slash, callback, etc.)
+    if (url.pathname.startsWith('/api/auth/')) {
       return handleAuthProxy(request, env);
     }
     
