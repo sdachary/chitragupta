@@ -5,7 +5,7 @@
 // than the query — if the rule changes, this is what should fail.
 import { describe, it, expect } from '@jest/globals';
 
-// Mirrors the gate in public/modules/utils/subscription.js. Kept as a copy
+// Mirrors the gate in api/utils/subscription.js. Kept as a copy
 // rather than an import because the real function reaches for Supabase on every
 // call; extracting a pure predicate would mean exporting it purely for tests.
 // If you change one, change both — the landing test asserts the copy stays

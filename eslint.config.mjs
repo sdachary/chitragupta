@@ -1,27 +1,24 @@
-import js from '@eslint/js'
-import tseslint from 'typescript-eslint'
-import { globalIgnores } from 'eslint/config'
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
 
-export default [
-  globalIgnores(['**/dist/**', '**/node_modules/**', '**/.wrangler/**']),
-  {
-    files: ['**/*.{js,mjs}'],
-    ...js.configs.recommended,
-    rules: {
-      'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
-    },
-  },
-  ...tseslint.configs.recommended.map(c => ({
-    ...c,
-    rules: {
-      ...c.rules,
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
-      '@typescript-eslint/no-explicit-any': 'warn',
-    },
-  })),
-  {
-    files: ['scripts/**/*.cjs'],
-    rules: { '@typescript-eslint/no-require-imports': 'off' },
-  },
-]
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  // Override default ignores of eslint-config-next.
+  globalIgnores([
+    // Default ignores of eslint-config-next:
+    ".next/**",
+    "out/**",
+    "build/**",
+    "dist/**",
+    "next-env.d.ts",
+    "api/**",
+    "src/**",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "scripts/**",
+  ]),
+]);
+
+export default eslintConfig;

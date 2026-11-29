@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@jest/globals'
 
-const { z } = await import('zod')
+import { z } from 'zod'
 
 const SettlementScheduleSchema = z.object({
   frequency: z.enum(['weekly', 'monthly', 'quarterly']),

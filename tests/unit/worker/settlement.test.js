@@ -18,7 +18,7 @@
 // product decision needed before the three callers can be unified and this becomes a
 // real test.
 import { describe, it, expect } from '@jest/globals';
-import { distributeAmount } from '../../../public/modules/utils/settle.js';
+import { distributeAmount } from '../../../api/utils/settle.js';
 
 describe('distributeAmount — the shared function all three engines call', () => {
   const members = [

@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@jest/globals'
 
-const { z } = await import('zod')
+import { z } from 'zod'
 
 const EnvSchema = z.object({
   SUPABASE_URL: z.string().url(),

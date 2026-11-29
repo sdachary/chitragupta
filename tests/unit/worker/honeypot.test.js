@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { isHoneypotSubmission } from '../../../public/modules/utils/honeypot.js';
+import { isHoneypotSubmission } from '../../../api/utils/honeypot.js';
 
 describe('Honeypot filter', () => {
   it('swallows a filled hidden `website` field', () => {

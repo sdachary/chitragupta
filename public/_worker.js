@@ -1,18 +1,18 @@
 // Worker entry point — thin barrel registering middleware, routes, and handlers.
 import { Hono } from 'hono';
-import { validateEnv } from './modules/utils/env-validate.js';
-import { captureException } from './modules/utils/sentry.js';
-import { securityHeaders } from './modules/utils/security-headers.js';
-import { registerMiddleware } from './modules/worker/middleware-setup.js';
-import { registerAuthRoutes } from './modules/auth/routes.js';
-import { registerComplianceRoutes } from './modules/compliance/routes.js';
-import { registerApprovalRoutes } from './modules/approvals/routes.js';
-import { registerUserRoutes } from './modules/users/routes.js';
-import { registerBusinessRoutes } from './modules/business/routes.js';
-import { registerDpdpRoutes } from './modules/dpdp/routes.js';
-import { registerApiDocs } from './modules/api-docs/index.js';
-import { handleAuthProxy } from './modules/worker/auth-proxy.js';
-import { handleScheduled } from './modules/worker/scheduled-jobs.js';
+import { validateEnv } from '../api/utils/env-validate.js';
+import { captureException } from '../api/utils/sentry.js';
+import { securityHeaders } from '../api/utils/security-headers.js';
+import { registerMiddleware } from '../api/worker/middleware-setup.js';
+import { registerAuthRoutes } from '../api/auth/routes.js';
+import { registerComplianceRoutes } from '../api/compliance/routes.js';
+import { registerApprovalRoutes } from '../api/approvals/routes.js';
+import { registerUserRoutes } from '../api/users/routes.js';
+import { registerBusinessRoutes } from '../api/business/routes.js';
+import { registerDpdpRoutes } from '../api/dpdp/routes.js';
+import { registerApiDocs } from '../api/api-docs/index.js';
+import { handleAuthProxy } from '../api/worker/auth-proxy.js';
+import { handleScheduled } from '../api/worker/scheduled-jobs.js';
 
 const app = new Hono();
 

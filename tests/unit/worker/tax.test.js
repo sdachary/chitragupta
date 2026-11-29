@@ -11,8 +11,8 @@ import {
   roundOffToRupee,
   calculateTdsPaise,
   TDS_THRESHOLD_194J_PAISE,
-} from '../../../public/modules/utils/tax.js';
-import { computeSubscriptionInvoiceTotals } from '../../../public/modules/utils/seller.js';
+} from '../../../api/utils/tax.js';
+import { computeSubscriptionInvoiceTotals } from '../../../api/utils/seller.js';
 
 const SELLER_29 = '29AABCR1234A1Z5';
 const BUYER_27 = '27AAXPG8731L1ZP';

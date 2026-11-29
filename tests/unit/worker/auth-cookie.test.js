@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals'
-import { extractToken } from '../../../public/modules/middleware/auth.js'
+import { extractToken } from '../../../api/middleware/auth.js'
 
 const ctx = (cookie) => ({ req: { header: (name) => (name === 'Cookie' ? cookie : null) } })
 

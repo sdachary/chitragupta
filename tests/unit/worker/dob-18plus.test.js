@@ -4,8 +4,8 @@
 // DOB actually lands on the new row. Underage paths return before any network,
 // so those two tests need no fetch stub at all.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { signupHandler } from '../../../public/modules/auth/handlers/auth.js';
-import { registerUserHandler } from '../../../public/modules/users/handlers/users.js';
+import { signupHandler } from '../../../api/auth/handlers/auth.js';
+import { registerUserHandler } from '../../../api/users/handlers/users.js';
 
 const env = { SUPABASE_URL: 'http://pgrst', SUPABASE_SERVICE_ROLE_KEY: 'sk-test', SUPABASE_SCHEMA: 'chitragupta' };
 const json = (v) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } });

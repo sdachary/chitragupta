@@ -8,7 +8,7 @@
 //   settlement 50 partner A / received B: A += 50, B -= 50
 //   → A = 1230, B = -830 ; income 1000, expense 200, netProfit 800
 import { describe, it, expect } from '@jest/globals';
-const { computeBusinessSettlements } = await import('../../../public/modules/utils/business-settlements.js');
+import { computeBusinessSettlements } from '../../../api/utils/business-settlements.js';
 
 const members = [
   { id: 'a', member_name: 'Asha', ownership_percentage: 60 },

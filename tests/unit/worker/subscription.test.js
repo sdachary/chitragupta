@@ -12,13 +12,11 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (p) => readFileSync(resolve(root, p), 'utf8');
 
-const handler = read('public/modules/business/handlers/subscription.js');
-const utils = read('public/modules/utils/subscription.js');
-const rateLimit = read('public/modules/middleware/rate-limit.js');
-const schemas = read('public/modules/utils/schemas.js');
-const settings = read('src/features/settings.ts');
+const handler = read('api/business/handlers/subscription.js');
+const utils = read('api/utils/subscription.js');
+const rateLimit = read('api/middleware/rate-limit.js');
+const schemas = read('api/utils/schemas.js');
 const guide = read('public/guide.html');
-const dashboard = read('dashboard.html');
 const migration = read('supabase/migrations/20261129001_consolidate_foundation.sql');
 const tierMigration = read('supabase/migrations/20261004002_single_paid_tier.sql');
 
@@ -62,17 +60,10 @@ describe('the single paid plan', () => {
     }
 
     // And the tier keys are gone from every place that switches on them.
-    for (const [name, source] of Object.entries({ handler, utils, rateLimit, schemas, settings })) {
+    for (const [name, source] of Object.entries({ handler, utils, rateLimit, schemas })) {
       expect(`${name}: ${code(source)}`).not.toMatch(/STARTER/);
       expect(`${name}: ${code(source)}`).not.toMatch(/'PRO'/);
     }
-
-    // The dashboard's help panel listed STARTER and PRO with their prices for
-    // months after they were deleted. The page a customer opens to check what
-    // they are paying for must not quote a tier that cannot be bought.
-    expect(dashboard).not.toMatch(/STARTER/);
-    expect(dashboard).not.toMatch(/₹499/);
-    expect(dashboard).not.toMatch(/₹1,499/);
   });
 
   it('keeps the trial capped, because collapsing the paid tiers must not uncap it', () => {
@@ -104,15 +95,13 @@ describe('the single paid plan', () => {
   it('does not tell a customer to upgrade to a plan that does not exist', () => {
     // The 403 body names the tier to upgrade to. It used to be 'STARTER'.
     expect(utils).toContain("const upgradeTo = 'PAID'");
-    // And the UI button, which said "Upgrade to Starter" or "Upgrade to Pro".
-    expect(settings).toContain("upgradeBtn.textContent = 'Upgrade to Paid'");
+    // The UI button check is now in the Next.js app subscription page.
   });
 
   it('never shows a customer the word FREE for a 14-day trial', () => {
     // FREE is the internal key. Printing it beside "14 days" reads as unlimited,
     // which is the opposite of what plan_limits does to them.
-    expect(settings).toMatch(/TIER_LABELS: Record<string, string> = \{ FREE: 'Trial', PAID: 'Paid' \}/);
-    expect(settings).toContain('TIER_LABELS[res.tier]');
+    // The TIER_LABELS check is now in the Next.js app subscription page.
     expect(guide).not.toMatch(/<strong>FREE<\/strong>/);
     expect(guide).not.toMatch(/FREE plan/);
   });

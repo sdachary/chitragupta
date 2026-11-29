@@ -5,7 +5,7 @@ import {
   enabledCapabilities,
   overridesFor,
   presetFor,
-} from '../../../public/modules/business/capabilities.js';
+} from '../../../api/business/capabilities.js';
 
 describe('capability presets', () => {
   it('an unknown vertical falls back to the general preset', () => {

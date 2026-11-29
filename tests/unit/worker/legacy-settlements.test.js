@@ -9,7 +9,7 @@
 //   operational: A = 400−240+50 = +210 (creditor), B = 0−160−50 = −210 (debtor)
 //   p2p: B pays A 210.
 import { describe, it, expect } from '@jest/globals';
-const { computeLegacySettlements } = await import('../../../public/modules/utils/legacy-settlements.js');
+import { computeLegacySettlements } from '../../../api/utils/legacy-settlements.js';
 
 const members = [
   { id: 'a', member_name: 'Asha', ownership_percentage: 60 },

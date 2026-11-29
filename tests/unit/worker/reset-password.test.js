@@ -3,7 +3,7 @@
 // couldn't set a password. The worker now forwards to Better Auth like the
 // recover path does. These drive the real handler with stubbed fetch.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { resetConfirmHandler } from '../../../public/modules/auth/handlers/auth.js';
+import { resetConfirmHandler } from '../../../api/auth/handlers/auth.js';
 
 const json = (v) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } });
 let requests;

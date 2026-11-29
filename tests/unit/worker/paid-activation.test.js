@@ -8,9 +8,9 @@
 // sides, PAID clears trial_end, FREE downgrade renews 14 days) was walked
 // against pgtest cgtest on 2026-10-06; these pin the code half of it.
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import { upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler } from '../../../public/modules/business/handlers/subscription.js';
-import { checkOrgLimit, subscriptionLimitCheck, startOfIstDayIso } from '../../../public/modules/utils/subscription.js';
-import { rbacMiddleware } from '../../../public/modules/middleware/auth.js';
+import { upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler } from '../../../api/business/handlers/subscription.js';
+import { checkOrgLimit, subscriptionLimitCheck, startOfIstDayIso } from '../../../api/utils/subscription.js';
+import { rbacMiddleware } from '../../../api/middleware/auth.js';
 
 const ORG = '8460f7b3-12ea-45aa-9c2e-974d5f55b0c1';
 const env = { SUPABASE_URL: 'http://pgrst', SUPABASE_SERVICE_ROLE_KEY: 'sk-test', SUPABASE_SCHEMA: 'chitragupta' };

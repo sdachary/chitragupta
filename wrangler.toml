@@ -1,13 +1,41 @@
 name = "chitragupta"
-pages_build_output_dir = "dist"
+pages_build_output_dir = "out"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-[vars]
+# Build command: npm run build
+# Build output directory: out
+# Node.js version: 18 or higher
+
+# Set these env vars in Cloudflare Dashboard:
+#   SUPABASE_URL = https://api.vayalabs.in
+#   SUPABASE_SCHEMA = chitragupta
+#   SUPABASE_ANON_KEY = <anon key>
+#   ADMIN_EMAILS = sdachary@gmail.com
+#   NEXT_PUBLIC_CHITRAGUPTA_API_URL = https://chitragupta.vayalabs.in
+#   NEXT_PUBLIC_SUPABASE_URL = https://chitragupta.vayalabs.in
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY = <anon key>
+#   NEXT_PUBLIC_APP_NAME = chitragupta
+
+[env.preview.vars]
+NEXT_PUBLIC_CHITRAGUPTA_API_URL = "https://chitragupta.vayalabs.in"
+NEXT_PUBLIC_SUPABASE_URL = "https://chitragupta.vayalabs.in"
+NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNlbGYtaG9zdGVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NDczOTUsImV4cCI6MTgxODM4MzM5NX0.wnETVZr4EUKloF_4sPufgtvOkmZhFHUW8zHPYsAoAoU"
+SUPABASE_URL = "https://api.vayalabs.in"
+SUPABASE_SCHEMA = "chitragupta"
+ENVIRONMENT = "preview"
+ADMIN_EMAILS = "sdachary@gmail.com"
+NEXT_PUBLIC_APP_NAME = "chitragupta"
+
+[env.production.vars]
+NEXT_PUBLIC_CHITRAGUPTA_API_URL = "https://chitragupta.vayalabs.in"
+NEXT_PUBLIC_SUPABASE_URL = "https://chitragupta.vayalabs.in"
+NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNlbGYtaG9zdGVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NDczOTUsImV4cCI6MTgxODM4MzM5NX0.wnETVZr4EUKloF_4sPufgtvOkmZhFHUW8zHPYsAoAoU"
+SUPABASE_URL = "https://api.vayalabs.in"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
-SUPABASE_URL = "https://api.vayalabs.in"
-SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNlbGYtaG9zdGVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NDczOTUsImV4cCI6MTgxODM4MzM5NX0.wnETVZr4EUKloF_4sPufgtvOkmZhFHUW8zHPYsAoAoU"
+ADMIN_EMAILS = "sdachary@gmail.com"
+NEXT_PUBLIC_APP_NAME = "chitragupta"
 
 # KV namespace bindings — set in Cloudflare Pages Dashboard:
 #   Settings → Functions → KV namespace bindings

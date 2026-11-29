@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from '@jest/globals'
-import { betterAuthForgetPassword, betterAuthFetch } from '../../../public/modules/auth/handlers/better-auth.js'
+import { betterAuthForgetPassword, betterAuthFetch } from '../../../api/auth/handlers/better-auth.js'
 
 describe('server-side Better-Auth calls', () => {
   it('always carries chitragupta app context', async () => {

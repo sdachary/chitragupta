@@ -6,8 +6,8 @@ import {
   form26QCsv,
   ANNEXURE_A_FIELDS,
   ANNEXURE_B_FIELDS,
-} from '../../../public/modules/utils/form26q.js';
-import { quarterDates, fyLabel, panFromGstin } from '../../../public/modules/utils/tax.js';
+} from '../../../api/utils/form26q.js';
+import { quarterDates, fyLabel, panFromGstin } from '../../../api/utils/tax.js';
 
 const FY = 2025; // FY 2025-26
 

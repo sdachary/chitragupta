@@ -2,19 +2,20 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Visual Regression - Dashboard', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/dashboard.html');
+    // Mock authentication if needed
+    await page.goto('/dashboard');
   });
 
   test('stat cards', async ({ page }) => {
     await expect(page.locator('.stats-grid')).toHaveScreenshot('stats-grid.png');
   });
 
-  test('chart cards', async ({ page }) => {
+  test('chart card', async ({ page }) => {
     await expect(page.locator('.chart-card').first()).toHaveScreenshot('chart-card.png');
   });
 
-  test('transaction list', async ({ page }) => {
-    await expect(page.locator('.transaction-list')).toHaveScreenshot('transaction-list.png');
+  test('attention card', async ({ page }) => {
+    await expect(page.locator('.card').filter({ hasText: 'Attention' })).toHaveScreenshot('attention-card.png');
   });
 
   test('full dashboard', async ({ page }) => {
