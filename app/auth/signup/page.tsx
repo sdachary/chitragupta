@@ -4,7 +4,6 @@ export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import * as z from 'zod'
@@ -42,7 +41,6 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const supabase = createClient()
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -67,61 +65,42 @@ export default function SignupPage() {
     setLoading(true)
     setError(null)
 
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email: values.email,
-      password: values.password,
-      options: {
-        data: {
-          shop_name: values.shopName,
-          owner_name: values.ownerName,
-        },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    })
+    try {
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: values.email,
+          password: values.password,
+          fullName: values.ownerName,
+          businessName: values.shopName,
+          dateOfBirth: values.dob,
+        }),
+      })
 
-    if (authError) {
-      if (authError.message?.toLowerCase().includes('already registered') || authError.message?.toLowerCase().includes('already exists')) {
-        router.push(`/auth/login?email=${encodeURIComponent(values.email)}&linking=true`)
+      const data = await res.json()
+
+      if (!res.ok) {
+        if (res.status === 409 || data.error?.message?.toLowerCase().includes('already registered') || data.error?.message?.toLowerCase().includes('already exists')) {
+          router.push(`/auth/login?email=${encodeURIComponent(values.email)}&linking=true`)
+          return
+        }
+        setError(data.error?.message || 'Signup failed')
+        setLoading(false)
         return
       }
-      setError(authError.message)
-      setLoading(false)
-      return
-    }
 
-    if (authData.user) {
-      setCachedProfile({ owner_name: values.ownerName, shop_name: values.shopName })
-      try {
-        // id is a generated uuid now; the auth provider's identifier goes in
-        // auth_user_id. Upserting on auth_user_id makes a repeated signup with
-        // the same account update the existing merchant instead of failing on
-        // the uuid primary key.
-        await supabase.from('merchant_profile').upsert({
-          auth_user_id: authData.user.id,
-          owner_name: values.ownerName,
-          shop_name: values.shopName,
-          email: values.email,
-          date_of_birth: values.dob,
-        }, { onConflict: 'auth_user_id' })
-        // Server-side consent (timestamps, version, IP/UA, audit). Failures
-        // only warn — the user is already registered; evidence backfills later.
-        const consentRes = await fetch('/api/consent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            features: ['profile_storage', 'invoice_data', 'email_updates', 'customer_data'],
-            granted: true,
-          }),
-        })
-        if (!consentRes.ok) console.warn('[signup] Consent record request failed:', consentRes.status)
-      } catch (e) {
-        console.warn('[signup] Consent record insert failed:', e)
+      if (data.userId) {
+        setCachedProfile({ owner_name: values.ownerName, shop_name: values.shopName })
+
+        redirectTimerRef.current = setTimeout(() => {
+          router.push('/dashboard')
+          router.refresh()
+        }, 2000)
       }
-
-      redirectTimerRef.current = setTimeout(() => {
-        router.push('/dashboard')
-        router.refresh()
-      }, 2000)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Signup failed')
+      setLoading(false)
     }
   }
 
