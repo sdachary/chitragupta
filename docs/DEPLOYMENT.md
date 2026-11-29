@@ -37,7 +37,11 @@ Bindings are configured in the Cloudflare Pages dashboard (Functions → KV name
 | Binding | Purpose |
 |---------|---------|
 | `AUTH_KEYS` | Sync key storage (HMAC, 30-day rotation) |
-| `CACHE` | Rate limiting + caching |
+| `CACHE` | Response cache (`modules/utils/cache-service.js`) |
+
+> Rate limiting does **not** use KV. It is a per-isolate in-memory fixed
+> window (`modules/middleware/rate-limit.js`): the free KV tier allows 1,000
+> writes a day, which a rate limiter exhausts on its own.
 
 ---
 
@@ -61,17 +65,31 @@ npm run deploy
 wrangler pages deploy dist --branch=staging
 ```
 
+The preview environment points at the **dev** database
+(`SUPABASE_URL=https://api.vayalabs.in/dev`), not at live. See
+[ENVIRONMENTS.md](./ENVIRONMENTS.md).
+
 ---
 
 ## Database Migrations
 
-```bash
-# Push schema changes to Supabase
-supabase db push
+Migrations live in `supabase/migrations/` and are applied by hand, in order,
+against the live database:
 
-# Or apply manually
-psql "postgresql://..." -f migrations/001_complete_schema.sql
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/<file>.sql
 ```
+
+Each file carries its own verification block. After applying one to live,
+regenerate the schema of record and rebuild dev:
+
+```bash
+./supabase/dump-schema.sh   # runs where pg_dump can reach the database
+./scripts/dev-reset.sh      # rebuilds the dev database from it
+```
+
+See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
+[ENVIRONMENTS.md](./ENVIRONMENTS.md).
 
 ---
 

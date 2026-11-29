@@ -6,6 +6,12 @@ safe, but there is nothing left to do here.
 
 Backup taken immediately before: `oradb:/var/backups/postgres/pre-tiermig-20261005042705.dump`.
 
+> **Superseded 2026-11-29** by `supabase/migrations/20261129001_consolidate_foundation.sql`.
+> The trial is still 14 days, but the cap is now **25 records a day and 2 members**
+> (`plan_limits.max_transactions_per_day`, renamed from `max_transactions`), the
+> paid price is **₹999 / ₹9,999**, and `seller_config` holds the seller of record.
+> The blocks below are the 2026-10-05 record and are not to be re-run.
+
 ## What is applied
 
 | | Before | After |
@@ -16,7 +22,7 @@ Backup taken immediately before: `oradb:/var/backups/postgres/pre-tiermig-202610
 | Bepara policies on RLS tables | 45 | 53 |
 | Bepara admin RPCs reachable by `PUBLIC` | 3 | 0 |
 | Chitragupta `businesses.trial_end` | column absent | present, 5 orgs populated |
-| Chitragupta paid price | no `PAID` row (₹499/₹1,499) | ₹999 / ₹9,990 |
+| Chitragupta paid price | no `PAID` row (₹499/₹1,499) | ₹999 / ₹9,999 (was ₹9,990 until 2026-11-29) |
 
 Chitragupta's 5 organizations all sit on `FREE` with `trial_end = 2026-10-19`. They
 are test accounts, and the migration grants a fresh 14 days rather than back-dating
@@ -156,7 +162,7 @@ UPDATE public.businesses SET trial_end = NULL
  WHERE COALESCE(subscription_tier, 'FREE') <> 'FREE';
 
 COMMENT ON COLUMN public.businesses.trial_end IS
-  'End of the free trial. NULL means no trial window (paid tiers). Ends at this instant OR at plan_limits.max_transactions for FREE, whichever comes first.';
+  'End of the free trial. NULL means no trial window (paid tiers). Ends at this instant OR at plan_limits.max_transactions_per_day for FREE, whichever comes first.';
 
 COMMIT;
 SQL
