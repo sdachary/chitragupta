@@ -28,3 +28,10 @@ keys.json
 # Test artifacts
 playwright-report/
 test-results/
+
+# Phase 4 agent scratch (issue drafts, per-task notes, audit dumps)
+/cq[0-9]*.md
+/dep[0-9]*.md
+/test[0-9]*.md
+/issue-*.md
+.security-audit/
