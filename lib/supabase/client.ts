@@ -1,7 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr'
 import { authClient } from '@/lib/better-auth/client'
 
-const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'bepara'
+const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'chitragupta'
 
 interface BAUser {
   id: string
@@ -60,7 +60,7 @@ function createLazyClient() {
         supabaseUrl,
         supabaseAnonKey,
         {
-          db: { schema: 'bepara' },
+          db: { schema: 'chitragupta' },
           global: {
             fetch: async (input: URL | RequestInfo, init?: RequestInit) => {
               const req = new Request(input, init)

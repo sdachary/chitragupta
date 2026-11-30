@@ -75,9 +75,9 @@ export default {
     }
 
     // Auth Hub Discovery & API
-    // /openapi.json is the API spec. It sits outside /api/*, and without this
-    // the SPA fallback answers it with index.html instead of the spec.
-    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/') || url.pathname === '/openapi.json') {
+    // /openapi.json, /docs, /scalar are API docs. They sit outside /api/*, and without this
+    // the SPA fallback answers them with index.html instead of the spec/docs.
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/') || url.pathname === '/openapi.json' || url.pathname === '/docs' || url.pathname === '/scalar') {
       return app.fetch(request, env, ctx);
     }
 

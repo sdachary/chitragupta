@@ -203,7 +203,7 @@ function ToastViewport() {
    ------------------------------------------------------------------ */
 
 interface RetryableErrorProps {
-  children: (retry: () => void) => React.ReactNode
+  children: (actions: { retry: () => void; onError: (err: Error) => void }) => React.ReactNode
   fallback?: React.ReactNode
   onError?: (error: Error) => void
 }
@@ -224,7 +224,7 @@ export function RetryableError({ children, fallback, onError }: RetryableErrorPr
       type: 'error',
       action: { label: 'Retry', onClick: retry }
     })
-  }, [onError, toast])
+  }, [onError, toast, retry])
 
   if (error) {
     return fallback || (
@@ -244,7 +244,7 @@ export function RetryableError({ children, fallback, onError }: RetryableErrorPr
     )
   }
 
-  return <>{children(retry)}</>
+  return <>{children({ retry, onError: handleError })}</>
 }
 
 /* ------------------------------------------------------------------

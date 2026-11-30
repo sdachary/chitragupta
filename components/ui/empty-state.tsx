@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Package, Receipt, BarChart3, FileText, Search, AlertCircle, CheckCircle, Mail, AlertTriangle } from 'lucide-react'
+import { Package, FileText } from 'lucide-react'
 
 /* ============================================================
    EMPTY STATE — DESIGN.md §4.5
@@ -16,18 +16,6 @@ interface EmptyStateProps {
   action?: ReactNode
   variant?: 'default' | 'inline' | 'card'
   size?: 'sm' | 'md' | 'lg'
-}
-
-const iconMap: Record<string, ComponentType<{ className?: string }>> = {
-  Package,
-  Receipt,
-  BarChart3,
-  FileText,
-  Search,
-  AlertCircle,
-  CheckCircle,
-  Mail,
-  AlertTriangle,
 }
 
 /* Default: centered, full-width (for page sections) */

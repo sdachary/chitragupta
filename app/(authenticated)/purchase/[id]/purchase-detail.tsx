@@ -54,7 +54,7 @@ export default function PurchaseDetail({ idPromise }: { idPromise: Promise<{ id:
   const [id, setId] = useState<string | null>(null)
 
   useEffect(() => {
-    idPromise.then(({ id }) => setId(id)).catch(err => { console.error(err); setError('Failed to resolve ID') })
+    idPromise.then(({ id }) => setId(id)).catch(err => { if (process.env.NODE_ENV !== 'production') console.error(err); setError('Failed to resolve ID') })
   }, [idPromise])
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export default function PurchaseDetail({ idPromise }: { idPromise: Promise<{ id:
         if (fetchError) throw fetchError
         setPurchase(data as PurchaseTransaction)
       } catch (err) {
-        console.error('Failed to fetch purchase:', err)
+        if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch purchase:', err)
         setError(err instanceof Error ? err.message : 'Failed to load purchase details')
       } finally {
         setLoading(false)

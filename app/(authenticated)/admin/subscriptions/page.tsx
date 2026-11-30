@@ -110,7 +110,9 @@ export default function AdminSubscriptionsPage() {
       if (error) throw error
       setMerchants(data || [])
     } catch (error) {
-      console.error('Failed to fetch merchants:', error)
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('Failed to fetch merchants:', error)
+      }
       toast.error('Failed to load merchant subscriptions')
     } finally {
       setLoading(false)
@@ -128,7 +130,9 @@ export default function AdminSubscriptionsPage() {
       toast.success('Subscription updated')
       fetchMerchants()
     } catch (err) {
-      console.error('Failed to update subscription:', err)
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('Failed to update subscription:', err)
+      }
       toast.error('Failed to update subscription')
     }
   }
@@ -172,7 +176,9 @@ export default function AdminSubscriptionsPage() {
       if (error) throw error
       setPendingOrders(data || [])
     } catch (err) {
-      console.error('Failed to load pending payments:', err)
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('Failed to load pending payments:', err)
+      }
     }
   }
 
@@ -193,7 +199,9 @@ export default function AdminSubscriptionsPage() {
       await fetchPendingOrders()
       await fetchMerchants()
     } catch (err) {
-      console.error('Failed to confirm payment:', err)
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('Failed to confirm payment:', err)
+      }
       toast.error(err instanceof Error ? err.message : 'Failed to confirm payment')
     }
   }

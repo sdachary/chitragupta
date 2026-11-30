@@ -46,3 +46,11 @@ export function validationErrorResponse(c, zodErrors) {
     timestamp: timestamp(),
   }, 400);
 }
+
+export function successResponse(c, data, status = 200) {
+  return c.json({
+    success: true,
+    data,
+    timestamp: timestamp(),
+  }, status);
+}

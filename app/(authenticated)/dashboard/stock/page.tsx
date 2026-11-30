@@ -535,7 +535,7 @@ export default function StockPage() {
       try {
         await refreshStock()
       } catch (error) {
-        console.error('Failed to fetch stock:', error)
+        if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch stock:', error)
       } finally {
         setLoading(false)
       }

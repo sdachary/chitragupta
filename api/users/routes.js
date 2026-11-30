@@ -6,6 +6,12 @@ import {
   disable2faHandler,
   get2faStatusHandler,
 } from './handlers/two-factor.js';
+import {
+  sendPhoneOTPHandler,
+  verifyPhoneOTPHandler,
+  getPhoneStatusHandler,
+  removePhoneHandler,
+} from './handlers/phone-otp.js';
 import { getReconciliationHandler } from './handlers/reconciliation.js';
 import {
   createBudgetHandler,
@@ -46,6 +52,12 @@ export function registerUserRoutes(app) {
   app.post('/api/v1/auth/2fa/verify', authMiddleware, verify2faHandler);
   app.post('/api/v1/auth/2fa/disable', authMiddleware, disable2faHandler);
   app.get('/api/v1/auth/2fa/status', authMiddleware, get2faStatusHandler);
+
+  // Phone OTP routes
+  app.post('/api/v1/auth/phone/send', authMiddleware, sendPhoneOTPHandler);
+  app.post('/api/v1/auth/phone/verify', authMiddleware, verifyPhoneOTPHandler);
+  app.get('/api/v1/auth/phone/status', authMiddleware, getPhoneStatusHandler);
+  app.delete('/api/v1/auth/phone', authMiddleware, removePhoneHandler);
 
   app.get('/api/v1/organizations/:org_id/reconciliation', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getReconciliationHandler);
 

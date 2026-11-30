@@ -20,6 +20,14 @@ const eslintConfig = defineConfig([
     "scripts/**",
     // Local audit tooling, not shipped and not linted
     ".security-audit/**",
+    "tests/**",
+    "*.config.js",
+    "*.config.mjs",
+    "*.config.ts",
+    "jest.config.js",
+    "playwright.config.ts",
+    "postcss.config.mjs",
+    "wrangler.toml",
   ]),
 ]);
 

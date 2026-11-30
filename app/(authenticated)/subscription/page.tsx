@@ -147,7 +147,7 @@ export default function SubscriptionPage() {
             const sub = await subRes.json()
             if (sub.can_access !== undefined) window.location.reload()
           } catch (err) {
-            console.error('Payment verification failed:', err)
+            if (process.env.NODE_ENV !== 'production') console.error('Payment verification failed:', err)
             toast.error('Payment verification failed. Please contact support.')
           }
         },

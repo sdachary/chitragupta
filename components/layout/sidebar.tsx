@@ -46,7 +46,7 @@ export function Sidebar({ items, open, onClose, onSignOut }: SidebarProps) {
         <div className="flex h-16 items-center justify-center lg:justify-center lg:group-hover/sidebar:justify-start lg:group-hover/sidebar:px-6 border-b border-sidebar-border/50 transition-all px-0">
           <Link href="/dashboard" className="flex items-center gap-3 px-2">
             <BrandMark className="h-8 w-8" />
-            <h1 className="font-heading text-lg font-bold tracking-tight text-sidebar-foreground transition-[max-width,opacity] duration-200 delay-150 lg:opacity-0 lg:max-w-0 lg:group-hover/sidebar:opacity-100 lg:group-hover/sidebar:max-w-[200px]">Bepara</h1>
+            <h1 className="font-heading text-lg font-bold tracking-tight text-sidebar-foreground transition-[max-width,opacity] duration-200 delay-150 lg:opacity-0 lg:max-w-0 lg:group-hover/sidebar:opacity-100 lg:group-hover/sidebar:max-w-[200px]">Chitragupta</h1>
           </Link>
         </div>
 

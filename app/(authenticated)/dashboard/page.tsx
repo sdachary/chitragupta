@@ -122,7 +122,9 @@ export default function DashboardPage() {
         // tenant key once rather than passing the auth id into every filter.
         const merchantId = await getMerchantId()
         if (!merchantId) {
-          console.error('[dashboard] could not resolve merchant uuid')
+          if (process.env.NODE_ENV !== 'production') {
+            console.error('[dashboard] could not resolve merchant uuid')
+          }
           return
         }
 
@@ -176,7 +178,9 @@ export default function DashboardPage() {
           pendingIrnCount: irnResult.count || 0
         })
       } catch (error) {
-        console.error('Failed to fetch dashboard data:', error)
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('Failed to fetch dashboard data:', error)
+        }
       } finally {
         setLoading(false)
       }
