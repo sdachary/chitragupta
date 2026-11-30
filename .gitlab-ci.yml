@@ -1,0 +1,45 @@
+# GitLab CI — mirrors GitHub Actions CI-full.yml check job
+# Run: `gitlab-runner execute` or push to GitLab to trigger
+
+stages:
+  - test
+  - build
+  - deploy
+
+# Node.js 22 — same as GitHub Actions
+variables:
+  NODE_VERSION: "22"
+  CI_NODE_OPTIONS: "--experimental-vm-modules"
+
+# ============================================================
+# TEST — lint, unit tests, contrast audit
+# ============================================================
+test:
+  stage: test
+  image: node:${NODE_VERSION}
+  script:
+    - npm ci
+    - npm run lint
+    - npm run test:unit
+
+# ============================================================
+# BUILD — Next.js + esbuild worker
+# ============================================================
+build:
+  stage: build
+  image: node:${NODE_VERSION}
+  script:
+    - npm run build
+
+# ============================================================
+# DEPLOY — Cloudflare Pages (same project, same domain)
+# Manual so you review before promoting
+# ============================================================
+deploy:
+  stage: deploy
+  image: cloudflare/wrangler:${NODE_VERSION}
+  script:
+    - npx wrangler pages deploy dist --project-name chitragultra
+  when: manual
+  environment:
+    name: production
