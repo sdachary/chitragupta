@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input'
 import { PageHeader } from '@/components/ui/page-header'
 import { toast } from 'sonner'
 
+type TwoFactorStatus = { enabled: boolean; secret: string | null; qr_code: string | null }
+
 export default function TwoFactorPage() {
   const router = useRouter()
   const supabase = createClient()
@@ -24,7 +26,7 @@ export default function TwoFactorPage() {
 
   const fetchStatus = useCallback(async () => {
     try {
-      const data = await api.get('/users/2fa/status')
+      const data = await api.get<TwoFactorStatus>('/users/2fa/status')
       setStatus(data.enabled ? 'enabled' : 'disabled')
       if (data.secret && !data.enabled) {
         setSecret(data.secret)
@@ -40,7 +42,7 @@ export default function TwoFactorPage() {
     let cancelled = false
     async function load() {
       try {
-        const data = await api.get('/users/2fa/status')
+        const data = await api.get<TwoFactorStatus>('/users/2fa/status')
         if (!cancelled) {
           setStatus(data.enabled ? 'enabled' : 'disabled')
           if (data.secret && !data.enabled) {
@@ -61,7 +63,7 @@ export default function TwoFactorPage() {
 
   async function handleSetup() {
     try {
-      const data = await api.post('/users/2fa/setup')
+      const data = await api.post<TwoFactorStatus>('/users/2fa/setup')
       setSecret(data.secret)
       setQrCode(data.qr_code)
       setStatus('disabled')
@@ -226,7 +228,7 @@ export default function TwoFactorPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4 text-sm text-muted-foreground">
-                  <p><strong>Step 1:</strong> Click "Begin Setup" to generate a secret key.</p>
+                  <p><strong>Step 1:</strong> Click &quot;Begin Setup&quot; to generate a secret key.</p>
                   <p><strong>Step 2:</strong> Scan the QR code with your authenticator app.</p>
                   <p><strong>Step 3:</strong> Enter the 6-digit code to verify and enable.</p>
                 </div>
