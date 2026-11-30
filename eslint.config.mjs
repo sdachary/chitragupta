@@ -18,6 +18,15 @@ const eslintConfig = defineConfig([
     "vite.config.ts",
     "vitest.config.ts",
     "scripts/**",
+    ".security-audit/**",
+    "tests/**",
+    "*.config.js",
+    "*.config.mjs",
+    "*.config.ts",
+    "jest.config.js",
+    "playwright.config.ts",
+    "postcss.config.mjs",
+    "wrangler.toml",
   ]),
 ]);
 

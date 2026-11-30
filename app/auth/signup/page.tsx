@@ -122,33 +122,34 @@ export default function SignupPage() {
           <div className="flex justify-center mb-8">
             <Link href="/" className="flex items-center gap-3 group">
               <BrandMark className="h-12 w-12" />
-              <h1 className="font-heading text-3xl font-bold tracking-tight text-foreground">Bepara</h1>
+              <h1 className="font-heading text-3xl font-bold tracking-tight text-foreground">Chitragupta</h1>
             </Link>
           </div>
 
-          <Card className="border border-border rounded-lg overflow-hidden bg-card">
+          <Card className="border border-border rounded-xl overflow-hidden bg-card">
             <CardHeader className="space-y-3 p-8">
               <CardTitle className="font-heading text-2xl font-bold tracking-tight text-foreground">Create merchant account</CardTitle>
               <CardDescription className="text-muted-foreground text-sm leading-relaxed">
-                Add your shop and start billing. Takes about two minutes.
+                Add your business and start billing. Takes about two minutes.
               </CardDescription>
             </CardHeader>
             <CardContent className="px-8 pb-8">
               <Form {...form}>
                 <form onSubmit={(e) => { e.preventDefault(); form.handleSubmit(onSubmit)(e) }} className="space-y-5">
-                  <div className="grid grid-cols-2 gap-4">
+                  {/* Shop Name and Owner Name side-by-side */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <FormField
                       control={form.control}
                       name="shopName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-foreground/90 font-medium text-xs uppercase tracking-wider">Shop Name</FormLabel>
+                          <FormLabel className="text-foreground/90 font-medium text-xs uppercase tracking-wider">Business Name</FormLabel>
                           <FormControl>
                             <IconInput
                               id="shopName"
                               icon={Store}
-                              placeholder="Retail Co."
-                              className="h-11 rounded-md border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
+                              placeholder="Radha Jewellers"
+                              className="h-11 rounded-xl border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
                               {...field}
                             />
                           </FormControl>
@@ -166,8 +167,8 @@ export default function SignupPage() {
                             <IconInput
                               id="ownerName"
                               icon={User}
-                              placeholder="John Doe"
-                              className="h-11 rounded-md border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
+                              placeholder="Deepak Achary"
+                              className="h-11 rounded-xl border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
                               {...field}
                             />
                           </FormControl>
@@ -177,53 +178,56 @@ export default function SignupPage() {
                     />
                   </div>
 
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-foreground/90 font-medium text-xs uppercase tracking-wider">Email Address</FormLabel>
-                        <FormControl>
-                            <IconInput
-                              id="email"
-                              icon={Mail}
-                              type="email"
-                              placeholder="name@business.com"
-                            className="h-11 rounded-md border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage className="text-[10px]" />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-foreground/90 font-medium text-xs uppercase tracking-wider">Password</FormLabel>
-                        <FormControl>
-                          <div className="relative">
-                            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                              id="password"
-                              type={showPassword ? "text" : "password"}
-                              placeholder="••••••••"
-                              className="h-11 pl-10 pr-10 rounded-md border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
+                  {/* Email and Password side-by-side */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <FormField
+                      control={form.control}
+                      name="email"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-foreground/90 font-medium text-xs uppercase tracking-wider">Email Address</FormLabel>
+                          <FormControl>
+                              <IconInput
+                                id="email"
+                                icon={Mail}
+                                type="email"
+                                placeholder="name@business.com"
+                              className="h-11 rounded-xl border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
                               {...field}
                             />
-                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            </button>
-                          </div>
-                        </FormControl>
-                        <FormMessage className="text-[10px]" />
-                      </FormItem>
-                    )}
-                  />
+                          </FormControl>
+                          <FormMessage className="text-[10px]" />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="password"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-foreground/90 font-medium text-xs uppercase tracking-wider">Password</FormLabel>
+                          <FormControl>
+                            <div className="relative">
+                              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                              <Input
+                                id="password"
+                                type={showPassword ? "text" : "password"}
+                                placeholder="••••••••"
+                                className="h-11 pl-10 pr-10 rounded-xl border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
+                                {...field}
+                              />
+                              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                              </button>
+                            </div>
+                          </FormControl>
+                          <FormMessage className="text-[10px]" />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
 
+                  {/* Date of Birth - full width */}
                   <FormField
                     control={form.control}
                     name="dob"
@@ -235,7 +239,7 @@ export default function SignupPage() {
                             id="dob"
                             type="date"
                             max={new Date().toISOString().split('T')[0]}
-                            className="h-11 rounded-md border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
+                            className="h-11 rounded-xl border-border bg-transparent focus-visible:ring-ring/30 focus-visible:border-primary transition-all"
                             {...field}
                           />
                         </FormControl>
@@ -244,12 +248,13 @@ export default function SignupPage() {
                     )}
                   />
 
+                  {/* Consent - full width */}
                   <FormField
                     control={form.control}
                     name="consent"
                     render={({ field }) => (
                       <FormItem>
-                          <div className="flex items-start gap-3 rounded-md bg-muted/30 border border-border p-4">
+                          <div className="flex items-start gap-3 rounded-xl bg-muted/30 border border-border p-4">
                           <FormControl>
                             <input
                               id="consent"
@@ -281,7 +286,7 @@ export default function SignupPage() {
                     </motion.div>
                   )}
 
-                  <Button type="submit" size="lg" className="w-full h-11 rounded-md font-semibold transition-all" disabled={loading}>
+                  <Button type="submit" size="lg" className="w-full h-11 rounded-xl font-semibold transition-all" disabled={loading}>
                     {loading ? (
                       <Loader2 className="h-5 w-5 animate-spin" />
                     ) : (
@@ -304,7 +309,7 @@ export default function SignupPage() {
           </Card>
           
           <div className="mt-8 flex items-center justify-center text-muted-foreground/60">
-            <p className="text-xs font-semibold uppercase tracking-widest">GST billing for Indian merchants</p>
+            <p className="text-xs font-semibold uppercase tracking-widest">GST billing & inventory for Indian merchants</p>
           </div>
         </motion.div>
       </div>

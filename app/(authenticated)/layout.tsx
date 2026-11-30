@@ -22,11 +22,16 @@ import {
   Shield,
   Database,
   LogOut,
+  Calendar,
+  Upload,
+  ClipboardList,
+  FileCheck2,
+  Smartphone,
 } from 'lucide-react'
 import { cn, getCachedProfile, setCachedProfile } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
-import { api, fetchUserWorkspaces, selectFirstWorkspace, getOrgId, setOrgId } from '@/lib/api-client'
+import { fetchUserWorkspaces, selectFirstWorkspace, getOrgId, setOrgId } from '@/lib/api-client'
 import { motion, useScroll } from 'framer-motion'
 import { Toaster } from '@/components/ui/sonner'
 import OnboardingWizard from '@/components/onboarding-wizard'
@@ -81,6 +86,9 @@ function DashboardLayoutInner({
     { name: 'Parties', href: '/parties', icon: Users },
     { name: 'Stock', href: '/dashboard/stock', icon: Package },
     { name: 'Reports', href: '/reports', icon: BarChart3 },
+    { name: 'Scheduled Reports', href: '/reports/scheduled', icon: Calendar },
+    { name: 'Approvals', href: '/approvals', icon: ClipboardList },
+    { name: 'Compliance', href: '/compliance', icon: FileCheck2 },
     { name: 'Subscription', href: '/subscription', icon: CreditCard },
     ...(profile?.is_admin ? [{ name: 'Admin', href: '/admin/subscriptions', icon: Shield }] : []),
   ]
@@ -89,6 +97,8 @@ function DashboardLayoutInner({
     ...sidebarItems,
     { name: 'Settings', href: '/settings', icon: User },
     { name: 'Backup & Export', href: '/settings/backup', icon: Database },
+    { name: 'CSV Import', href: '/settings/csv-import', icon: Upload },
+    { name: 'Phone OTP', href: '/settings/phone-otp', icon: Smartphone },
   ]
 
   const filteredSearch = searchQuery
@@ -112,7 +122,9 @@ function DashboardLayoutInner({
         .maybeSingle()
 
       if (!userData) {
-        console.warn('User not found in users table')
+        if (process.env.NODE_ENV !== 'production') {
+          console.warn('User not found in users table')
+        }
         const cached = getCachedProfile()
         if (cached) setProfile(cached)
         return
@@ -138,7 +150,6 @@ function DashboardLayoutInner({
           try {
             const { data: { session } } = await supabase.auth.getSession()
             if (session?.access_token) {
-              const caps = await api.get('/capabilities')
               // isAdmin is derived from role or env allowlist in chitragupta
               const isAdmin = membership.role === 'OWNER' || membership.role === 'ADMIN'
               setProfile({
@@ -172,7 +183,9 @@ function DashboardLayoutInner({
         if (cached) setProfile(cached)
       }
     } catch (error) {
-      console.error('Failed to fetch profile:', error)
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('Failed to fetch profile:', error)
+      }
       const cached = getCachedProfile()
       if (cached) setProfile(cached)
     }

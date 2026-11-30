@@ -92,7 +92,7 @@ export default function PartyDetailClient() {
           setSales([])
         }
       } catch (error) {
-        console.error('Failed to fetch party:', error)
+        if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch party:', error)
         toast.error('Failed to load party details')
       } finally {
         setFetchLoading(false)

@@ -134,7 +134,7 @@ export default function ReportsPage() {
         setPurchases(purchasesRes.data || [])
         setProfile(profileRes.data || null)
       } catch (error) {
-        console.error('Failed to fetch reports:', error)
+        if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch reports:', error)
       } finally {
         setLoading(false)
       }

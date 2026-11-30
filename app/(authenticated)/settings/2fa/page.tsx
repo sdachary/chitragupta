@@ -1,19 +1,27 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { api } from '@/lib/api-client'
-import { Loader2, Shield, ShieldCheck, ShieldAlert, Key, Copy, CheckCircle, AlertCircle } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import Image from 'next/image'
+import { fetchWithAuthJson } from '@/lib/api-client'
+import { Loader2, Shield, ShieldCheck, ShieldAlert, Copy, CheckCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { PageHeader } from '@/components/ui/page-header'
 import { toast } from 'sonner'
 
+interface TwoFAStatus {
+  enabled: boolean
+  secret?: string
+  qr_code?: string
+}
+
+interface TwoFASetupResponse {
+  secret: string
+  qr_code: string
+}
+
 export default function TwoFactorPage() {
-  const router = useRouter()
-  const supabase = createClient()
   const [status, setStatus] = useState<'loading' | 'enabled' | 'disabled'>('loading')
   const [secret, setSecret] = useState<string | null>(null)
   const [qrCode, setQrCode] = useState<string | null>(null)
@@ -22,35 +30,21 @@ export default function TwoFactorPage() {
   const [disableLoading, setDisableLoading] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const fetchStatus = useCallback(async () => {
-    try {
-      const data = await api.get('/users/2fa/status')
-      setStatus(data.enabled ? 'enabled' : 'disabled')
-      if (data.secret && !data.enabled) {
-        setSecret(data.secret)
-        setQrCode(data.qr_code)
-      }
-    } catch (err) {
-      console.error('Failed to fetch 2FA status:', err)
-      toast.error('Failed to load 2FA status')
-    }
-  }, [])
-
   useEffect(() => {
     let cancelled = false
     async function load() {
       try {
-        const data = await api.get('/users/2fa/status')
+        const json = await fetchWithAuthJson<TwoFAStatus>('/api/v1/auth/2fa/status')
         if (!cancelled) {
-          setStatus(data.enabled ? 'enabled' : 'disabled')
-          if (data.secret && !data.enabled) {
-            setSecret(data.secret)
-            setQrCode(data.qr_code)
+          setStatus(json.enabled ? 'enabled' : 'disabled')
+          if (json.secret && !json.enabled) {
+            setSecret(json.secret)
+            setQrCode(json.qr_code ?? null)
           }
         }
       } catch (err) {
         if (!cancelled) {
-          console.error('Failed to fetch 2FA status:', err)
+          if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch 2FA status:', err)
           toast.error('Failed to load 2FA status')
         }
       }
@@ -61,13 +55,15 @@ export default function TwoFactorPage() {
 
   async function handleSetup() {
     try {
-      const data = await api.post('/users/2fa/setup')
+      const data = await fetchWithAuthJson<TwoFASetupResponse>('/api/v1/auth/2fa/setup', {
+        method: 'POST',
+      })
       setSecret(data.secret)
       setQrCode(data.qr_code)
       setStatus('disabled')
       toast.success('2FA setup initiated. Scan the QR code with your authenticator app.')
     } catch (err) {
-      console.error('Failed to setup 2FA:', err)
+      if (process.env.NODE_ENV !== 'production') console.error('Failed to setup 2FA:', err)
       toast.error(err instanceof Error ? err.message : 'Failed to setup 2FA')
     }
   }
@@ -79,14 +75,17 @@ export default function TwoFactorPage() {
     }
     setVerifyLoading(true)
     try {
-      await api.post('/users/2fa/verify', { otp })
+      await fetchWithAuthJson('/api/v1/auth/2fa/verify', {
+        method: 'POST',
+        body: JSON.stringify({ otp }),
+      })
       setStatus('enabled')
       setSecret(null)
       setQrCode(null)
       setOtp('')
       toast.success('2FA enabled successfully!')
     } catch (err) {
-      console.error('Failed to verify 2FA:', err)
+      if (process.env.NODE_ENV !== 'production') console.error('Failed to verify 2FA:', err)
       toast.error(err instanceof Error ? err.message : 'Invalid code. Please try again.')
     } finally {
       setVerifyLoading(false)
@@ -96,11 +95,13 @@ export default function TwoFactorPage() {
   async function handleDisable() {
     setDisableLoading(true)
     try {
-      await api.post('/users/2fa/disable')
+      await fetchWithAuthJson('/api/v1/auth/2fa/disable', {
+        method: 'POST',
+      })
       setStatus('disabled')
       toast.success('2FA disabled')
     } catch (err) {
-      console.error('Failed to disable 2FA:', err)
+      if (process.env.NODE_ENV !== 'production') console.error('Failed to disable 2FA:', err)
       toast.error(err instanceof Error ? err.message : 'Failed to disable 2FA')
     } finally {
       setDisableLoading(false)
@@ -170,7 +171,7 @@ export default function TwoFactorPage() {
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="text-center">
-                  <img src={qrCode} alt="2FA QR Code" className="mx-auto h-64 w-64" />
+                  <Image src={qrCode} alt="2FA QR Code" width={256} height={256} className="mx-auto" />
                 </div>
                 <div className="space-y-4">
                   <div>
@@ -226,7 +227,7 @@ export default function TwoFactorPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4 text-sm text-muted-foreground">
-                  <p><strong>Step 1:</strong> Click "Begin Setup" to generate a secret key.</p>
+                  <p><strong>Step 1:</strong> Click &ldquo;Begin Setup&rdquo; to generate a secret key.</p>
                   <p><strong>Step 2:</strong> Scan the QR code with your authenticator app.</p>
                   <p><strong>Step 3:</strong> Enter the 6-digit code to verify and enable.</p>
                 </div>

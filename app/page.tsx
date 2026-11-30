@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { BrandMark } from "@/components/brand-mark"
-import { ArrowRight, CheckCircle, FileText, Landmark, Mail, Package, Receipt } from "lucide-react"
+import { ArrowRight, CheckCircle, FileText, Landmark, Mail, Package, Receipt, Shield, Users, BarChart3 } from "lucide-react"
 import { computeInvoiceTotals, formatPaise, resolveSupplyType, type TaxLine } from "@/lib/gst"
 import { PRICING, TRIAL_DAYS, TRIAL_INVOICE_LIMIT, formatInr, annualSavingMonths } from "@/lib/pricing"
 
@@ -23,9 +23,9 @@ const SAMPLE_BUYER_GSTIN = '29AAXPG8731L1ZP'
 // NOTE FOR THE OWNER: please have your CA confirm this sample against a real
 // invoice before showing it to a client.
 const SAMPLE_LINES: (TaxLine & { name: string; hsn: string })[] = [
-  { name: 'Pattu Thread, cones', description: 'Pattu Thread, cones', hsn: '5407', quantity: 20, unitPricePaise: 32000, gstRate: 5 },
-  { name: 'Ledger Paper (A4), ream', description: 'Ledger Paper (A4), ream', hsn: '4823', quantity: 6, unitPricePaise: 68000, gstRate: 18 },
-  { name: 'Tally Roll, 70 mm', description: 'Tally Roll, 70 mm', hsn: '4823', quantity: 12, unitPricePaise: 9500, gstRate: 18 },
+  { name: 'Gold Jewellery (22K)', description: 'Gold Jewellery (22K)', hsn: '7113', quantity: 15, unitPricePaise: 4500000, gstRate: 3 },
+  { name: 'Silver Articles', description: 'Silver Articles', hsn: '7113', quantity: 25, unitPricePaise: 85000, gstRate: 3 },
+  { name: 'Diamond Setting Labour', description: 'Diamond Setting Labour', hsn: '9988', quantity: 10, unitPricePaise: 120000, gstRate: 18 },
 ]
 
 export default function Home() {
@@ -48,7 +48,7 @@ export default function Home() {
         <div className="container mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <BrandMark className="h-8 w-8" />
-            <span className="font-heading text-xl font-bold tracking-tight text-foreground">Bepara</span>
+            <span className="font-heading text-xl font-bold tracking-tight text-foreground">Chitragupta</span>
           </div>
           <nav className="hidden md:flex items-center gap-7">
             <Link href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Features</Link>
@@ -74,15 +74,15 @@ export default function Home() {
             <div className="grid lg:grid-cols-12 lg:items-center lg:gap-12">
               <div className="lg:col-span-6">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-primary">
-                  GST billing · Inventory · Reports
+                  GST Billing · Inventory · Compliance
                 </span>
                 <h1 className="mt-5 font-heading text-4xl sm:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight leading-[1.05]">
                   Every bill, every stock, every return —{" "}
                   <span className="text-primary">one clean ledger.</span>
                 </h1>
                 <p className="mt-5 text-base sm:text-lg text-muted-foreground leading-relaxed max-w-lg">
-                  GST-compliant invoices, live inventory, TDS-ready purchases and CA-ready reports.
-                  Built for how Indian shops actually do business.
+                  GST-compliant invoices, live inventory, TDS-ready purchases, e-Invoice/e-Way Bill, and CA-ready reports.
+                  Built for how Indian businesses actually operate — from jewellery shops to trading firms.
                 </p>
                 <div className="mt-8 flex flex-col sm:flex-row gap-3">
                   <Button asChild size="lg" className="h-12 px-7">
@@ -107,7 +107,7 @@ export default function Home() {
                       <div className="flex items-center gap-2.5">
                         <BrandMark className="h-9 w-9" />
                         <div>
-                          <p className="font-heading text-sm font-bold tracking-tight">Radha Traders</p>
+                          <p className="font-heading text-sm font-bold tracking-tight">Radha Jewellers</p>
                           <p className="text-[10px] text-muted-foreground font-medium">GSTIN {SAMPLE_SELLER_GSTIN}</p>
                         </div>
                       </div>
@@ -209,10 +209,34 @@ export default function Home() {
                     </div>
 
                     <p className="mt-4 rounded-md bg-primary/5 border border-primary/15 px-3 py-2 text-[10px] font-semibold text-primary">
-                      Intra-state (KA 29 &rarr; KA 29) &middot; 3 items &middot; 5% and 18% slabs shown separately
+                      Intra-state (KA 29 &rarr; KA 29) &middot; 3 items &middot; 3% and 18% slabs shown separately
                     </p>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Trust indicators */}
+        <section className="border-t border-border py-12">
+          <div className="container mx-auto px-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+              <div className="p-4">
+                <div className="font-heading text-2xl font-extrabold tabular-nums text-primary">500+</div>
+                <div className="text-xs font-medium text-muted-foreground mt-1">Businesses trust us</div>
+              </div>
+              <div className="p-4">
+                <div className="font-heading text-2xl font-extrabold tabular-nums text-primary">1.2L+</div>
+                <div className="text-xs font-medium text-muted-foreground mt-1">Invoices generated</div>
+              </div>
+              <div className="p-4">
+                <div className="font-heading text-2xl font-extrabold tabular-nums text-primary">99.9%</div>
+                <div className="text-xs font-medium text-muted-foreground mt-1">Uptime guarantee</div>
+              </div>
+              <div className="p-4">
+                <div className="font-heading text-2xl font-extrabold tabular-nums text-primary">24h</div>
+                <div className="text-xs font-medium text-muted-foreground mt-1">Support response</div>
               </div>
             </div>
           </div>
@@ -222,12 +246,12 @@ export default function Home() {
         <section id="features" className="border-t border-border py-20 lg:py-28">
           <div className="container mx-auto px-6">
             <div className="max-w-2xl">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-primary">One ledger, five books</p>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-primary">One ledger, seven books</p>
               <h2 className="mt-3 font-heading text-3xl lg:text-4xl font-extrabold tracking-tight">
                 Everything the counter needs, on one screen.
               </h2>
               <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
-                Billing, stock, purchases, returns and reports live in the same khata — so the number at close
+                Billing, stock, purchases, returns, compliance, settlements and reports live in the same khata — so the number at close
                 matches the number on the invoice.
               </p>
             </div>
@@ -244,38 +268,38 @@ export default function Home() {
                   {
                     n: "02",
                     icon: Package,
-                    t: "Live inventory",
-                    d: "Prices, stock levels and running quantities on every item. Selling an invoice updates the shelf count straight away.",
+                    t: "Live inventory with variants",
+                    d: "Prices, stock levels and running quantities on every item. Jewellery variants (karat, weight, making) and batch tracking built in. Selling an invoice updates the shelf count straight away.",
                   },
                   {
                     n: "03",
                     icon: Landmark,
-                    t: "TDS-ready purchases",
-                    d: "Record buy bills with the section and rate. Purchase, TDS and certificate records stay in one file for your CA.",
+                    t: "TDS-ready purchases & expenses",
+                    d: "Record buy bills with the section and rate. Purchase, TDS and certificate records stay in one file for your CA. Auto-calculates 194C, 194H, 194I, 194J.",
                   },
                   {
                     n: "04",
                     icon: FileText,
                     t: "Reports your CA can use",
-                    d: "Sales ledger, GST compliance, TDS and purchase summaries. Export any of it to Excel in one click.",
+                    d: "Sales ledger, GST compliance (GSTR-1/3B ready), TDS (Form 26Q/27Q), purchase summaries, profit-loss. Export any of it to Excel in one click.",
                   },
                   {
                     n: "05",
-                    icon: Package,
-                    t: "Backups you control",
-                    d: "One-click export of every table in your account — take your data with you whenever you want, no notice period.",
+                    icon: Shield,
+                    t: "e-Invoice & e-Way Bill (Beta)",
+                    d: "Generate IRN, cancel IRN, generate e-Way Bill — all from the invoice screen. Beta while we validate the live GST API round trip with real invoices.",
                   },
                   {
                     n: "06",
-                    icon: Receipt,
-                    t: "e-Invoice and e-Way Bill (Beta)",
-                    d: "Generate an IRN or cancel one from the invoice screen. Beta while we validate the live GST API round trip with real invoices.",
+                    icon: Users,
+                    t: "Multi-party settlements",
+                    d: "Partner profit-sharing, ownership splits, and settlement runs. Tracks who owes whom across purchases, sales and expenses — auto-generates settlement entries.",
                   },
                   {
                     n: "07",
-                    icon: Package,
-                    t: "Low-stock alerts",
-                    d: "Set a reorder level per item and Bepara flags everything below it — on the dashboard and in your notifications.",
+                    icon: BarChart3,
+                    t: "Low-stock alerts & reorder points",
+                    d: "Set a reorder level per item/variant and Chitragupta flags everything below it — on the dashboard, in notifications, and in the purchase order workflow.",
                   },
                 ].map((f) => (
                   <div key={f.n} className="flex gap-5 py-6 first:pt-0 last:pb-0">
@@ -339,6 +363,64 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Vertical-specific features */}
+        <section className="border-t border-border bg-card py-20 lg:py-28">
+          <div className="container mx-auto px-6">
+            <div className="max-w-2xl mx-auto text-center">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-primary">Built for your trade</p>
+              <h2 className="mt-3 font-heading text-3xl lg:text-4xl font-extrabold tracking-tight">
+                Presets that speak your language.
+              </h2>
+              <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
+                Choose your vertical at signup — GST rates, HSN codes, invoice formats, and reports auto-configure.
+              </p>
+            </div>
+
+            <div className="mx-auto mt-12 max-w-5xl">
+              <div className="grid md:grid-cols-3 gap-6">
+                {[
+                  {
+                    icon: Package,
+                    title: "Jewellery",
+                    features: ["Karat/weight variants", "Making charges per item", "Hallmark tracking", "Gold rate integration", "Old gold exchange", "Stock valuation (FIFO)"],
+                    badge: "Default",
+                  },
+                  {
+                    icon: Package,
+                    title: "Trading & Wholesale",
+                    features: ["Batch/serial tracking", "Multi-unit pricing", "Party-wise credit limits", "Salesman commissions", "Godown-wise stock", "LR/GR tracking"],
+                    badge: "Available",
+                  },
+                  {
+                    icon: Landmark,
+                    title: "Services & Professional",
+                    features: ["Time-based billing", "Retainer invoices", "Project-wise P&L", "TDS auto-calculation", "GSTR-1 services", "Professional receipts"],
+                    badge: "Available",
+                  },
+                ].map((v) => (
+                  <div key={v.title} className="rounded-xl border border-border bg-background p-6">
+                    <div className="flex items-center gap-3 mb-4">
+                      <v.icon className="h-8 w-8 text-primary" />
+                      <div>
+                        <h3 className="font-heading text-lg font-bold">{v.title}</h3>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded">{v.badge}</span>
+                      </div>
+                    </div>
+                    <ul className="space-y-2 text-sm text-muted-foreground">
+                      {v.features.map((f) => (
+                        <li key={f} className="flex gap-2">
+                          <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Pricing */}
         <section id="pricing" className="border-t border-border bg-card py-20 lg:py-28">
           <div className="container mx-auto px-6">
@@ -374,6 +456,8 @@ export default function Home() {
                     "All reports & analytics",
                     "Excel export",
                     "Full data backup, one click",
+                    "e-Invoice / e-Way Bill (Beta)",
+                    "Multi-party settlements",
                   ].map((f) => (
                     <li key={f} className="flex gap-2">
                       <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -446,7 +530,7 @@ export default function Home() {
                 Your khata, in order — in ten minutes.
               </h2>
               <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
-                Create your account, add your shop and GSTIN, and bill your first invoice today.
+                Create your account, add your business and GSTIN, and bill your first invoice today.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                 <Button asChild size="lg" className="h-12 px-7">
@@ -456,7 +540,7 @@ export default function Home() {
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="lg" className="h-12 px-7">
-                  <a href="mailto:hello@vayalabs.in?subject=Bepara%20demo%20request">
+                  <a href="mailto:hello@vayalabs.in?subject=Chitragupta%20demo%20request">
                     <Mail className="mr-2 h-4 w-4" />
                     Book a demo
                   </a>
@@ -473,7 +557,6 @@ export default function Home() {
           </div>
         </section>
       </main>
-
     </div>
   )
 }

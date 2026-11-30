@@ -19,6 +19,27 @@ import {
   retryWebhookHandler,
 } from './handlers/webhook-retries.js';
 import {
+  listWebhookEndpointsHandler,
+  createWebhookEndpointHandler,
+  getWebhookEndpointHandler,
+  updateWebhookEndpointHandler,
+  deleteWebhookEndpointHandler,
+  rotateWebhookSecretHandler,
+  listWebhookDeliveriesHandler,
+} from './handlers/webhooks.js';
+import {
+  listScheduledReportsHandler,
+  createScheduledReportHandler,
+  updateScheduledReportHandler,
+  deleteScheduledReportHandler,
+  listReportHistoryHandler,
+} from './handlers/scheduled-reports.js';
+import {
+  listCsvImportsHandler,
+  createCsvImportHandler,
+  getCsvImportHandler,
+} from './handlers/csv-imports.js';
+import {
   listDeprecatedServicesHandler,
   createDeprecatedServiceHandler,
   deleteDeprecatedServiceHandler,
@@ -130,6 +151,135 @@ function registerWebhookRetryRoutes(app) {
   );
 }
 
+function registerWebhookEndpointRoutes(app) {
+  app.get(
+    '/api/v1/organizations/:org_id/webhooks',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    listWebhookEndpointsHandler
+  );
+  app.post(
+    '/api/v1/organizations/:org_id/webhooks',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    createWebhookEndpointHandler
+  );
+  app.get(
+    '/api/v1/organizations/:org_id/webhooks/:webhookId',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    getWebhookEndpointHandler
+  );
+  app.put(
+    '/api/v1/organizations/:org_id/webhooks/:webhookId',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    updateWebhookEndpointHandler
+  );
+  app.delete(
+    '/api/v1/organizations/:org_id/webhooks/:webhookId',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    deleteWebhookEndpointHandler
+  );
+  app.post(
+    '/api/v1/organizations/:org_id/webhooks/:webhookId/rotate-secret',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    rotateWebhookSecretHandler
+  );
+  app.get(
+    '/api/v1/organizations/:org_id/webhooks/:webhookId/deliveries',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    listWebhookDeliveriesHandler
+  );
+}
+
+function registerScheduledReportRoutes(app) {
+  app.get(
+    '/api/v1/organizations/:org_id/scheduled-reports',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    listScheduledReportsHandler
+  );
+  app.post(
+    '/api/v1/organizations/:org_id/scheduled-reports',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    createScheduledReportHandler
+  );
+  app.put(
+    '/api/v1/organizations/:org_id/scheduled-reports/:reportId',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    updateScheduledReportHandler
+  );
+  app.delete(
+    '/api/v1/organizations/:org_id/scheduled-reports/:reportId',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    deleteScheduledReportHandler
+  );
+  app.get(
+    '/api/v1/organizations/:org_id/report-history',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    listReportHistoryHandler
+  );
+  app.get(
+    '/api/v1/organizations/:org_id/scheduled-reports/:reportId/history',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    listReportHistoryHandler
+  );
+}
+
+function registerCsvImportRoutes(app) {
+  app.get(
+    '/api/v1/organizations/:org_id/csv-imports',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    listCsvImportsHandler
+  );
+  app.post(
+    '/api/v1/organizations/:org_id/csv-imports',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    rbacMiddleware('canManageTransactions'),
+    createCsvImportHandler
+  );
+  app.get(
+    '/api/v1/organizations/:org_id/csv-imports/:importId',
+    authMiddleware,
+    organizationContextMiddleware,
+    organizationValidationMiddleware,
+    getCsvImportHandler
+  );
+}
+
 function registerDeprecatedServiceRoutes(app) {
   app.get(
     '/api/businesses/:businessId/services',
@@ -160,5 +310,8 @@ export function registerApprovalRoutes(app) {
   registerSettlementScheduleRoutes(app);
   registerApprovalWorkflowRoutes(app);
   registerWebhookRetryRoutes(app);
+  registerWebhookEndpointRoutes(app);
+  registerScheduledReportRoutes(app);
+  registerCsvImportRoutes(app);
   registerDeprecatedServiceRoutes(app);
 }

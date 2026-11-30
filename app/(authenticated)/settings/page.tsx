@@ -77,7 +77,7 @@ export default function SettingsPage() {
           if (data) setProfile(data)
         }
       } catch (error) {
-        console.error('Failed to fetch profile:', error)
+        if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch profile:', error)
       } finally {
         setFetchLoading(false)
       }
@@ -100,7 +100,7 @@ export default function SettingsPage() {
           setConsents(map)
         }
       } catch (e) {
-        console.warn('[settings] Failed to load consents:', e)
+        if (process.env.NODE_ENV !== 'production') console.warn('[settings] Failed to load consents:', e)
       }
     }
     fetchConsents()
@@ -123,7 +123,7 @@ export default function SettingsPage() {
         toast.success(granted ? 'Consent re-granted' : 'Consent withdrawn')
       }
     } catch (e) {
-      console.warn('[settings] Consent update failed:', e)
+      if (process.env.NODE_ENV !== 'production') console.warn('[settings] Consent update failed:', e)
       toast.error('Failed to update consent')
     } finally {
       setSavingConsent(null)
@@ -153,12 +153,12 @@ export default function SettingsPage() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `bepara-data-export-${new Date().toISOString().split('T')[0]}.json`
+      a.download = `chitragupta-data-export-${new Date().toISOString().split('T')[0]}.json`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('Data export downloaded')
     } catch (e) {
-      console.error('[settings] export failed:', e)
+      if (process.env.NODE_ENV !== 'production') console.error('[settings] export failed:', e)
       toast.error(e instanceof Error ? e.message : 'Export failed')
     } finally {
       setExporting(false)
@@ -176,7 +176,7 @@ export default function SettingsPage() {
       const data = await res.json()
       setDeletion(data.status === 'none' ? null : data)
     } catch (e) {
-      console.warn('[settings] deletion status fetch failed:', e)
+      if (process.env.NODE_ENV !== 'production') console.warn('[settings] deletion status fetch failed:', e)
     }
   }
 
@@ -198,7 +198,7 @@ export default function SettingsPage() {
       toast.success(data.message || 'Deletion scheduled')
       await fetchDeletionStatus()
     } catch (e) {
-      console.error('[settings] request deletion failed:', e)
+      if (process.env.NODE_ENV !== 'production') console.error('[settings] request deletion failed:', e)
       toast.error(e instanceof Error ? e.message : 'Failed to schedule deletion')
     } finally {
       setDeletionLoading(false)
@@ -222,7 +222,7 @@ export default function SettingsPage() {
       toast.success('Deletion cancelled. Your account is safe.')
       await fetchDeletionStatus()
     } catch (e) {
-      console.error('[settings] cancel deletion failed:', e)
+      if (process.env.NODE_ENV !== 'production') console.error('[settings] cancel deletion failed:', e)
       toast.error(e instanceof Error ? e.message : 'Failed to cancel deletion')
     } finally {
       setDeletionLoading(false)
@@ -241,7 +241,7 @@ export default function SettingsPage() {
         const data = await res.json()
         setDeletion(data.status === 'none' ? null : data)
       } catch (e) {
-        console.warn('[settings] deletion status fetch failed:', e)
+        if (process.env.NODE_ENV !== 'production') console.warn('[settings] deletion status fetch failed:', e)
       }
     }
     loadDeletionStatus()

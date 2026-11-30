@@ -76,7 +76,9 @@ export default function BillingPage() {
           .order('name')
         setParties(data || [])
       } catch (error) {
-        console.error('Failed to fetch parties:', error)
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('Failed to fetch parties:', error)
+        }
       }
     }
     fetchParties()
@@ -94,7 +96,9 @@ export default function BillingPage() {
           .single()
         if (data?.gstin) setSellerGstin(data.gstin)
       } catch (error) {
-        console.error('Failed to fetch seller GSTIN:', error)
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('Failed to fetch seller GSTIN:', error)
+        }
       }
     }
     fetchSellerGstin()
@@ -125,7 +129,9 @@ export default function BillingPage() {
           .select('id, stock_id, variant_id, batch_no, quantity, expiry_date')
         setBatches(batchError ? [] : ((batchRows || []) as StockBatchRow[]))
       } catch (error) {
-        console.error('Failed to fetch stock:', error)
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('Failed to fetch stock:', error)
+        }
       } finally {
         setStockLoading(false)
       }

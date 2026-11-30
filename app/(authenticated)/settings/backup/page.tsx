@@ -55,7 +55,7 @@ export default function BackupPage() {
         setPartiesData(parties || [])
         setPurchaseData(purchases || [])
       } catch (err) {
-        console.error('Failed to load preview:', err)
+        if (process.env.NODE_ENV !== 'production') console.error('Failed to load preview:', err)
       } finally {
         setLoading(false)
       }
@@ -65,7 +65,6 @@ export default function BackupPage() {
 
   async function exportFullBackup() {
     setExporting(true)
-    const start = Date.now()
     const { data: { session } } = await supabase.auth.getSession()
 
     try {
@@ -82,7 +81,7 @@ export default function BackupPage() {
       if (result.error) throw new Error(result.error)
       if (!result.data) throw new Error('No data returned')
 
-      exportJSON(result.data, `bepara_backup_${new Date().toISOString().split('T')[0]}`)
+      exportJSON(result.data, `chitragupta_backup_${new Date().toISOString().split('T')[0]}`)
       toast.success('Full backup downloaded')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Backup failed'
@@ -97,7 +96,7 @@ export default function BackupPage() {
       toast.error(`No ${label} data to export`)
       return
     }
-    exportExcel(data, `bepara_${label.toLowerCase()}_${new Date().toISOString().split('T')[0]}`)
+    exportExcel(data, `chitragupta_${label.toLowerCase()}_${new Date().toISOString().split('T')[0]}`)
     toast.success(`${label} exported`)
   }
 

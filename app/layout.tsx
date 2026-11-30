@@ -28,10 +28,10 @@ export const metadata: Metadata = {
   // Without an explicit base, Next resolves relative og:image / canonical URLs
   // against localhost, so link previews rendered in production pointed at
   // http://localhost:3000. See docs/AUDIT_REPORT.md finding BE-02.
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://bepara.vayalabs.in"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://chitragupta.vayalabs.in"),
   title: {
-    default: "Bepara — GST Billing & Inventory for Indian Shops",
-    template: "%s | Bepara",
+    default: "Chitragupta — GST Billing & Inventory for Indian Shops",
+    template: "%s | Chitragupta",
   },
   description: "GST-compliant billing and inventory for Indian merchants",
   alternates: { canonical: "/" },
@@ -48,23 +48,23 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
-    title: "Bepara — GST Billing & Inventory for Indian Shops",
+    title: "Chitragupta — GST Billing & Inventory for Indian Shops",
     description: "GST-compliant billing and inventory for Indian merchants",
-    url: "https://bepara.vayalabs.in",
-    siteName: "Bepara",
+    url: "https://chitragupta.vayalabs.in",
+    siteName: "Chitragupta",
     type: "website",
     images: [
       {
         url: "/opengraph-image.png",
         width: 1200,
         height: 630,
-        alt: "Bepara - GST-compliant billing and inventory for Indian merchants",
+        alt: "Chitragupta - GST-compliant billing and inventory for Indian merchants",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Bepara — GST Billing & Inventory for Indian Shops",
+    title: "Chitragupta — GST Billing & Inventory for Indian Shops",
     description: "GST-compliant billing and inventory for Indian merchants",
     images: ["/opengraph-image.png"],
   },

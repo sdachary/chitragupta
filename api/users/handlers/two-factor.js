@@ -98,7 +98,15 @@ export async function get2faStatusHandler(c) {
   try {
     const user = c.get('user');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data } = await db.from('user_totp_secrets').select('is_enabled').eq('user_id', user.userId).maybeSingle();
-    return c.json({ enabled: !!data?.is_enabled });
+    const { data } = await db.from('user_totp_secrets').select('*').eq('user_id', user.userId).maybeSingle();
+    if (!data) return c.json({ enabled: false });
+    if (!data.is_enabled) {
+      const email = user.email || 'user@chitragupta.app';
+      const otpauth = `otpauth://totp/Chitragupta:${encodeURIComponent(email)}?secret=${data.secret}&issuer=Chitragupta&algorithm=SHA1&digits=6&period=30`;
+      // Generate QR code data URL
+      const qrCode = `https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=${encodeURIComponent(otpauth)}`;
+      return c.json({ enabled: false, secret: data.secret, qr_code: qrCode });
+    }
+    return c.json({ enabled: true });
   } catch { return c.json({ enabled: false }); }
 }

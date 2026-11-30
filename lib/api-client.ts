@@ -25,7 +25,7 @@ async function getAuthToken(): Promise<string | null> {
   return session?.access_token ?? null
 }
 
-async function fetchWithAuth(path: string, options: RequestInit = {}): Promise<Response> {
+export async function fetchWithAuth(path: string, options: RequestInit = {}): Promise<Response> {
   const token = await getAuthToken()
   const headers = new Headers(options.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -33,6 +33,12 @@ async function fetchWithAuth(path: string, options: RequestInit = {}): Promise<R
     headers.set('Content-Type', 'application/json')
   }
   return fetch(`${CHITRAGUPTA_API_URL}${path}`, { ...options, headers, credentials: 'include' })
+}
+
+export async function fetchWithAuthJson<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetchWithAuth(path, options)
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
 }
 
 function buildOrgPath(path: string): string {

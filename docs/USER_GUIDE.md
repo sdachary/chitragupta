@@ -1,6 +1,6 @@
 # Chitragupta — User Guide
 
-Chitragupta is a financial ledger and settlement engine for partnerships. It helps you and your business partners track income, expenses, investments, and withdrawals; auto-calculate settlements; generate GST/TDS compliance reports; and manage your business finances together. Access Chitragupta entirely through your web browser.
+Chitragupta is a complete GST billing, inventory, and compliance platform for Indian businesses — from jewellery shops to trading firms and service providers. It combines transaction management, live inventory, partner settlements, GST/TDS compliance, e-Invoice/e-Way Bill, and automated reporting in one clean ledger. Access entirely through your web browser; install as a PWA for offline access.
 
 ---
 
@@ -11,36 +11,249 @@ Chitragupta is a financial ledger and settlement engine for partnerships. It hel
 1. Go to the Chitragupta URL in your web browser.
 2. Click **Sign Up** and enter your email, password, and business name.
 3. You are automatically set as the **OWNER** of a new organization.
-4. Your organization starts on a **14-day trial**. It ends at whichever comes first: 14 days, or 25 records a day for 14 days (the count resets at midnight, India time).
+4. Your organization starts on a **14-day trial** (or 25 transactions/day — whichever comes first). The count resets at midnight IST.
 5. No card is needed to start. The trial begins when you verify your email address.
+6. Choose your **business vertical** at signup (Jewellery, Trading, Services) — GST rates, HSN codes, invoice formats, and reports auto-configure.
 
 ### Logging In
 
 1. Go to the login page and enter your email and password.
-2. After successful login, you will see the main dashboard with five summary charts and recent activity.
-3. If you have enabled 2FA, you will be prompted for a one-time code after login.
+2. After successful login, you see the dashboard with live charts, low-stock alerts, and recent activity.
+3. If you enabled 2FA (Settings → Two-Factor Authentication), enter the 6-digit code from your authenticator app.
+4. For phone-based login, enable **Phone OTP** (Settings → Phone Verification) and enter the SMS code.
 
 ### Browser Requirements
 
 - Chrome, Firefox, Edge, or Safari (latest version).
-- Internet connection required.
-- The app can be installed as a PWA for offline access to cached data.
+- Internet connection required for sync; cached data available offline via PWA.
+- Works on mobile, tablet, desktop — same khata everywhere.
 
 ---
 
 ## Key Features
 
-- **Transaction Management** — Record income, expenses, investments, and withdrawals. Supports custom transaction dates, CSV batch import (up to 100 at once), recurring transactions, and soft-delete with undo.
-- **Partner Management** — Add partners with ownership percentages (must total 100%). Support for silent partners (no portal access) and email invitations for active partners.
-- **Settlement Engine** — Auto-calculate who owes what. Dual-ledger system separates daily operational balances from profit/withdrawal tracking. Use Quick Settle for instant checkpoint settlements.
-- **GST & TDS Compliance** — Configure GSTIN, auto-calculate CGST/SGST/IGST on transactions, generate GSTR-1/GSTR-3B exports, and record TDS deductions under applicable sections (194C, 194H, 194I, 194J).
-- **Dashboard & Reports** — 10 views including summary dashboard with 5 charts, P&L reports (monthly/quarterly/yearly), partner summary YTD, custom reports with filters, and invoice generation with PDF download.
-- **Approvals & Workflow** — Create approval requests for transactions, budgets, partner invites, and settlements. Approve/reject with full audit trail.
-- **Budget Tracking** — Set budget limits with alert thresholds. Get notified when spending approaches or exceeds limits.
-- **Recurring Transactions** — Set up daily, weekly, monthly, or yearly recurring transactions. The system auto-generates them on schedule.
-- **Audit Log** — Every change is logged. View a filterable audit trail of all actions in your organization.
+### Transaction & Billing
+- **GST Billing** — Per-line tax slabs (0–28%), CGST/SGST within state, IGST inter-state. Auto-rounding to whole rupee.
+- **Invoice Generation** — Professional PDF invoices with your logo, GSTIN, HSN/SAC, QR code. Download/email/print.
+- **Transaction Types** — Sales, Purchases, Expenses, Investments, Withdrawals. Custom dates, categories, notes.
+- **Batch CSV Import** — Import up to 10,000 rows (Settings → CSV Import). Template downloads available.
+- **Recurring Transactions** — Daily, weekly, monthly, yearly. Auto-generated on schedule.
+- **Soft Delete** — Undo within 30 days. Audit trail preserved.
+
+### Inventory (Jewellery & Trading Verticals)
+- **Live Stock** — Real-time quantity updates on every sale/purchase.
+- **Variants** — Jewellery: karat, weight, making charges, hallmark. Trading: batch/serial, multi-unit pricing.
+- **Low-Stock Alerts** — Set reorder levels per item/variant. Flags on dashboard, notifications, and purchase workflow.
+- **Stock Valuation** — FIFO-based valuation for jewellery gold rate integration.
+
+### Partner & Settlement Management
+- **Partners** — Add with ownership % (must total 100%). Silent partners (no portal access) or active (email invite).
+- **Dual-Ledger Settlements** — Operational (daily expense sharing) + Profit/Withdrawal (capital earnings).
+- **Auto-Settlement Schedules** — Weekly, monthly, quarterly. One-click checkpoint settlements (Quick Settle).
+- **Multi-Party Profit Sharing** — Ownership splits auto-calculated. Settlement entries generated automatically.
+
+### GST & TDS Compliance
+- **GSTIN Validation** — Checksum + state code matching for correct intra/inter-state tax.
+- **GSTR-1 / GSTR-3B** — JSON/CSV exports ready for portal upload.
+- **TDS Sections** — 194C, 194H, 194I, 194J auto-calculated on purchases. Form 26Q/27Q exports.
+- **HSN/SAC Master** — Default codes per service/item. Override per transaction.
+
+### e-Invoice & e-Way Bill (Beta)
+- **IRN Generation** — One-click from invoice screen. Auto-populates invoice details.
+- **IRN Cancellation** — Cancel within 24 hours if needed.
+- **e-Way Bill** — Generate from same screen. Vehicle/transporter details. Validity auto-calculated.
+- **Status Tracking** — Compliance page shows all IRNs, e-Way Bills with status (active/cancelled/expired).
+
+### Reports & Analytics
+- **Dashboard** — 5 live charts: sales trend, top items, party-wise, GST liability, stock health.
+- **Sales/Purchase Ledger** — Filterable, exportable (Excel/CSV).
+- **P&L Reports** — Monthly, quarterly, yearly with partner-wise breakdown.
+- **Partner Summary YTD** — Capital, drawings, profit share, current balance.
+- **Stock Summary** — Variant-wise quantity, valuation, reorder status.
+- **Tax Summary** — GST slab-wise, TDS section-wise quarterly breakup.
+- **Custom Reports** — Build with filters, save, schedule.
+
+### Scheduled Reports (New)
+- **Automate Delivery** — Set cron schedule (daily 9 AM, weekly Monday, monthly 1st, quarterly, yearly).
+- **Report Types** — Sales Ledger, Purchase Ledger, GSTR-1, GSTR-3B, TDS 26Q/27Q, P&L, Stock Summary, Party Ledger.
+- **History** — View all past generations with status (success/failed), download files, see errors.
+- **In-App + Email** — Files stored securely, download from history.
+
+### Webhooks (New)
+- **Outgoing** — Configure endpoints (Settings → Webhooks) for events: invoice.created, payment.received, stock.low, settlement.completed, approval.requested, report.generated.
+- **Security** — HMAC-SHA256 signatures, timestamp, delivery ID. Retry with exponential backoff (max 5 attempts).
+- **Delivery Logs** — View all attempts, responses, errors. Manual retry available.
+- **Incoming** — API endpoints for external systems to push data (webhook endpoints table).
+
+### Approval Workflow (New)
+- **Request Types** — Expense, Purchase Order, Payment, Journal Entry, Settlement.
+- **Multi-Level** — Route to approvers based on amount/type. Full audit trail.
+- **Actions** — Approve/Reject with notes. Email + in-app notifications.
+- **Dashboard** — Filter by status (pending/approved/rejected), type, date range.
+
+### Phone OTP & 2FA (New)
+- **TOTP 2FA** — Settings → Two-Factor Auth. Scan QR with Google Authenticator, Authy, 1Password.
+- **Phone OTP** — Settings → Phone Verification. SMS code for login/verification (Indian mobile format).
+- **Backup Codes** — Generated on 2FA setup. Store securely.
+
+### Audit & Data Control
+- **Audit Log** — Every change logged (who, what, when). Filter by user, action, date, entity.
+- **Full Backup** — Settings → Backup & Export. One-click JSON/Excel export of all tables.
+- **Data Portability** — Export anytime. Cancel subscription → read-only + export access retained.
 
 ---
+
+## Common Tasks
+
+### 1. Record a Sale / Purchase / Expense
+
+1. Click **+ New Transaction** in top header (or press `Ctrl+N`).
+2. Select type: **Sale**, **Purchase**, **Expense**, **Investment**, **Withdrawal**.
+3. Fill amount, date, description, category/service. For sales: customer, GSTIN auto-validates.
+4. Jewellery: select variant (karat/weight/making). Trading: batch/serial if applicable.
+5. Click **Save** — updates dashboard, inventory, partner balances instantly.
+6. For Sales: click **Invoice** action → Generate PDF → Download/Email.
+
+### 2. Add a Partner & Set Ownership
+
+1. Go to **Partners** from navigation.
+2. Click **Add Partner**.
+3. Enter name, ownership %. Choose **Active** (email invite) or **Silent** (no portal).
+4. Ownership % across all partners must total 100% (validated before save).
+
+### 3. Run a Settlement
+
+1. Go to **Settlements**.
+2. Click **Calculate Balances** — view operational + profit ledgers.
+3. Click **Run Settlement** — clears balances, creates settlement entries.
+4. Or **Quick Settle** for immediate partner-to-partner.
+5. Automate: **Auto-Settlement Schedule** (weekly/monthly/quarterly).
+
+### 4. Generate GST or TDS Reports
+
+1. Go to **Tax & Compliance** → **GST Settings**. Configure GSTIN, default HSN/SAC.
+2. **GSTR-1/3B**: Click **Export** → JSON/CSV for portal upload.
+3. **TDS**: Record deductions under section (194C/194H/194I/194J). Export Form 26Q/27Q.
+4. **Tax Summary**: Quarterly slab-wise GST + section-wise TDS breakup.
+
+### 5. Create & Send an Invoice
+
+1. Go to **Transactions** → find the sale.
+2. Click **Invoice** action on that row.
+3. Review auto-populated invoice (business details, GSTIN, line items, tax summary).
+4. Click **Generate Invoice** → assigns invoice number.
+5. Download **PDF** to share with client.
+
+### 6. Generate e-Invoice / e-Way Bill (Beta)
+
+1. From invoice screen: click **Generate IRN** or **Generate e-Way Bill**.
+2. Fill transport details (vehicle # required for e-Way Bill).
+3. System calls GST portal → returns IRN/signed QR / e-Way Bill number.
+4. View status on **Compliance** page. Cancel IRN within 24h if needed.
+
+### 7. Set Up Scheduled Reports
+
+1. Go to **Reports → Scheduled Reports**.
+2. Click **Create Schedule** → name, type, cron (presets: daily 9AM, weekly Mon, monthly 1st, quarterly, yearly).
+3. Active toggle. View history: success/failed, download files, error details.
+
+### 8. Configure Webhooks
+
+1. Go to **Settings → Webhooks** (or Compliance → Webhooks).
+2. Click **Create Endpoint** → URL, select events, save. Secret auto-generated.
+3. Test: click **Send Test Payload**. View delivery logs, retry failed.
+4. Rotate secret anytime. HMAC-SHA256 verification documented.
+
+### 9. Create Approval Request
+
+1. Go to **Approvals** → **New Request**.
+2. Select type (Expense/Purchase/Payment/Journal/Settlement).
+3. Fill amount, description, attach files. System routes to approvers.
+4. Approvers: view in **Approvals**, click **Approve/Reject** with notes.
+
+### 10. Enable Phone OTP / 2FA
+
+1. Settings → **Two-Factor Auth** → Begin Setup → Scan QR → Enter 6-digit code → Verify.
+2. Settings → **Phone Verification** → Send OTP → Enter SMS code → Verified.
+3. Backup codes shown on 2FA setup — store securely.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+N` | New transaction |
+| `Ctrl+F` | Focus search |
+| `Escape` | Close modal |
+| `Ctrl+K` | Command palette (quick navigation) |
+
+---
+
+## Subscription Plans
+
+| Plan | Monthly | Annual | Transactions | Members | Key Features |
+|------|---------|--------|--------------|---------|--------------|
+| **Trial** | ₹0 | ₹0 | 25/day for 14 days | 2 | GST billing, inventory, CSV import, reports, e-Invoice/e-Way Bill (Beta) |
+| **Paid** | ₹999 | ₹9,999 | Unlimited | Unlimited | Everything in Trial + TDS, API access, webhooks, scheduled reports, approval workflow, priority support |
+
+Both prices include 18% GST. Annual = 10 months paid + 2 months free. One-time payment for the year.
+
+Check current plan: **Settings → Subscription & Plan**.
+
+---
+
+## Vertical-Specific Features
+
+| Feature | Jewellery (Default) | Trading/Wholesale | Services/Professional |
+|---------|---------------------|-------------------|----------------------|
+| Variants | Karat, weight, making, hallmark | Batch/serial, multi-unit | Time-based, retainer |
+| Stock Valuation | FIFO + gold rate | FIFO | N/A |
+| Old Gold Exchange | ✓ | | |
+| Salesman Commission | | ✓ | |
+| Godown-wise Stock | | ✓ | |
+| Project-wise P&L | | | ✓ |
+| GSTR-1 Services | | | ✓ |
+
+Choose vertical at signup — auto-configures GST rates, HSN, invoice format, reports.
+
+---
+
+## Troubleshooting
+
+| Issue | Likely Cause | Solution |
+|-------|--------------|----------|
+| Cannot log in | Wrong email/password | Use **Forgot Password** link to reset. |
+| Session expired | 30 min inactivity | Log in again. Open transactions saved as drafts. |
+| Ownership won't save | Percentages don't total 100% | Adjust to sum exactly 100%. |
+| Settlement amounts wrong | Silent partner in operational calc | Check Settings → Silent Partner toggle. Silent partners excluded from expense sharing. |
+| Trial ended | 14 days or 25 records/day | Subscribe from Settings → Subscription. No auto-charge. |
+| 2FA code not working | Time sync issue | Ensure phone clock = automatic network time. |
+| Phone OTP not received | SMS delay / wrong number | Verify Indian mobile format (10 digits, starts 6-9). Resend after 60s. |
+| CSV import fails | File format mismatch | Download template from import dialog. Check headers, date format (YYYY-MM-DD), amounts in paise. |
+| e-Invoice fails | GST portal / IRN error | Check GSTIN validity, internet. Retry or cancel within 24h. |
+| Webhook not delivered | Endpoint down / signature mismatch | Check delivery logs. Verify HMAC-SHA256. Rotate secret if needed. |
+| Scheduled report failed | Query error / timeout | Check history for error details. Simplify report type or reduce date range. |
+
+---
+
+## Support
+
+- **In-App Help**: Settings → Help for guided tours.
+- **Account/Billing**: Contact organization owner (admin).
+- **Technical Support** (Paid plan): Help button in header → submit ticket.
+- **API Docs** (Paid plan): `/docs` (Swagger), `/scalar` (Scalar), `/openapi.json` (raw spec).
+- **Email**: hello@vayalabs.in (1 business day, paid customers prioritized).
+
+---
+
+## Data Ownership & Privacy
+
+- **Your Data, Your Control** — Export all tables (JSON/Excel) anytime from Settings → Backup.
+- **No Lock-in** — Cancel subscription → account goes read-only, but all data remains readable and exportable.
+- **DPDP Compliant** — Consent management at signup. Withdraw consent via Settings → Privacy.
+- **Encryption** — TLS 1.3 in transit, AES-256 at rest (hosted DB).
+- **Retention** — Your data, your rules. We don't delete on cancellation.
 
 ## Common Tasks
 

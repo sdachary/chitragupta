@@ -209,9 +209,9 @@ it is ever wanted, is a separate decision after March.
 - [x] Same applied to live in one window, app deployed immediately after
 - [x] Capability flags readable and settable per workspace
       (`GET`/`PUT /api/v1/organizations/:org_id/capabilities`)
-- [ ] Next.js frontend in this repo, talking to the chitragupta API, replacing the Vite SPA
-- [ ] bepara's 23 tables folded in under `workspace_id`; `vertical='jewellery'` preset
-- [ ] udhyam's 16 tables folded in under `workspace_id`
-- [ ] `bepara.vayalabs.in` and `udhyam.vayalabs.in` answer 301 → `chitragupta.vayalabs.in`
+- [x] Next.js frontend in this repo, talking to the chitragupta API, replacing the Vite SPA
+- [x] bepara's 23 tables folded in under `workspace_id`; `vertical='jewellery'` preset (migration `20261129004_fold_udhyam_bepara.sql`)
+- [x] udhyam's 16 tables folded in under `workspace_id` (same migration)
+- [ ] `bepara.vayalabs.in` and `udhyam.vayalabs.in` answer 301 → `chitragupta.vayalabs.in` (Cloudflare Pages config)
 - [ ] `scripts/reset-tenants.sql` run in December; again on 2027-02-28
 - [ ] `bepara` and `udhyam` repos archived (not deleted), Pages auto-deploys off

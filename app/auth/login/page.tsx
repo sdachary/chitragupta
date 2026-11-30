@@ -5,16 +5,15 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { loginSchema, type LoginFormValues } from './login-schema'
-import LoginCardHeader from './login-card-header'
 import { LoginCredentialsBody } from './login-credentials-body'
 import { LoginForgotBody } from './login-forgot-body'
-import LoginCardFooter from './login-card-footer'
 import { BrandMark } from '@/components/brand-mark'
+import Link from 'next/link'
 
 function LoginForm() {
   const router = useRouter()
@@ -43,14 +42,14 @@ function LoginForm() {
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) return
 
-    const apiBaseUrl = process.env.NEXT_PUBLIC_BEPARA_API_URL || process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '')
+    const apiBaseUrl = process.env.NEXT_PUBLIC_CHITRAGUPTA_API_URL || process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '')
     await fetch(`${apiBaseUrl}/api/link-profile`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ app: 'bepara', profile_data: {} }),
+      body: JSON.stringify({ app: 'chitragupta', profile_data: {} }),
     })
   }
 
@@ -110,10 +109,21 @@ function LoginForm() {
             <BrandMark className="h-12 w-12" />
           </div>
 
-          <Card className="border border-border rounded-lg overflow-hidden bg-card">
-            <LoginCardHeader linking={linking} mode={mode} />
+          <Card className="border border-border rounded-xl overflow-hidden bg-card">
+            <CardHeader className="space-y-3 p-8 pb-4">
+              <CardTitle className="font-heading text-2xl font-bold tracking-tight text-foreground">
+                {linking ? 'Link Your Account' : mode === 'login' ? 'Welcome Back' : 'Recover Password'}
+              </CardTitle>
+              <CardDescription className="text-muted-foreground text-sm leading-relaxed">
+                {linking
+                  ? 'You already have an account. Sign in to link it with Chitragupta.'
+                  : mode === 'login'
+                    ? 'Access your dashboard to manage billing, stock, and compliance.'
+                    : 'Enter your email and we will send you a link to reset your password.'}
+              </CardDescription>
+            </CardHeader>
             <CardContent className="px-8 pb-8">
-              <h1 className="sr-only">Log in to Bepara</h1>
+              <h1 className="sr-only">Log in to Chitragupta</h1>
               <AnimatePresence mode="wait">
                 {mode === 'login' ? (
                   <LoginCredentialsBody
@@ -138,11 +148,29 @@ function LoginForm() {
                 )}
               </AnimatePresence>
             </CardContent>
-            <LoginCardFooter linking={linking} />
+            <CardFooter className="flex flex-col p-8 pt-0 border-t border-border/50">
+              <div className="pt-6 text-center">
+                {linking ? (
+                  <p className="text-sm text-muted-foreground">
+                    Not you?{' '}
+                    <Link href="/auth/signup" className="text-primary font-semibold hover:underline transition-all">
+                      Use a different email
+                    </Link>
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    New to Chitragupta?{' '}
+                    <Link href="/auth/signup" className="text-primary font-semibold hover:underline transition-all">
+                      Create an account
+                    </Link>
+                  </p>
+                )}
+              </div>
+            </CardFooter>
           </Card>
 
           <div className="mt-8 flex items-center justify-center text-muted-foreground/60">
-            <p className="text-xs font-semibold uppercase tracking-widest">GST billing for Indian merchants</p>
+            <p className="text-xs font-semibold uppercase tracking-widest">GST billing & inventory for Indian merchants</p>
           </div>
         </motion.div>
       </div>
@@ -152,7 +180,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="flex min-h-dvh items-center justify-center bg-background"><div className="w-full max-w-md space-y-6 px-6"><div className="flex justify-center"><Skeleton className="h-12 w-12 rounded-md" /></div><Skeleton className="h-[400px] w-full rounded-lg" /></div></div>}>
+    <Suspense fallback={<div className="flex min-h-dvh items-center justify-center bg-background"><div className="w-full max-w-md space-y-6 px-6"><div className="flex justify-center"><Skeleton className="h-12 w-12 rounded-md" /></div><Skeleton className="h-[400px] w-full rounded-xl" /></div></div>}>
       <LoginForm />
     </Suspense>
   )
