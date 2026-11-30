@@ -29,6 +29,8 @@ export async function sendEmail(env, { to, subject, html, text }) {
       console.error(JSON.stringify({ email: 'failed', status: res.status, subject, error: errorText }));
       return false;
     }
+    // Logged so a deploy can be checked in `wrangler pages deployment tail`.
+    console.log(JSON.stringify({ email: 'sent', to, subject }));
     return true;
   } catch (error) {
     console.error(JSON.stringify({ email: 'failed', error: String(error), subject }));
