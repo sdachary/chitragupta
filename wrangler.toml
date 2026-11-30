@@ -24,7 +24,6 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOi
 SUPABASE_URL = "https://api.vayalabs.in"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "preview"
-ADMIN_EMAILS = "sdachary@gmail.com"
 NEXT_PUBLIC_APP_NAME = "chitragupta"
 
 [env.production.vars]
@@ -34,7 +33,6 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOi
 SUPABASE_URL = "https://api.vayalabs.in"
 SUPABASE_SCHEMA = "chitragupta"
 ENVIRONMENT = "production"
-ADMIN_EMAILS = "sdachary@gmail.com"
 NEXT_PUBLIC_APP_NAME = "chitragupta"
 
 # KV namespace bindings — set in Cloudflare Pages Dashboard:
