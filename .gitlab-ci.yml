@@ -1,45 +1,126 @@
-# GitLab CI — minimal setup for chitragupta Cloudflare Pages deploy
-# Only CLOUDFLARE vars are required; all other env vars live on the
-# Cloudflare Pages project already (set via `wrangler pages secret put`).
+# GitLab CI — chitragupta
+# Cloudflare Pages builds and deploys straight from this GitLab repo on push to
+# main (build command `npm run build`, output `out`). No CI deploy job: the old
+# one targeted a mistyped project ("chitragultra") and a dist/ directory that
+# Pages does not use. CI only gates the code.
 
 stages:
   - test
-  - build
-  - deploy
+  - audit
+  - e2e
 
-variables:
-  NODE_VERSION: "22"
-  CI_NODE_OPTIONS: "--experimental-vm-modules"
+default:
+  image: node:22
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+  before_script:
+    - npm ci --prefer-offline --no-audit
 
-# ============================================================
-# TEST — lint + unit tests (same as GitHub ci-full.yml)
-# ============================================================
-test:
+# Ported from .github/workflows/ci.yml — lint, unit tests, build
+check:
   stage: test
-  image: node:${NODE_VERSION}
   script:
-    - npm ci
     - npm run lint
     - npm run test:unit
+    - npm run build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
-# ============================================================
-# BUILD — Next.js + esbuild worker
-# ============================================================
-build:
-  stage: build
-  image: node:${NODE_VERSION}
+# Ported from ci-fast.yml / ci-full.yml — no browser needed
+contrast:
+  stage: test
+  script:
+    - node scripts/contrast-audit.cjs --fail-on-aa --project=chitragupta
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+bundle-size:
+  stage: test
   script:
     - npm run build
+    - |
+      SIZE=$(du -sh out | cut -f1)
+      GZIP=$(gzip -c out/assets/*.js 2>/dev/null | wc -c)
+      echo "Site size: $SIZE; gzipped JS: $GZIP bytes"
+      if [ "$GZIP" -gt 512000 ]; then echo "warning: bundle over 500KB gzipped"; fi
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
-# ============================================================
-# DEPLOY — Cloudflare Pages (same project, same domain)
-# Manual gate so you review before promoting to prod
-# ============================================================
-deploy:
-  stage: deploy
-  image: cloudflare/wrangler:${NODE_VERSION}
+# Ported from ci-full.yml — browser audits. Manual + non-blocking so a missing
+# local snapshot or a flaky Lighthouse run never holds up a merge.
+.browser-audit:
+  stage: audit
+  before_script:
+    - npm ci --prefer-offline --no-audit
+    - npm run build
+    - npx playwright install --with-deps chromium
+    - npx serve out --listen 3000 --single &
+    - export CHROME_PATH=$(find "$HOME/.cache/ms-playwright" -type f -name chrome | head -1)
+    - sleep 5
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+
+a11y:
+  extends: .browser-audit
   script:
-    - npx wrangler pages deploy dist --project-name chitragultra
-  when: manual
-  environment:
-    name: production
+    - npx @axe-core/cli http://localhost:3000 --save --exit --tags wcag2aa,wcag21aa --reporter json --output axe-report-chitragupta.json
+  artifacts:
+    when: always
+    paths:
+      - axe-report-chitragupta.json
+    expire_in: 1 week
+
+lighthouse:
+  extends: .browser-audit
+  script:
+    - npx --yes lhci autorun --config=lighthouserc.json
+  artifacts:
+    when: always
+    paths:
+      - .lighthouseci/
+    expire_in: 1 week
+
+visual:
+  extends: .browser-audit
+  script:
+    - PLAYWRIGHT_BASE_URL=http://localhost:3000 npx playwright test --project=chromium --reporter=html
+  artifacts:
+    when: always
+    paths:
+      - playwright-report/
+    expire_in: 1 week
+
+# Ported from ci.yml — need the Supabase CI variables set in GitLab settings
+e2e:
+  stage: e2e
+  script:
+    - npm run build
+    - npx playwright install --with-deps chromium
+    - npx wrangler pages dev dist --port 8787 &
+    - for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787 && break; sleep 1; done
+    - BASE_URL=http://localhost:8787 npm run test:e2e
+  rules:
+    - if: '$SUPABASE_URL && $SUPABASE_ANON_KEY'
+      when: manual
+      allow_failure: true
+
+scale:
+  stage: e2e
+  script:
+    - npm run build
+    - npx wrangler pages dev dist --port 8787 &
+    - for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787 && break; sleep 1; done
+    - BASE_URL=http://localhost:8787 AUTH_TOKEN=$AUTH_TOKEN ORG_ID=$ORG_ID npm run test:scale
+  rules:
+    - if: '$AUTH_TOKEN && $ORG_ID'
+      when: manual
+      allow_failure: true
