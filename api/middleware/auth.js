@@ -1,6 +1,5 @@
 import { errorResponse } from '../utils/errors.js';
-
-const BETTER_AUTH_URL = 'https://api.vayalabs.in/api/auth';
+import { verifyLocalToken } from '../utils/auth-local.js';
 
 export function extractToken(c) {
   // 1. Authorization: Bearer <token> (legacy)
@@ -11,16 +10,8 @@ export function extractToken(c) {
   const chitraguptaCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
   if (chitraguptaCookie) return chitraguptaCookie.split('.')[0];
 
-  // 3. Better-Auth session cookie (set via the same-origin proxy). On HTTPS the
-  //    real name is `__Secure-better-auth.session_token` — assuming the bare
-  //    name makes every session check return 401 and drives the login loop.
-  //    Cookie value is `shortToken.signature` (URL-encoded); /verify matches
-  //    ONLY the short token.
-  const cookies = c.req.header('Cookie')?.split(';').map(x => x.trim()) || [];
-  for (const name of ['__Secure-better-auth.session_token', 'better-auth.session_token']) {
-    const raw = cookies.find(x => x.startsWith(`${name}=`))?.slice(name.length + 1);
-    if (raw) return decodeURIComponent(raw).split('.')[0];
-  }
+  // 3. Better-Auth session cookie removed 2026-12-01 (BA decommissioned)
+  // Only chitragupta_token cookie is supported now
 
   return null;
 }
@@ -30,26 +21,22 @@ export const authMiddleware = async (c, next) => {
   if (!token) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
 
   try {
-    const resp = await fetch(`${BETTER_AUTH_URL}/verify`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-    if (!resp.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
-    const data = await resp.json();
-    if (!data.valid) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
+    // Use local JWT verification instead of Better-Auth /verify endpoint
+    const payload = await verifyLocalToken(token);
+    if (!payload) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
 
-    if (data.user?.app && data.user.app !== 'chitragupta') {
-      return errorResponse(c, 'UNAUTHORIZED', { message: `Access denied: this account is not registered with chitragupta.` });
-    }
+    const authUserId = payload.sub;
 
-    const authUserId = data.user.id;
-
-    const db = (await import('../utils/supabase.js')).getSupabaseAdmin(c.env) || (await import('../utils/supabase.js')).getSupabase(c.env);
-    const { data: userData } = await db.from('users').select('id, name, role').eq('auth_user_id', authUserId).maybeSingle();
+    // Fetch user from local DB
+    const { getSupabaseAdmin, getSupabase } = await import('../utils/supabase.js');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { data: userData } = await db.from('users').select('id, name, role, email, email_verified').eq('id', authUserId).maybeSingle();
 
     if (!userData) {
-      const email = data.user.email;
+      // Fallback: try by email from token payload
+      const email = payload.email;
       if (email) {
-        const { data: byEmail } = await db.from('users').select('id, name, role, auth_user_id').eq('email', email).maybeSingle();
+        const { data: byEmail } = await db.from('users').select('id, name, role, email, email_verified').eq('email', email).maybeSingle();
         if (byEmail) {
           if (!byEmail.auth_user_id) {
             await db.from('users').update({ auth_user_id: authUserId }).eq('id', byEmail.id);
@@ -63,13 +50,13 @@ export const authMiddleware = async (c, next) => {
     }
 
     const { data: memberData } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', userData.id);
-    const email = data.user.email || '';
+    const email = userData.email || '';
 
     // Env allowlist (ADMIN_EMAILS) — verified-email gate: counts ONLY when email_verified=true.
     // Normalize both sides (trim + lowercase) before exact-match. Empty/unset = no env admins.
     const envEmails = ((c.env || process.env || {}).ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    const userEmail = (data.user.email || '').trim().toLowerCase();
-    const emailVerified = !!(data.user.email_verified || data.user.emailVerified);
+    const userEmail = (userData.email || '').trim().toLowerCase();
+    const emailVerified = !!userData.email_verified;
     const isAdminByEnv = emailVerified && envEmails.length > 0 && envEmails.includes(userEmail);
 
     c.set('user', {

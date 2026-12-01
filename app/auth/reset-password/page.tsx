@@ -2,7 +2,6 @@
 
 import { Suspense, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { authClient } from '@/lib/better-auth/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,9 +9,18 @@ import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { BrandMark } from '@/components/brand-mark'
 import Link from 'next/link'
 
-// The emailed link lands here: /reset-password?token=... (see
-// /opt/better-auth/auth.mjs sendResetPassword). This route did not exist, so
-// every reset email dead-ended on a 404 — the link worked, the page didn't.
+// Local auth reset password — replaces Better-Auth client (decommissioned 2026-12-01)
+async function resetPassword(token: string, newPassword: string) {
+  const res = await fetch('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, newPassword }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error?.message || data.message || 'Reset failed.')
+  return data
+}
+
 function ResetForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -40,8 +48,7 @@ function ResetForm() {
     }
     setLoading(true)
     try {
-      const { error } = await authClient.resetPassword({ newPassword: password, token })
-      if (error) throw new Error(error.message || 'Reset failed.')
+      await resetPassword(token, password)
       setDone(true)
       setTimeout(() => router.push('/auth/login'), 2500)
     } catch (err) {
@@ -61,7 +68,7 @@ function ResetForm() {
           <div className="flex justify-center mb-8">
             <Link href="/" className="flex items-center gap-3 group">
               <BrandMark className="h-12 w-12" />
-              <h1 className="font-heading text-3xl font-bold tracking-tight text-foreground">Bepara</h1>
+              <h1 className="font-heading text-3xl font-bold tracking-tight text-foreground">Chitragupta</h1>
             </Link>
           </div>
           <Card className="border border-border rounded-lg overflow-hidden bg-card">

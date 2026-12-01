@@ -1,40 +1,41 @@
 import { createBrowserClient } from '@supabase/ssr'
-import { authClient } from '@/lib/better-auth/client'
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'chitragupta'
 
-interface BAUser {
+// Local auth client - replaces Better-Auth client (BA decommissioned 2026-12-01)
+// Uses JWT tokens stored in chitragupta_token cookie
+
+interface LocalUser {
   id: string
   email: string | null | undefined
   name?: string | null
 }
 
-interface BASession {
-  token?: string | null
-  user?: BAUser | null
-  session?: { token?: string | null } | null
+interface LocalSession {
+  access_token?: string | null
+  user?: LocalUser | null
 }
 
-function baSessionToken(baSession: BASession | null | undefined) {
-  return baSession?.session?.token ?? baSession?.token ?? null
+function localSessionToken(localSession: LocalSession | null | undefined) {
+  return localSession?.access_token ?? null
 }
 
-function baToSupabaseUser(baUser: BAUser | null | undefined) {
-  return baUser ? { id: baUser.id, email: baUser.email, user_metadata: { name: baUser.name } } : null
+function localToSupabaseUser(localUser: LocalUser | null | undefined) {
+  return localUser ? { id: localUser.id, email: localUser.email, user_metadata: { name: localUser.name } } : null
 }
 
-function baToSupabaseSession(baSession: BASession | null | undefined) {
-  if (!baSession) return null
+function localToSupabaseSession(localSession: LocalSession | null | undefined) {
+  if (!localSession) return null
   return {
-    access_token: baSessionToken(baSession),
-    user: baToSupabaseUser(baSession.user),
+    access_token: localSessionToken(localSession),
+    user: localToSupabaseUser(localSession.user),
   }
 }
 
 let cachedToken: string | null = null
 
-function syncToken(baSession: BASession | null | undefined) {
-  cachedToken = baSessionToken(baSession)
+function syncToken(localSession: LocalSession | null | undefined) {
+  cachedToken = localSessionToken(localSession)
 }
 
 // Lazy Supabase client - only creates real client on first access
@@ -78,66 +79,156 @@ function createLazyClient() {
     return realClient
   }
 
-  const baAuth = {
+  // Local auth methods - replace Better-Auth client
+  const localAuth = {
     getUser: async () => {
-      const { data, error } = await authClient.getSession()
-      if (error) return { data: { user: null }, error }
-      syncToken(data)
-      return { data: { user: baToSupabaseUser(data?.user) }, error: null }
+      const token = getLocalToken()
+      if (!token) return { data: { user: null }, error: null }
+      
+      try {
+        const res = await fetch(`${window.location.origin}/api/auth/verify`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (!res.ok) return { data: { user: null }, error: { message: 'Invalid token' } }
+        const data = await res.json()
+        if (!data.valid) return { data: { user: null }, error: { message: 'Invalid token' } }
+        syncToken({ access_token: token })
+        return { data: { user: localToSupabaseUser(data.user) }, error: null }
+      } catch (error) {
+        return { data: { user: null }, error: { message: String(error) } }
+      }
     },
     getSession: async () => {
-      const { data, error } = await authClient.getSession()
-      syncToken(data)
-      return { data: { session: baToSupabaseSession(data) }, error }
+      const token = getLocalToken()
+      if (!token) return { data: { session: null }, error: null }
+      
+      try {
+        const res = await fetch(`${window.location.origin}/api/auth/verify`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (!res.ok) return { data: { session: null }, error: { message: 'Invalid token' } }
+        const data = await res.json()
+        if (!data.valid) return { data: { session: null }, error: { message: 'Invalid token' } }
+        syncToken({ access_token: token })
+        return { data: { session: localToSupabaseSession({ access_token: token, user: data.user }) }, error: null }
+      } catch (error) {
+        return { data: { session: null }, error: { message: String(error) } }
+      }
     },
     signOut: async () => {
-      const { error } = await authClient.signOut()
+      try {
+        const token = getLocalToken()
+        if (token) {
+          await fetch(`${window.location.origin}/api/auth/sign-out`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+          })
+        }
+      } catch {}
       cachedToken = null
-      return { error }
+      // Clear cookie
+      document.cookie = 'chitragupta_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Lax'
+      return { error: null }
     },
     signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
-      const { data, error } = await authClient.signIn.email({ email, password })
-      syncToken(data)
-      if (error) return { data: { user: null, session: null }, error }
-      return { data: { user: baToSupabaseUser(data?.user), session: baToSupabaseSession(data) }, error: null }
+      try {
+        const res = await fetch(`${window.location.origin}/api/auth/sign-in`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        })
+        const data = await res.json()
+        if (!res.ok) return { data: { user: null, session: null }, error: { message: data.message || 'Invalid email or password' } }
+        
+        syncToken({ access_token: data.token })
+        // Cookie is set by server via Set-Cookie header
+        return { data: { user: localToSupabaseUser(data.user), session: localToSupabaseSession({ access_token: data.token, user: data.user }) }, error: null }
+      } catch (error) {
+        return { data: { user: null, session: null }, error: { message: String(error) } }
+      }
     },
     signUp: async ({ email, password, options }: { email: string; password: string; options?: { data?: { shop_name?: string } } }) => {
-      const { data, error } = await authClient.signUp.email({
-        email, password, name: options?.data?.shop_name || email, ...{ app: APP_NAME } as Record<string, string>
-      })
-      syncToken(data)
-      if (error) {
-        if (error.status === 422 || error.message?.toLowerCase().includes('already')) {
-          return { data: { user: null, session: null }, error: { message: 'User already registered', status: 422 } }
+      try {
+        const res = await fetch(`${window.location.origin}/api/auth/sign-up`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, fullName: options?.data?.shop_name || email, businessName: options?.data?.shop_name || email, ...{ app: APP_NAME } as Record<string, string> })
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          if (res.status === 409 || res.status === 422 || data.message?.toLowerCase().includes('already')) {
+            return { data: { user: null, session: null }, error: { message: 'User already registered', status: 422 } }
+          }
+          return { data: { user: null, session: null }, error: { message: data.message || 'Registration failed' } }
         }
-        return { data: { user: null, session: null }, error }
+        syncToken({ access_token: data.token })
+        return { data: { user: localToSupabaseUser(data), session: localToSupabaseSession({ access_token: data.token, user: data }) }, error: null }
+      } catch (error) {
+        return { data: { user: null, session: null }, error: { message: String(error) } }
       }
-      return { data: { user: baToSupabaseUser(data?.user), session: baToSupabaseSession(data) }, error: null }
     },
     resetPasswordForEmail: async (email: string, opts?: { redirectTo?: string }) => {
-      const { error } = await authClient.requestPasswordReset({ email, redirectTo: opts?.redirectTo })
-      return { error }
+      try {
+        const res = await fetch(`${window.location.origin}/api/auth/forget-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, redirectTo: opts?.redirectTo })
+        })
+        const data = await res.json()
+        return { error: data.message ? { message: data.message } : null }
+      } catch (error) {
+        return { error: { message: String(error) } }
+      }
     },
     updateUser: async (attrs: { password?: string }) => {
       if (attrs.password) {
-        const { error } = await authClient.changePassword({ newPassword: attrs.password, currentPassword: '' })
-        return { data: { user: null }, error }
+        // Local password change would need a separate endpoint
+        return { data: { user: null }, error: { message: 'Password change not implemented yet' } }
       }
       return { data: { user: null }, error: { message: 'only password updates supported' } }
     },
     onAuthStateChange: (callback: (event: string) => void) => {
-      const session = authClient.$store.atoms.session
-      const unsub = session.subscribe((value: { data?: { user?: unknown } } | null) => {
-        callback(value?.data?.user ? 'SIGNED_IN' : 'SIGNED_OUT')
-      })
-      return { data: { subscription: { unsubscribe: unsub } } }
+      // Simple polling-based auth state change (no real-time)
+      const checkAuth = async () => {
+        const token = getLocalToken()
+        if (token) {
+          try {
+            const res = await fetch(`${window.location.origin}/api/auth/verify`, {
+              headers: { 'Authorization': `Bearer ${token}` }
+            })
+            const data = await res.json()
+            callback(data.valid ? 'SIGNED_IN' : 'SIGNED_OUT')
+          } catch {
+            callback('SIGNED_OUT')
+          }
+        } else {
+          callback('SIGNED_OUT')
+        }
+      }
+      
+      // Initial check
+      checkAuth()
+      
+      // Poll every 30 seconds
+      const interval = setInterval(checkAuth, 30_000)
+      
+      return { data: { subscription: { unsubscribe: () => clearInterval(interval) } } }
     },
+  }
+
+  function getLocalToken() {
+    // Try cookie first
+    const cookieMatch = document.cookie.match(/chitragupta_token=([^;]+)/)
+    if (cookieMatch) return cookieMatch[1]
+    
+    // Try Authorization header (for API calls)
+    return null
   }
 
   // Proxy that lazily initializes the real client
   const lazyClient = new Proxy({} as ReturnType<typeof createBrowserClient>, {
     get(target, prop) {
-      if (prop === 'auth') return baAuth
+      if (prop === 'auth') return localAuth
 
       const client = getRealClient()
       if (!client) {

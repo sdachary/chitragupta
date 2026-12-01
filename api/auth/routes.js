@@ -5,8 +5,8 @@ import { organizationContextMiddleware, organizationValidationMiddleware } from 
 import { subscriptionLimitCheck } from '../utils/subscription.js';
 
 export function registerAuthRoutes(app) {
-  app.post('/api/auth/signup', signupHandler);
-  app.post('/api/auth/login', loginHandler);
+  app.post('/api/auth/sign-up', signupHandler);
+  app.post('/api/auth/sign-in', loginHandler);
   app.post('/api/auth/refresh', refreshHandler);
   app.post('/api/auth/recover', recoverHandler);
   app.post('/api/auth/reset-password', resetConfirmHandler);

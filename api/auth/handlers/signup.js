@@ -3,7 +3,7 @@ import { getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { SignupSchema } from '../../utils/schemas.js';
 import {
-  betterAuthSignUp,
+  localSignUp,
   isAdultDob,
 } from './better-auth.js';
 import {
@@ -35,7 +35,7 @@ export async function signupHandler(c) {
       }
     }
 
-    const baRes = await betterAuthSignUp(email, password, fullName);
+    const baRes = await localSignUp(email, password, fullName);
     if (!baRes.ok) {
       if (baRes.status === 409 || baRes.data?.message?.includes('already')) {
         if (existingUser) {
@@ -79,8 +79,8 @@ export async function signupHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'Business name or invite code required' });
     }
 
-    const token = baRes.data?.session?.token || null;
-    const refreshToken = baRes.data?.session?.token || null;
+    const token = baRes.data?.token || null;
+    const refreshToken = baRes.data?.token || null;
 
     setAuthCookie(c, token);
 

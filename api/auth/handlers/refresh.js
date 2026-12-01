@@ -1,6 +1,6 @@
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
-import { betterAuthRefresh } from './better-auth.js';
+import { localRefresh } from './better-auth.js';
 import { lookupUserByAuthId, getUserMemberships } from './user-lookup.js';
 
 export async function refreshHandler(c) {
@@ -8,7 +8,7 @@ export async function refreshHandler(c) {
     const { refreshToken } = await c.req.json();
     if (!refreshToken) return errorResponse(c, 'INVALID_INPUT', { message: 'Refresh token required' });
 
-    const baRes = await betterAuthRefresh(refreshToken);
+    const baRes = await localRefresh(refreshToken);
     if (!baRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired session' });
 
     const baData = baRes.data;

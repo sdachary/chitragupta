@@ -47,8 +47,8 @@ export default function AdminSubscriptionsPage() {
   const router = useRouter()
   // Memoized: createClient() returns a new Proxy every call, and checkAdminAccess
   // below lists `supabase` in its deps. A bare client re-ran that effect on every
-  // render — an unbounded loop that hammered /api/auth/get-session until
-  // better-auth rate-limited it (429), which `getUser()` reports as `user: null`
+  // render — an unbounded loop that hammered /api/auth/verify until
+  // local auth rate-limited it (429), which `getUser()` reports as `user: null`
   // and bounced a valid admin session to the login page.
   const supabase = useMemo(() => createClient(), [])
 

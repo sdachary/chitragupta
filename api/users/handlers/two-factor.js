@@ -17,12 +17,31 @@ function base32Encode(buffer) {
   return output;
 }
 
+function base32Decode(str) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0, value = 0;
+  const output = [];
+  const clean = str.replace(/=+$/, '').toUpperCase();
+  for (const char of clean) {
+    const val = alphabet.indexOf(char);
+    if (val === -1) continue;
+    value = (value << 5) | val;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      output.push((value >>> bits) & 0xff);
+    }
+  }
+  return new Uint8Array(output);
+}
+
 async function generateTOTP(secret, timeStep = 30) {
   const counter = Math.floor(Date.now() / 1000 / timeStep);
   const counterBuf = new ArrayBuffer(8);
   const view = new DataView(counterBuf);
   view.setBigUint64(0, BigInt(counter), false);
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const keyBytes = base32Decode(secret);
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
   const hmac = await crypto.subtle.sign('HMAC', key, counterBuf);
   const hmacArr = new Uint8Array(hmac);
   const offset = hmacArr[hmacArr.length - 1] & 0xf;

@@ -1,18 +1,18 @@
-# GitLab CI — mirrors GitHub Actions CI-full.yml check job
-# Run: `gitlab-runner execute` or push to GitLab to trigger
+# GitLab CI — minimal setup for chitragupta Cloudflare Pages deploy
+# Only CLOUDFLARE vars are required; all other env vars live on the
+# Cloudflare Pages project already (set via `wrangler pages secret put`).
 
 stages:
   - test
   - build
   - deploy
 
-# Node.js 22 — same as GitHub Actions
 variables:
   NODE_VERSION: "22"
   CI_NODE_OPTIONS: "--experimental-vm-modules"
 
 # ============================================================
-# TEST — lint, unit tests, contrast audit
+# TEST — lint + unit tests (same as GitHub ci-full.yml)
 # ============================================================
 test:
   stage: test
@@ -33,7 +33,7 @@ build:
 
 # ============================================================
 # DEPLOY — Cloudflare Pages (same project, same domain)
-# Manual so you review before promoting
+# Manual gate so you review before promoting to prod
 # ============================================================
 deploy:
   stage: deploy

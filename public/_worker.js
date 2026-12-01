@@ -11,7 +11,6 @@ import { registerUserRoutes } from '../api/users/routes.js';
 import { registerBusinessRoutes } from '../api/business/routes.js';
 import { registerDpdpRoutes } from '../api/dpdp/routes.js';
 import { registerApiDocs } from '../api/api-docs/index.js';
-import { handleAuthProxy } from '../api/worker/auth-proxy.js';
 import { handleScheduled } from '../api/worker/scheduled-jobs.js';
 
 const app = new Hono();
@@ -67,31 +66,14 @@ export default {
       }
     }
     
-    // Shared auth email links use /api/auth/verify-email; the app's own
-    // /api/auth/* routes are registered below, so forward only this path to
-    // the Better-Auth proxy (app-level routes stay untouched).
-    if (url.pathname === '/api/auth/verify-email' || url.pathname === '/api/auth/verify-email/') {
-      return handleAuthProxy(request, env);
-    }
-
     // Auth Hub Discovery & API
     // /openapi.json, /docs, /scalar are API docs. They sit outside /api/*, and without this
     // the SPA fallback answers them with index.html instead of the spec/docs.
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.well-known/') || url.pathname === '/openapi.json' || url.pathname === '/docs' || url.pathname === '/scalar') {
       return app.fetch(request, env, ctx);
     }
-
-    // Better-Auth Proxy (/auth/v2/* -> /api/auth/*)
-    if (url.pathname.startsWith('/auth/v2/')) {
-      return handleAuthProxy(request, env);
-    }
-
-    // Fallback: any unhandled /api/auth/* path -> Better-Auth proxy
-    // (catches verify-email with trailing slash, callback, etc.)
-    if (url.pathname.startsWith('/api/auth/')) {
-      return handleAuthProxy(request, env);
-    }
     
+    // SPA fallback for all other routes (including /auth/v2/* legacy paths)
     const response = await env.ASSETS.fetch(request);
     
     const finalResponse = response.status === 404 && !url.pathname.includes('.')

@@ -3,7 +3,7 @@ import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { LoginSchema } from '../../utils/schemas.js';
 import {
-  betterAuthSignIn,
+  localSignIn,
 } from './better-auth.js';
 import {
   lookupUserByAuthId,
@@ -16,7 +16,7 @@ export async function loginHandler(c) {
     const body = await c.req.json();
     const { email, password } = LoginSchema.parse(body);
 
-    const baRes = await betterAuthSignIn(email, password);
+    const baRes = await localSignIn(email, password);
     if (!baRes.ok) {
       return errorResponse(c, 'UNAUTHORIZED', { message: baRes.data?.message || baRes.data?.error?.message || 'Invalid email or password' });
     }
