@@ -24,8 +24,7 @@ We take security seriously. If you discover a security vulnerability, please rep
 ## Security Practices
 
 ### Authentication & Authorization
-- **Better-Auth** with PKCE flow, EdDSA JWT (Ed25519), rotating signing keys
-- **Shared origin** (`api.vayalabs.in`) — cookies validated by Hono middleware
+- **Local auth** (`api/utils/auth-local.js`) — session/JWT validated by Hono middleware; no shared Better-Auth origin since 2026-12-01
 - **TOTP 2FA** — RFC 6238 compliant, SHA-1, 30s window, 6 digits (Settings → 2FA)
 - **Phone OTP** — 6-digit SMS codes, 10-min expiry, 3-attempt limit, rate-limited (Settings → Phone)
 - **Row-Level Security (RLS)** — Every table org-scoped, enforced at Postgres level

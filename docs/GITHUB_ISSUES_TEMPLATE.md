@@ -1,6 +1,6 @@
 # GitHub Issues — Ready to Copy/Paste
 
-> Copy each section into a new GitHub Issue in Project #4 "AcharyLab Project Tracker" with repo tag `chitragupta`.
+> **Historical template.** Project #4 is closed and Better-Auth was retired 2026-12-01. Work now lives in Jira `KAN`; do not copy these into GitHub. INF-1/DEP-2 below are superseded.
 
 ---
 

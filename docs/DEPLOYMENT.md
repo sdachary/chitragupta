@@ -4,7 +4,7 @@
 
 - Node.js 18+
 - Wrangler CLI (`npm install -g wrangler`)
-- Self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`) with Better-Auth (port 4000) and PostgREST (port 3000)
+- Self-hosted PostgreSQL 16 on OCI VM Mumbai (`140.245.227.176:5432`) with PostgREST (port 3000); Better-Auth port 4000 retired 2026-12-01
 - Cloudflare account
 
 ---
@@ -21,7 +21,7 @@ wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY
 wrangler pages secret put CRON_SECRET
 ```
 
-> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is handled by shared Better-Auth (no `JWT_SECRET` needed). Email is sent via the shared mail-relay (`POST https://api.vayalabs.in/mail/send` — `MAIL_RELAY_TOKEN` secret, no SMTP secrets).
+> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is local (`api/utils/auth-local.js`). Email goes directly to Resend (`RESEND_API_KEY`) — the shared mail relay was retired 2026-12-01.
 
 ### Non-sensitive (set in `wrangler.toml` `[vars]`)
 
@@ -139,6 +139,6 @@ The OpenAPI spec is at `/openapi.json`.
 |-------|----------|
 | Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
 | 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set |
-| Auth fails (401) | Check Better-Auth reachability (`https://api.vayalabs.in/api/auth`) |
+| Auth fails (401) | Check the local auth handlers in `api/auth/routes.js` and the session secret — the shared Better-Auth origin is retired |
 | KV errors | Verify KV namespace bindings in the Pages dashboard |
 | Schema errors | Run migrations (`supabase db push`) |

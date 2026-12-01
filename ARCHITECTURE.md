@@ -5,7 +5,7 @@
 - **API**: Hono + TypeScript in `api/` — Cloudflare Pages Functions advanced mode (`public/_worker.js`)
 - **Single package.json** at repo root (repo layout option a: `api/` not `public/modules/`)
 - **Tenant model**: `workspace_id` on `workspaces` (renamed from `businesses`), capability flags via `vertical` + `jsonb` overrides
-- **Auth**: Better-Auth (shared origin `api.vayalabs.in`) → cookies → Hono middleware validates via `/api/auth/verify`
+- **Auth**: local session/JWT (`api/utils/auth-local.js`) validated by Hono middleware; Better-Auth shared origin retired 2026-12-01
 - **Database**: Postgres (Supabase) with RLS, schema `chitragupta` (dev: `chitragupta_dev`, PostgREST :3005)
 
 ## Data Flow
@@ -19,7 +19,7 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
 - **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
-- **Better-Auth**: shared origin `api.vayalabs.in` (cookies, `/api/auth/verify`)
+- **Auth storage**: Supabase (`chitragupta` schema); local JWT replaces the retired Better-Auth origin
 
 ## Repo Structure
 ```

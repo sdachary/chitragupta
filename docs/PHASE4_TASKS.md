@@ -1,8 +1,6 @@
 # Phase 4 & Backlog Tasks
 
-> **GitHub Project**: #4 "AcharyLab Project Tracker"  
-> **Repo Tag**: `chitragupta`  
-> **Status**: Planning — not yet started. Infra prerequisites first.
+> **Historical planning doc.** GitHub Project #4 is closed; work lives in Jira project `KAN`. Better-Auth was retired 2026-12-01 (INF-1 etc. superseded).
 
 ---
 
@@ -10,7 +8,7 @@
 
 | # | Task | Description | Priority | Tags |
 |---|------|-------------|----------|------|
-| INF-1 | Migrate other apps from Better-Auth | Move remaining apps (if any) to shared Better-Auth origin `api.vayalabs.in` | Critical | `infra`, `auth` |
+| ~~INF-1~~ | Migrate other apps from Better-Auth | **Superseded 2026-12-01** — Better-Auth retired; all apps use local auth | — | `infra`, `auth` |
 | INF-2 | Mail relay task | Set up/verify mail relay (Gmail SMTP on oradb) for transactional emails | Critical | `infra`, `email` |
 | INF-3 | Residual service cleanup on oradev/oradb | Verify no residual `bepara`/`udhyam` containers, services, schemas, cron jobs | High | `infra`, `cleanup` |
 | INF-4 | UDhyam backlog audit | Review `docs/PHASE2.md` items tagged `udhyam` — confirm all folded, no residual data | High | `infra`, `udhyam` |
@@ -63,7 +61,7 @@
 | # | Task | Description | Priority | Tags |
 |---|------|-------------|----------|------|
 | DEP-1 | **CI/CD Pipeline (GitHub Actions)** | Lint → TypeCheck → Test → Build → Deploy Preview → Deploy Prod; matrix for Node versions | Critical | `ci`, `deploy` |
-| DEP-2 | **Staging Environment** | Separate Cloudflare Pages project, Supabase branch DB, separate Better-Auth origin, seeded test data | High | `infra`, `staging` |
+| DEP-2 | **Staging Environment** | Separate Cloudflare Pages project, `chitragupta_dev` DB, local auth, seeded test data | High | `infra`, `staging` |
 | DEP-3 | **Monitoring & Alerting** | Sentry (errors), Cloudflare Analytics (performance), Uptime (Better Uptime), custom metrics (billing volume, error rate) | High | `infra`, `monitoring` |
 | DEP-4 | **Secrets Rotation Automation** | Rotate Supabase keys, JWT signing keys, webhook secrets, mail relay token on schedule | High | `infra`, `security` |
 | DEP-5 | **Database Migration Pipeline** | Automated migration apply on deploy, rollback capability, drift detection | Medium | `infra`, `db` |
