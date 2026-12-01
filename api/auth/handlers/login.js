@@ -16,7 +16,7 @@ export async function loginHandler(c) {
     const body = await c.req.json();
     const { email, password } = LoginSchema.parse(body);
 
-    const baRes = await localSignIn(email, password);
+    const baRes = await localSignIn(c.env, email, password);
     if (!baRes.ok) {
       return errorResponse(c, 'UNAUTHORIZED', { message: baRes.data?.message || baRes.data?.error?.message || 'Invalid email or password' });
     }

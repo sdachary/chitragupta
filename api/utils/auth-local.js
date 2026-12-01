@@ -151,7 +151,10 @@ export async function pgQuery(env, table, options = {}) {
     'Content-Profile': schema,
   };
   if (single && method === 'GET') headers['Accept'] = 'application/vnd.pgrst.object+json';
-  if (single && (method === 'POST' || method === 'PATCH')) headers['Prefer'] = 'return=representation';
+  if (single && (method === 'POST' || method === 'PATCH')) {
+    headers['Accept'] = 'application/vnd.pgrst.object+json';
+    headers['Prefer'] = 'return=representation';
+  }
   const resp = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const text = await resp.text();
   try { return { data: text ? JSON.parse(text) : null, status: resp.status, ok: resp.ok }; }
@@ -189,22 +192,40 @@ export async function createUser(env, { email, name, password, dateOfBirth }) {
   const existing = await getUserByEmail(env, email);
   if (existing.ok && existing.data) return null;
   
-  const id = newToken(16);
   const pw = await hashPassword(password);
   const created = nowIso();
   
-  await pgQuery(env, 'users', {
+  // Let database generate UUID via gen_random_uuid()
+  const userResult = await pgQuery(env, 'users', {
     method: 'POST',
-    body: { id, email, name, auth_user_id: id, date_of_birth: dateOfBirth || null, created_at: created, updated_at: created },
+    body: { email, name, auth_user_id: null, date_of_birth: dateOfBirth || null, created_at: created, updated_at: created },
     single: true
   });
+  if (!userResult.ok) {
+    console.error('[createUser] Failed to create user:', userResult);
+    throw new Error(`Failed to create user: ${userResult.data?.message || userResult.status}`);
+  }
   
-  await pgQuery(env, 'user_credentials', {
-    method: 'POST',
-    body: { user_id: id, password_hash: pw.hash, salt: pw.salt, iterations: pw.iterations, created_at: created }
+  const userId = userResult.data.id;
+  const authUserId = userId; // Use the same ID for auth_user_id
+  
+  // Update auth_user_id to match the generated UUID
+  await pgQuery(env, 'users', {
+    method: 'PATCH',
+    body: { auth_user_id: authUserId },
+    params: { 'id': `eq.${userId}` }
   });
   
-  return { id, email, name };
+  const credResult = await pgQuery(env, 'user_credentials', {
+    method: 'POST',
+    body: { user_id: userId, password_hash: pw.hash, salt: pw.salt, iterations: pw.iterations, created_at: created }
+  });
+  if (!credResult.ok) {
+    console.error('[createUser] Failed to create user_credentials:', credResult);
+    throw new Error(`Failed to create credentials: ${credResult.data?.message || credResult.status}`);
+  }
+  
+  return { id: userId, email, name };
 }
 
 export async function createSession(env, userId) {
@@ -520,7 +541,7 @@ export async function handleAuth(request, env) {
       
       const email = await verifyMagicLink(env, body.token, 'reset');
       const user = email ? await getUserByEmail(env, email) : null;
-      if (!user.ok || !user.data) return j({ message: 'Invalid or expired reset token', code: 'INVALID_TOKEN' }, 400);
+      if (!user || !user.ok || !user.data) return j({ message: 'Invalid or expired reset token', code: 'INVALID_TOKEN' }, 400);
       
       const pw = await hashPassword(body.newPassword);
       await pgQuery(env, 'user_credentials', {

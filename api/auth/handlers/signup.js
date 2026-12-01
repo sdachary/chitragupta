@@ -35,7 +35,7 @@ export async function signupHandler(c) {
       }
     }
 
-    const baRes = await localSignUp(email, password, fullName);
+    const baRes = await localSignUp(c.env, email, password, fullName);
     if (!baRes.ok) {
       if (baRes.status === 409 || baRes.data?.message?.includes('already')) {
         if (existingUser) {
@@ -52,11 +52,12 @@ export async function signupHandler(c) {
         return errorResponse(c, 'INTERNAL_ERROR', { message: 'Failed to get auth user ID' });
       }
 
-      if (!existingUser) {
-        existingUser = await createUserRecord(db, email, fullName, authUserId, dateOfBirth);
-      } else {
+      // localSignUp already created the user in chitragupta.users
+      // Just ensure auth_user_id is set (localSignUp does this)
+      if (existingUser) {
         await associateUserWithAuth(db, existingUser, authUserId);
       }
+      existingUser = { id: authUserId, email, name: fullName };
     }
 
     let organizationId;

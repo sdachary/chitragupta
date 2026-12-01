@@ -1,7 +1,11 @@
 import { describe, it, expect } from '@jest/globals'
 import { extractToken } from '../../../api/middleware/auth.js'
 
-const ctx = (cookie) => ({ req: { header: (name) => (name === 'Cookie' ? cookie : null) } })
+const ctx = (cookie, auth) => ({
+  req: {
+    header: (name) => (name === 'Cookie' ? cookie : name === 'Authorization' ? auth : null),
+  },
+})
 
 describe('auth session token extraction', () => {
   it('reads the app cookie and strips the signature', () => {
@@ -9,7 +13,7 @@ describe('auth session token extraction', () => {
   })
 
   it('reads Authorization Bearer token', () => {
-    expect(extractToken(ctx('')).req.header('Authorization')).toBeNull()
+    expect(extractToken(ctx('', 'Bearer abc123'))).toBe('abc123')
   })
 
   it('returns null when no session cookie exists', () => {

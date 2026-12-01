@@ -8,7 +8,7 @@ export async function refreshHandler(c) {
     const { refreshToken } = await c.req.json();
     if (!refreshToken) return errorResponse(c, 'INVALID_INPUT', { message: 'Refresh token required' });
 
-    const baRes = await localRefresh(refreshToken);
+    const baRes = await localRefresh(c.env, refreshToken);
     if (!baRes.ok) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired session' });
 
     const baData = baRes.data;

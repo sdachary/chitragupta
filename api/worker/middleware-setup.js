@@ -26,6 +26,8 @@ export function registerMiddleware(app) {
 
   // Liveness/readiness — registered BEFORE rate limiting so probes never 429.
   app.get('/api/health', (c) => c.json({ ok: true }));
+  // ponytail: temporary /api/debug/* probes (env dump + hardcoded test
+  // credentials) removed 2026-12-01 — never expose bindings or demo logins.
   app.get('/api/ready', async (c) => {
     try {
       const db = getSupabaseAdmin(c.env) || getSupabase(c.env);

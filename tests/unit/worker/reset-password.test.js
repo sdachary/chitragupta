@@ -1,30 +1,44 @@
-// ponytail: the reset page posted to /auth/v2/reset-password, a GoTrue
-// leftover nothing serves — so a Chitragupta user who GOT the mail still
-// couldn't set a password. The worker now forwards to Better Auth like the
-// recover path does. These drive the real handler with stubbed fetch.
+// The reset page posts to /api/auth/reset-password. Better-Auth is gone, so
+// the handler now delegates to the local `handleAuth` reset branch; these
+// tests drive it with stubbed PostgREST calls.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { resetConfirmHandler } from '../../../api/auth/handlers/auth.js';
 
-const json = (v) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } });
-let requests;
-
-beforeEach(() => {
-  requests = [];
-  globalThis.fetch = jest.fn(async (input, init = {}) => {
-    requests.push({ url: String(input), body: init.body ? JSON.parse(init.body) : undefined });
-    return json({ ok: true });
-  });
+const json = (v, status = 200) => new Response(JSON.stringify(v), {
+  status, headers: { 'Content-Type': 'application/json' },
 });
-
+const fakeEnv = {
+  SUPABASE_URL: 'https://api.vayalabs.in',
+  SUPABASE_SERVICE_ROLE_KEY: 'test-key',
+  APP_URL: 'https://chitragupta.vayalabs.in',
+};
 const fakeCtx = (body) => ({
-  env: {},
+  env: fakeEnv,
   get: () => undefined,
   req: { json: async () => body },
   json: (obj, status = 200) => ({ status, body: obj }),
 });
 
+let requests;
+const stubFetch = (reply) => {
+  globalThis.fetch = jest.fn(async (input, init = {}) => {
+    requests.push({ url: String(input), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : undefined });
+    return reply(String(input), init.method || 'GET');
+  });
+};
+
+beforeEach(() => { requests = []; });
+
+const happyPath = (url, method) => {
+  if (url.includes('magic_links')) return method === 'GET' ? json({ id: 'ml1', email: 'user@example.com' }) : json([{ id: 'ml1' }]);
+  if (url.includes('users')) return json({ id: 'u1', email: 'user@example.com' });
+  if (url.includes('user_credentials')) return json([{ id: 'c1' }]);
+  return json({ ok: true });
+};
+
 describe('reset-password confirm', () => {
-  it('rejects a missing password or token without calling Better Auth', async () => {
+  it('rejects a missing password or token without touching the database', async () => {
+    stubFetch(happyPath);
     for (const body of [{}, { newPassword: 'x' }, { token: 't' }]) {
       const res = await resetConfirmHandler(fakeCtx(body));
       expect(res.status).toBe(400);
@@ -32,17 +46,20 @@ describe('reset-password confirm', () => {
     expect(requests.length).toBe(0);
   });
 
-  it('forwards token + password to Better Auth and reports success', async () => {
+  it('resets the local password hash and reports success', async () => {
+    stubFetch(happyPath);
     const res = await resetConfirmHandler(fakeCtx({ newPassword: 'Newpass123!', token: 'tok' }));
     expect(res.status).toBe(200);
-    expect(requests[0].url).toContain('/reset-password');
-    expect(requests[0].body).toEqual({ newPassword: 'Newpass123!', token: 'tok' });
+    const patch = requests.find(r => r.url.includes('user_credentials') && r.method === 'PATCH');
+    expect(patch?.body).toEqual(expect.objectContaining({
+      password_hash: expect.any(String), salt: expect.any(String), iterations: expect.any(Number),
+    }));
   });
 
   it('turns a rejected token into a readable 400, not a 500', async () => {
-    globalThis.fetch = jest.fn(async () => ({ ok: false, status: 400, json: async () => ({ message: 'Invalid token' }) }));
+    stubFetch((url, method) => url.includes('magic_links') && method === 'GET' ? json(null, 400) : happyPath(url, method));
     const res = await resetConfirmHandler(fakeCtx({ newPassword: 'Newpass123!', token: 'bad' }));
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/Invalid token/);
+    expect(res.body.error.message).toMatch(/Invalid or expired reset token/);
   });
 });
