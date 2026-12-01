@@ -57,6 +57,12 @@ chitragupta/
 - **Preview**: PR deployments → `out/` + `dist/_worker.js` (PostgREST-dev :3005 on `api.vayalabs.in/dev/rest/v1/*`)
 - **Dev DB**: `chitragupta_dev` (separate database, not schema)
 
+## Partnership features (KAN-116..122)
+- Commission ledger, referral codes, gold weight/purity pricing, making charges, payouts and settlement reports
+- Logic in `lib/commission.ts`, `lib/referral.ts`, `lib/calculation.ts`, `lib/purity.ts`, `lib/making-charge.ts`, `lib/payout.ts`, `lib/reports.ts` — all money in integer paise
+- HTTP surface in `api/partnership/` (`/api/v1/organizations/:org_id/partnership/*`), tables in `chitragupta.commission_*` / `referrals` / `payouts` (service-role only, RLS on)
+- Details: `docs/PARTNERSHIP.md`
+
 ## Deployment
 ```bash
 npm run build    # next build + esbuild public/_worker.js → dist/_worker.js

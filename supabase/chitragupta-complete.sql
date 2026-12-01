@@ -359,6 +359,78 @@ CREATE TABLE chitragupta.budgets (
 
 
 --
+-- Name: city_rates; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.city_rates (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    city_name text NOT NULL,
+    gold_24k numeric NOT NULL,
+    gold_22k numeric NOT NULL,
+    silver numeric NOT NULL,
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: commission_entries; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.commission_entries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    partner_id uuid,
+    rule_id uuid,
+    source_type text DEFAULT 'sale'::text NOT NULL,
+    source_id uuid,
+    base_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    base_amount_paise bigint DEFAULT 0 NOT NULL,
+    rate numeric(7,4),
+    amount numeric(12,2) DEFAULT 0 NOT NULL,
+    amount_paise bigint DEFAULT 0 NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    period_start date,
+    period_end date,
+    payout_id uuid,
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    approved_at timestamp with time zone,
+    paid_at timestamp with time zone,
+    CONSTRAINT commission_entries_source_check CHECK ((source_type = ANY (ARRAY['sale'::text, 'referral'::text, 'adjustment'::text]))),
+    CONSTRAINT commission_entries_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'paid'::text, 'void'::text])))
+);
+
+
+--
+-- Name: commission_rules; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.commission_rules (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    partner_id uuid,
+    name text NOT NULL,
+    commission_type text DEFAULT 'percentage'::text NOT NULL,
+    rate numeric(7,4) DEFAULT 0 NOT NULL,
+    fixed_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    basis text DEFAULT 'sale_value'::text NOT NULL,
+    min_amount numeric(12,2),
+    max_amount numeric(12,2),
+    effective_from date,
+    effective_to date,
+    is_active boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT commission_rules_basis_check CHECK ((basis = ANY (ARRAY['sale_value'::text, 'gold_value'::text, 'net_profit'::text]))),
+    CONSTRAINT commission_rules_rate_check CHECK (((rate >= (0)::numeric) AND (rate <= (100)::numeric))),
+    CONSTRAINT commission_rules_type_check CHECK ((commission_type = ANY (ARRAY['percentage'::text, 'fixed'::text]))),
+    CONSTRAINT commission_rules_window_check CHECK (((effective_to IS NULL) OR (effective_from IS NULL) OR (effective_to >= effective_from)))
+);
+
+
+--
 -- Name: consent_records; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -393,6 +465,78 @@ CREATE TABLE chitragupta.consent_versions (
 
 
 --
+-- Name: csv_imports; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.csv_imports (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    import_type text NOT NULL,
+    status text DEFAULT 'pending'::text,
+    total_rows integer DEFAULT 0,
+    successful_rows integer DEFAULT 0,
+    failed_rows integer DEFAULT 0,
+    error_details jsonb,
+    file_path text,
+    created_at timestamp with time zone DEFAULT now(),
+    completed_at timestamp with time zone
+);
+
+
+--
+-- Name: customer_ledger; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.customer_ledger (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    customer_name text NOT NULL,
+    customer_phone text,
+    debit numeric,
+    credit numeric,
+    balance numeric,
+    due_date date,
+    status text,
+    created_at timestamp with time zone DEFAULT now(),
+    deleted_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: customers; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.customers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    phone text,
+    total_spent numeric DEFAULT 0,
+    current_balance numeric DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: daily_sales_summary; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.daily_sales_summary (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    sale_date date NOT NULL,
+    transaction_count bigint DEFAULT 0,
+    total_amount numeric DEFAULT 0,
+    total_tax numeric DEFAULT 0,
+    avg_transaction numeric DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
 -- Name: deletion_requests; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -408,6 +552,23 @@ CREATE TABLE chitragupta.deletion_requests (
     metadata jsonb DEFAULT '{}'::jsonb,
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: einvoices; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.einvoices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    irn text,
+    ack_no text,
+    ack_date timestamp with time zone,
+    signed_qr_code text,
+    status text DEFAULT 'generated'::text,
+    created_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -428,6 +589,48 @@ CREATE TABLE chitragupta.error_logs (
     request_id text,
     environment text DEFAULT 'development'::text NOT NULL,
     metadata jsonb DEFAULT '{}'::jsonb
+);
+
+
+--
+-- Name: ewaybill_records; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.ewaybill_records (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    ewaybill_number text NOT NULL,
+    generated_date timestamp with time zone,
+    valid_until timestamp with time zone,
+    status text DEFAULT 'active'::text,
+    transporter_name text,
+    transporter_doc_number text,
+    transporter_doc_date date,
+    vehicle_number text,
+    vehicle_type text,
+    distance_km integer,
+    from_address text,
+    to_address text,
+    cancelled_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: ewaybills; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.ewaybills (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    ewaybill_number text NOT NULL,
+    generated_date timestamp with time zone,
+    valid_until timestamp with time zone,
+    status text DEFAULT 'active'::text,
+    cancelled_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -457,6 +660,26 @@ CREATE TABLE chitragupta.grievances (
 
 
 --
+-- Name: gst_records; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.gst_records (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    gstin text,
+    taxable_value numeric NOT NULL,
+    cgst numeric,
+    sgst numeric,
+    igst numeric,
+    total_gst numeric NOT NULL,
+    period_month integer NOT NULL,
+    period_year integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
 -- Name: hsn_sac_codes; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -470,6 +693,22 @@ CREATE TABLE chitragupta.hsn_sac_codes (
     is_active boolean DEFAULT true,
     created_at timestamp with time zone DEFAULT now(),
     CONSTRAINT hsn_sac_codes_type_check CHECK ((type = ANY (ARRAY['hsn'::text, 'sac'::text])))
+);
+
+
+--
+-- Name: inventory_logs; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.inventory_logs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    product_id uuid,
+    user_id uuid,
+    change_amount numeric,
+    reason text,
+    created_at timestamp with time zone DEFAULT now(),
+    deleted_at timestamp with time zone
 );
 
 
@@ -531,6 +770,70 @@ CREATE TABLE chitragupta.invoices (
 
 
 --
+-- Name: magic_links; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.magic_links (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text NOT NULL,
+    purpose text DEFAULT 'verify'::text NOT NULL,
+    token_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    used_at timestamp with time zone
+);
+
+
+--
+-- Name: otp_codes; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.otp_codes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email text NOT NULL,
+    code_hash text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    used_at timestamp with time zone
+);
+
+
+--
+-- Name: parties; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.parties (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    phone text,
+    type text NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: payment_logs; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.payment_logs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    merchant_id uuid,
+    customer_id uuid,
+    amount numeric NOT NULL,
+    customer_name text,
+    created_at timestamp with time zone DEFAULT now(),
+    status text,
+    order_id uuid,
+    reason text,
+    deleted_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
 -- Name: payment_requests; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -560,6 +863,33 @@ CREATE TABLE chitragupta.payment_requests (
     CONSTRAINT payment_requests_cycle CHECK ((billing_cycle = ANY (ARRAY['monthly'::text, 'annual'::text]))),
     CONSTRAINT payment_requests_invoice_type_check CHECK (((invoice_type IS NULL) OR (invoice_type = ANY (ARRAY['bill_of_supply'::text, 'tax_invoice'::text])))),
     CONSTRAINT payment_requests_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
+);
+
+
+--
+-- Name: payouts; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.payouts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    partner_id uuid NOT NULL,
+    period_start date NOT NULL,
+    period_end date NOT NULL,
+    gross_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    gross_amount_paise bigint DEFAULT 0 NOT NULL,
+    tds_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    tds_amount_paise bigint DEFAULT 0 NOT NULL,
+    net_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    net_amount_paise bigint DEFAULT 0 NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    method text,
+    reference text,
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    paid_at timestamp with time zone,
+    CONSTRAINT payouts_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text, 'failed'::text])))
 );
 
 
@@ -597,6 +927,130 @@ CREATE TABLE chitragupta.plan_limits (
 
 
 --
+-- Name: products; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.products (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    hsn_code text,
+    stock_quantity numeric DEFAULT 0,
+    purchase_price numeric DEFAULT 0,
+    sale_price numeric DEFAULT 0,
+    gst_percentage numeric DEFAULT 0,
+    purity text,
+    category text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    deleted_at timestamp with time zone,
+    weight_grams numeric(10,3),
+    making_charge_mode text DEFAULT 'percentage'::text,
+    making_charge_value numeric(12,2) DEFAULT 0,
+    making_charge_percent numeric(7,4) DEFAULT 0,
+    making_charge_discount_percent numeric(7,4) DEFAULT 0,
+    CONSTRAINT products_making_charge_mode_check CHECK ((making_charge_mode = ANY (ARRAY['per_gram'::text, 'per_item'::text, 'percentage'::text])))
+);
+
+
+--
+-- Name: purchase_history; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.purchase_history (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    merchant_id uuid,
+    product_id uuid,
+    purchase_date date NOT NULL,
+    weight numeric,
+    cost_per_gram numeric,
+    total_value numeric,
+    created_at timestamp with time zone DEFAULT now(),
+    user_id uuid,
+    category text,
+    product_name text,
+    hsn_code text,
+    deleted_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now(),
+    tax_amount numeric
+);
+
+
+--
+-- Name: purchase_items; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.purchase_items (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    purchase_transaction_id uuid NOT NULL,
+    item_name text NOT NULL,
+    quantity integer NOT NULL,
+    purchase_price numeric NOT NULL,
+    total_price numeric NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    hsn_code text,
+    gst_rate numeric DEFAULT 0
+);
+
+
+--
+-- Name: purchase_products; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.purchase_products (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    purchase_id uuid NOT NULL,
+    product_id uuid,
+    quantity numeric NOT NULL,
+    rate numeric NOT NULL,
+    amount numeric NOT NULL,
+    user_id uuid,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: purchase_transactions; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.purchase_transactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    supplier_name text NOT NULL,
+    supplier_gstin text,
+    supplier_pan text,
+    total_amount numeric NOT NULL,
+    transaction_date date NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: record_edits; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.record_edits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    table_name text NOT NULL,
+    record_id text NOT NULL,
+    merchant_id uuid NOT NULL,
+    edited_by text NOT NULL,
+    old_values jsonb NOT NULL,
+    new_values jsonb NOT NULL,
+    edit_reason text NOT NULL,
+    status text DEFAULT 'pending'::text,
+    reviewed_by text,
+    review_notes text,
+    created_at timestamp with time zone DEFAULT now(),
+    reviewed_at timestamp with time zone
+);
+
+
+--
 -- Name: recurring_transactions; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -623,6 +1077,169 @@ CREATE TABLE chitragupta.recurring_transactions (
     CONSTRAINT recurring_transactions_day_of_week_check CHECK (((day_of_week >= 0) AND (day_of_week <= 6))),
     CONSTRAINT recurring_transactions_frequency_check CHECK ((frequency = ANY (ARRAY['daily'::text, 'weekly'::text, 'monthly'::text, 'yearly'::text]))),
     CONSTRAINT recurring_transactions_type_check CHECK ((type = ANY (ARRAY['income'::text, 'expense'::text, 'investment'::text, 'withdrawal'::text])))
+);
+
+
+--
+-- Name: referrals; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.referrals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    partner_id uuid,
+    code text NOT NULL,
+    referrer_name text NOT NULL,
+    referrer_phone text,
+    attribution_window_days integer DEFAULT 30 NOT NULL,
+    commission_type text DEFAULT 'percentage'::text NOT NULL,
+    rate numeric(7,4) DEFAULT 0 NOT NULL,
+    fixed_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    total_referred integer DEFAULT 0 NOT NULL,
+    total_earned numeric(12,2) DEFAULT 0 NOT NULL,
+    last_clicked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT referrals_status_check CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text, 'expired'::text]))),
+    CONSTRAINT referrals_type_check CHECK ((commission_type = ANY (ARRAY['percentage'::text, 'fixed'::text]))),
+    CONSTRAINT referrals_window_check CHECK ((attribution_window_days = ANY (ARRAY[7, 15, 30])))
+);
+
+
+--
+-- Name: report_history; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.report_history (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    scheduled_report_id uuid,
+    report_type text NOT NULL,
+    status text NOT NULL,
+    file_path text,
+    error_message text,
+    generated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: sales_history; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.sales_history (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    user_id uuid,
+    customer_id uuid,
+    order_type text,
+    status text,
+    subtotal numeric,
+    gst_amount numeric,
+    total_amount numeric,
+    notes text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    customer_name text,
+    balance_due numeric,
+    customer_phone text,
+    tax_amount numeric,
+    deleted_at timestamp with time zone,
+    invoice_no text,
+    customer_addr text,
+    paid_amount numeric
+);
+
+
+--
+-- Name: sales_items; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.sales_items (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    item_name text NOT NULL,
+    quantity numeric NOT NULL,
+    unit_price numeric NOT NULL,
+    gst_rate numeric DEFAULT 0,
+    total_price numeric NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    variant_id uuid,
+    variant_label text,
+    batch_id uuid,
+    batch_label text,
+    hsn_code text,
+    unit text
+);
+
+
+--
+-- Name: sales_order_items; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.sales_order_items (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    product_id uuid,
+    quantity numeric NOT NULL,
+    price_at_purchase numeric NOT NULL,
+    making_charge numeric,
+    created_at timestamp with time zone DEFAULT now(),
+    user_id uuid,
+    deleted_at timestamp with time zone
+);
+
+
+--
+-- Name: sales_transactions; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.sales_transactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    customer_name text NOT NULL,
+    customer_phone text,
+    customer_gstin text,
+    customer_pan text,
+    itc_eligible boolean DEFAULT false,
+    financial_year text,
+    sgst_amount numeric DEFAULT 0,
+    cgst_amount numeric DEFAULT 0,
+    igst_amount numeric DEFAULT 0,
+    cess_amount numeric DEFAULT 0,
+    total_amount numeric NOT NULL,
+    tax_amount numeric DEFAULT 0,
+    discount_amount numeric DEFAULT 0,
+    net_amount numeric NOT NULL,
+    mode text NOT NULL,
+    invoice_number text,
+    created_at timestamp with time zone DEFAULT now(),
+    hsn_code text,
+    irn text,
+    acknum text,
+    ewaybill text,
+    payment_method text,
+    payment_reference text
+);
+
+
+--
+-- Name: scheduled_reports; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.scheduled_reports (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    report_type text NOT NULL,
+    cron_expression text NOT NULL,
+    is_active boolean DEFAULT true,
+    last_generated_at timestamp with time zone,
+    next_run_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -691,6 +1308,19 @@ CREATE TABLE chitragupta.services (
 
 
 --
+-- Name: sessions; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    token_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: settlement_schedules; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -709,6 +1339,61 @@ CREATE TABLE chitragupta.settlement_schedules (
     CONSTRAINT settlement_schedules_day_of_month_check CHECK (((day_of_month >= 1) AND (day_of_month <= 31))),
     CONSTRAINT settlement_schedules_day_of_week_check CHECK (((day_of_week >= 0) AND (day_of_week <= 6))),
     CONSTRAINT settlement_schedules_frequency_check CHECK ((frequency = ANY (ARRAY['daily'::text, 'weekly'::text, 'monthly'::text, 'quarterly'::text])))
+);
+
+
+--
+-- Name: stock; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.stock (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    item_name text NOT NULL,
+    category text,
+    unit text,
+    quantity numeric DEFAULT 0,
+    min_stock_level numeric DEFAULT 0,
+    last_purchase_price numeric DEFAULT 0,
+    selling_price numeric DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: stock_batches; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.stock_batches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    stock_id uuid NOT NULL,
+    variant_id uuid,
+    batch_no text NOT NULL,
+    expiry_date date,
+    quantity numeric NOT NULL,
+    purchase_price numeric,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: stock_variants; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.stock_variants (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    stock_id uuid NOT NULL,
+    variant_name text NOT NULL,
+    sku text,
+    selling_price numeric NOT NULL,
+    quantity numeric DEFAULT 0,
+    min_stock_level numeric DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -741,6 +1426,30 @@ CREATE TABLE chitragupta.subscription_pricing (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT subscription_pricing_billing_cycle_check CHECK ((billing_cycle = ANY (ARRAY['monthly'::text, 'annual'::text]))),
     CONSTRAINT subscription_pricing_tier_check CHECK ((tier = ANY (ARRAY['FREE'::text, 'PAID'::text])))
+);
+
+
+--
+-- Name: tds_records; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.tds_records (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    transaction_id uuid,
+    transaction_type text NOT NULL,
+    section text NOT NULL,
+    rate numeric NOT NULL,
+    taxable_amount numeric NOT NULL,
+    tds_amount numeric NOT NULL,
+    deductee_name text,
+    deductee_pan text,
+    deductee_gstin text,
+    period_month integer NOT NULL,
+    period_year integer NOT NULL,
+    certificate_issued boolean DEFAULT false,
+    filed_in_return boolean DEFAULT false,
+    created_at timestamp with time zone DEFAULT now()
 );
 
 
@@ -816,6 +1525,20 @@ CREATE TABLE chitragupta.transactions (
 --
 
 COMMENT ON COLUMN chitragupta.transactions.status IS 'Status of the transaction (settled or pending)';
+
+
+--
+-- Name: user_credentials; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.user_credentials (
+    user_id uuid NOT NULL,
+    password_hash text NOT NULL,
+    salt text NOT NULL,
+    iterations integer DEFAULT 100000 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 
 --
@@ -975,7 +1698,12 @@ CREATE TABLE chitragupta.workspace_members (
     updated_at timestamp with time zone DEFAULT now(),
     is_silent boolean DEFAULT false,
     gstin text,
-    workspace_id uuid
+    workspace_id uuid,
+    bank_account_name text,
+    bank_account_number text,
+    bank_ifsc text,
+    upi_id text,
+    default_commission_rate numeric(7,4)
 );
 
 
@@ -1045,6 +1773,30 @@ ALTER TABLE ONLY chitragupta.budgets
 
 
 --
+-- Name: city_rates city_rates_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.city_rates
+    ADD CONSTRAINT city_rates_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: commission_entries commission_entries_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_entries
+    ADD CONSTRAINT commission_entries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: commission_rules commission_rules_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_rules
+    ADD CONSTRAINT commission_rules_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: consent_records consent_records_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -1069,6 +1821,38 @@ ALTER TABLE ONLY chitragupta.consent_versions
 
 
 --
+-- Name: csv_imports csv_imports_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.csv_imports
+    ADD CONSTRAINT csv_imports_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_ledger customer_ledger_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.customer_ledger
+    ADD CONSTRAINT customer_ledger_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customers customers_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.customers
+    ADD CONSTRAINT customers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: daily_sales_summary daily_sales_summary_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.daily_sales_summary
+    ADD CONSTRAINT daily_sales_summary_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: deletion_requests deletion_requests_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -1077,11 +1861,35 @@ ALTER TABLE ONLY chitragupta.deletion_requests
 
 
 --
+-- Name: einvoices einvoices_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.einvoices
+    ADD CONSTRAINT einvoices_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: error_logs error_logs_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE ONLY chitragupta.error_logs
     ADD CONSTRAINT error_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ewaybill_records ewaybill_records_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.ewaybill_records
+    ADD CONSTRAINT ewaybill_records_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ewaybills ewaybills_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.ewaybills
+    ADD CONSTRAINT ewaybills_pkey PRIMARY KEY (id);
 
 
 --
@@ -1101,6 +1909,14 @@ ALTER TABLE ONLY chitragupta.grievances
 
 
 --
+-- Name: gst_records gst_records_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.gst_records
+    ADD CONSTRAINT gst_records_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: hsn_sac_codes hsn_sac_codes_code_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -1114,6 +1930,14 @@ ALTER TABLE ONLY chitragupta.hsn_sac_codes
 
 ALTER TABLE ONLY chitragupta.hsn_sac_codes
     ADD CONSTRAINT hsn_sac_codes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_logs inventory_logs_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.inventory_logs
+    ADD CONSTRAINT inventory_logs_pkey PRIMARY KEY (id);
 
 
 --
@@ -1157,6 +1981,22 @@ ALTER TABLE ONLY chitragupta.invoices
 
 
 --
+-- Name: magic_links magic_links_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.magic_links
+    ADD CONSTRAINT magic_links_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: magic_links magic_links_token_hash_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.magic_links
+    ADD CONSTRAINT magic_links_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: workspace_members members_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -1165,11 +2005,43 @@ ALTER TABLE ONLY chitragupta.workspace_members
 
 
 --
+-- Name: otp_codes otp_codes_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.otp_codes
+    ADD CONSTRAINT otp_codes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: parties parties_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.parties
+    ADD CONSTRAINT parties_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payment_logs payment_logs_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.payment_logs
+    ADD CONSTRAINT payment_logs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: payment_requests payment_requests_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE ONLY chitragupta.payment_requests
     ADD CONSTRAINT payment_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payouts payouts_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.payouts
+    ADD CONSTRAINT payouts_pkey PRIMARY KEY (id);
 
 
 --
@@ -1189,11 +2061,115 @@ ALTER TABLE ONLY chitragupta.plan_limits
 
 
 --
+-- Name: products products_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.products
+    ADD CONSTRAINT products_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: purchase_history purchase_history_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_history
+    ADD CONSTRAINT purchase_history_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: purchase_items purchase_items_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_items
+    ADD CONSTRAINT purchase_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: purchase_products purchase_products_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_products
+    ADD CONSTRAINT purchase_products_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: purchase_transactions purchase_transactions_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_transactions
+    ADD CONSTRAINT purchase_transactions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: record_edits record_edits_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.record_edits
+    ADD CONSTRAINT record_edits_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: recurring_transactions recurring_transactions_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE ONLY chitragupta.recurring_transactions
     ADD CONSTRAINT recurring_transactions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: referrals referrals_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.referrals
+    ADD CONSTRAINT referrals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: report_history report_history_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.report_history
+    ADD CONSTRAINT report_history_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sales_history sales_history_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_history
+    ADD CONSTRAINT sales_history_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sales_items sales_items_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_items
+    ADD CONSTRAINT sales_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sales_order_items sales_order_items_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_order_items
+    ADD CONSTRAINT sales_order_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sales_transactions sales_transactions_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_transactions
+    ADD CONSTRAINT sales_transactions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: scheduled_reports scheduled_reports_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.scheduled_reports
+    ADD CONSTRAINT scheduled_reports_pkey PRIMARY KEY (id);
 
 
 --
@@ -1229,11 +2205,51 @@ ALTER TABLE ONLY chitragupta.services
 
 
 --
+-- Name: sessions sessions_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sessions
+    ADD CONSTRAINT sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sessions sessions_token_hash_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sessions
+    ADD CONSTRAINT sessions_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: settlement_schedules settlement_schedules_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE ONLY chitragupta.settlement_schedules
     ADD CONSTRAINT settlement_schedules_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_batches stock_batches_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_batches
+    ADD CONSTRAINT stock_batches_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock stock_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock
+    ADD CONSTRAINT stock_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_variants stock_variants_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_variants
+    ADD CONSTRAINT stock_variants_pkey PRIMARY KEY (id);
 
 
 --
@@ -1250,6 +2266,14 @@ ALTER TABLE ONLY chitragupta.subscription_events
 
 ALTER TABLE ONLY chitragupta.subscription_pricing
     ADD CONSTRAINT subscription_pricing_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: tds_records tds_records_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.tds_records
+    ADD CONSTRAINT tds_records_pkey PRIMARY KEY (id);
 
 
 --
@@ -1274,6 +2298,14 @@ ALTER TABLE ONLY chitragupta.transactions
 
 ALTER TABLE ONLY chitragupta.consent_records
     ADD CONSTRAINT unique_active_consent UNIQUE (user_id, feature, granted_at);
+
+
+--
+-- Name: user_credentials user_credentials_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.user_credentials
+    ADD CONSTRAINT user_credentials_pkey PRIMARY KEY (user_id);
 
 
 --
@@ -1423,6 +2455,55 @@ CREATE INDEX idx_budgets_active ON chitragupta.budgets USING btree (is_active) W
 
 
 --
+-- Name: idx_city_rates_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_city_rates_workspace ON chitragupta.city_rates USING btree (workspace_id);
+
+
+--
+-- Name: idx_commission_entries_partner; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_commission_entries_partner ON chitragupta.commission_entries USING btree (workspace_id, partner_id);
+
+
+--
+-- Name: idx_commission_entries_source; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_commission_entries_source ON chitragupta.commission_entries USING btree (workspace_id, source_type, source_id);
+
+
+--
+-- Name: idx_commission_entries_status; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_commission_entries_status ON chitragupta.commission_entries USING btree (workspace_id, status);
+
+
+--
+-- Name: idx_commission_entries_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_commission_entries_workspace ON chitragupta.commission_entries USING btree (workspace_id);
+
+
+--
+-- Name: idx_commission_rules_partner; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_commission_rules_partner ON chitragupta.commission_rules USING btree (workspace_id, partner_id);
+
+
+--
+-- Name: idx_commission_rules_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_commission_rules_workspace ON chitragupta.commission_rules USING btree (workspace_id);
+
+
+--
 -- Name: idx_consent_records_consent_version_id; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -1444,6 +2525,34 @@ CREATE INDEX idx_consent_records_user_id ON chitragupta.consent_records USING bt
 
 
 --
+-- Name: idx_csv_imports_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_csv_imports_workspace ON chitragupta.csv_imports USING btree (workspace_id);
+
+
+--
+-- Name: idx_customer_ledger_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_customer_ledger_workspace ON chitragupta.customer_ledger USING btree (workspace_id);
+
+
+--
+-- Name: idx_customers_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_customers_workspace ON chitragupta.customers USING btree (workspace_id);
+
+
+--
+-- Name: idx_daily_sales_summary_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_daily_sales_summary_workspace ON chitragupta.daily_sales_summary USING btree (workspace_id);
+
+
+--
 -- Name: idx_deletion_requests_scheduled; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -1462,6 +2571,20 @@ CREATE INDEX idx_deletion_requests_status ON chitragupta.deletion_requests USING
 --
 
 CREATE INDEX idx_deletion_requests_user_id ON chitragupta.deletion_requests USING btree (user_id);
+
+
+--
+-- Name: idx_einvoices_transaction; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_einvoices_transaction ON chitragupta.einvoices USING btree (transaction_id);
+
+
+--
+-- Name: idx_einvoices_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_einvoices_workspace ON chitragupta.einvoices USING btree (workspace_id);
 
 
 --
@@ -1493,6 +2616,27 @@ CREATE INDEX idx_error_logs_org_id ON chitragupta.error_logs USING btree (org_id
 
 
 --
+-- Name: idx_ewaybill_records_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_ewaybill_records_workspace ON chitragupta.ewaybill_records USING btree (workspace_id);
+
+
+--
+-- Name: idx_ewaybills_transaction; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_ewaybills_transaction ON chitragupta.ewaybills USING btree (transaction_id);
+
+
+--
+-- Name: idx_ewaybills_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_ewaybills_workspace ON chitragupta.ewaybills USING btree (workspace_id);
+
+
+--
 -- Name: idx_grievances_email; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -1504,6 +2648,13 @@ CREATE INDEX idx_grievances_email ON chitragupta.grievances USING btree (email);
 --
 
 CREATE INDEX idx_grievances_status ON chitragupta.grievances USING btree (status);
+
+
+--
+-- Name: idx_gst_records_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_gst_records_workspace ON chitragupta.gst_records USING btree (workspace_id);
 
 
 --
@@ -1521,6 +2672,20 @@ CREATE INDEX idx_hsn_sac_code ON chitragupta.hsn_sac_codes USING btree (code);
 
 
 --
+-- Name: idx_inventory_logs_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_inventory_logs_workspace ON chitragupta.inventory_logs USING btree (workspace_id);
+
+
+--
+-- Name: idx_invoice_audit_log_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_invoice_audit_log_workspace ON chitragupta.invoice_audit_log USING btree (workspace_id);
+
+
+--
 -- Name: idx_invoices_number; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -1532,6 +2697,20 @@ CREATE INDEX idx_invoices_number ON chitragupta.invoices USING btree (invoice_nu
 --
 
 CREATE INDEX idx_invoices_status ON chitragupta.invoices USING btree (status);
+
+
+--
+-- Name: idx_parties_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_parties_workspace ON chitragupta.parties USING btree (workspace_id);
+
+
+--
+-- Name: idx_payment_logs_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_payment_logs_workspace ON chitragupta.payment_logs USING btree (workspace_id);
 
 
 --
@@ -1549,10 +2728,31 @@ CREATE INDEX idx_payment_requests_decided_by ON chitragupta.payment_requests USI
 
 
 --
+-- Name: idx_payment_requests_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_payment_requests_workspace ON chitragupta.payment_requests USING btree (workspace_id);
+
+
+--
 -- Name: idx_payment_requests_workspace_id; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
 CREATE INDEX idx_payment_requests_workspace_id ON chitragupta.payment_requests USING btree (workspace_id);
+
+
+--
+-- Name: idx_payouts_partner; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_payouts_partner ON chitragupta.payouts USING btree (workspace_id, partner_id);
+
+
+--
+-- Name: idx_payouts_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_payouts_workspace ON chitragupta.payouts USING btree (workspace_id);
 
 
 --
@@ -1567,6 +2767,48 @@ CREATE INDEX idx_pii_audit_log_user_id ON chitragupta.pii_audit_log USING btree 
 --
 
 CREATE UNIQUE INDEX idx_pricing_tier_cycle ON chitragupta.subscription_pricing USING btree (tier, billing_cycle);
+
+
+--
+-- Name: idx_products_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_products_workspace ON chitragupta.products USING btree (workspace_id);
+
+
+--
+-- Name: idx_purchase_history_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_purchase_history_workspace ON chitragupta.purchase_history USING btree (workspace_id);
+
+
+--
+-- Name: idx_purchase_items_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_purchase_items_workspace ON chitragupta.purchase_items USING btree (workspace_id);
+
+
+--
+-- Name: idx_purchase_products_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_purchase_products_workspace ON chitragupta.purchase_products USING btree (workspace_id);
+
+
+--
+-- Name: idx_purchase_transactions_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_purchase_transactions_workspace ON chitragupta.purchase_transactions USING btree (workspace_id);
+
+
+--
+-- Name: idx_record_edits_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_record_edits_workspace ON chitragupta.record_edits USING btree (workspace_id);
 
 
 --
@@ -1598,6 +2840,76 @@ CREATE INDEX idx_recurring_txns_next_occurrence ON chitragupta.recurring_transac
 
 
 --
+-- Name: idx_referrals_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_referrals_workspace ON chitragupta.referrals USING btree (workspace_id);
+
+
+--
+-- Name: idx_referrals_workspace_code; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_referrals_workspace_code ON chitragupta.referrals USING btree (workspace_id, lower(code));
+
+
+--
+-- Name: idx_report_history_scheduled; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_report_history_scheduled ON chitragupta.report_history USING btree (scheduled_report_id);
+
+
+--
+-- Name: idx_report_history_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_report_history_workspace ON chitragupta.report_history USING btree (workspace_id);
+
+
+--
+-- Name: idx_sales_history_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_sales_history_workspace ON chitragupta.sales_history USING btree (workspace_id);
+
+
+--
+-- Name: idx_sales_items_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_sales_items_workspace ON chitragupta.sales_items USING btree (workspace_id);
+
+
+--
+-- Name: idx_sales_order_items_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_sales_order_items_workspace ON chitragupta.sales_order_items USING btree (workspace_id);
+
+
+--
+-- Name: idx_sales_transactions_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_sales_transactions_workspace ON chitragupta.sales_transactions USING btree (workspace_id);
+
+
+--
+-- Name: idx_scheduled_reports_active; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_scheduled_reports_active ON chitragupta.scheduled_reports USING btree (is_active) WHERE is_active;
+
+
+--
+-- Name: idx_scheduled_reports_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_scheduled_reports_workspace ON chitragupta.scheduled_reports USING btree (workspace_id);
+
+
+--
 -- Name: idx_service_gst_config_service_id; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -1612,6 +2924,27 @@ CREATE INDEX idx_settlement_schedules_next_run ON chitragupta.settlement_schedul
 
 
 --
+-- Name: idx_stock_batches_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_stock_batches_workspace ON chitragupta.stock_batches USING btree (workspace_id);
+
+
+--
+-- Name: idx_stock_variants_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_stock_variants_workspace ON chitragupta.stock_variants USING btree (workspace_id);
+
+
+--
+-- Name: idx_stock_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_stock_workspace ON chitragupta.stock USING btree (workspace_id);
+
+
+--
 -- Name: idx_subscription_events_created_by; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -1623,6 +2956,13 @@ CREATE INDEX idx_subscription_events_created_by ON chitragupta.subscription_even
 --
 
 CREATE INDEX idx_subscription_events_workspace ON chitragupta.subscription_events USING btree (workspace_id, created_at DESC);
+
+
+--
+-- Name: idx_tds_records_workspace; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_tds_records_workspace ON chitragupta.tds_records USING btree (workspace_id);
 
 
 --
@@ -1766,10 +3106,66 @@ CREATE INDEX idx_workspacees_owner ON chitragupta.workspaces USING btree (owner_
 
 
 --
+-- Name: magic_links_email_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX magic_links_email_idx ON chitragupta.magic_links USING btree (email);
+
+
+--
+-- Name: magic_links_expires_at_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX magic_links_expires_at_idx ON chitragupta.magic_links USING btree (expires_at);
+
+
+--
+-- Name: magic_links_token_hash_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX magic_links_token_hash_idx ON chitragupta.magic_links USING btree (token_hash);
+
+
+--
+-- Name: otp_codes_email_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX otp_codes_email_idx ON chitragupta.otp_codes USING btree (email);
+
+
+--
+-- Name: otp_codes_expires_at_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX otp_codes_expires_at_idx ON chitragupta.otp_codes USING btree (expires_at);
+
+
+--
 -- Name: seller_config_singleton; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
 CREATE UNIQUE INDEX seller_config_singleton ON chitragupta.seller_config USING btree ((true));
+
+
+--
+-- Name: sessions_expires_at_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX sessions_expires_at_idx ON chitragupta.sessions USING btree (expires_at);
+
+
+--
+-- Name: sessions_token_hash_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX sessions_token_hash_idx ON chitragupta.sessions USING btree (token_hash);
+
+
+--
+-- Name: sessions_user_id_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX sessions_user_id_idx ON chitragupta.sessions USING btree (user_id);
 
 
 --
@@ -1851,11 +3247,155 @@ ALTER TABLE ONLY chitragupta.workspaces
 
 
 --
+-- Name: city_rates city_rates_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.city_rates
+    ADD CONSTRAINT city_rates_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: commission_entries commission_entries_partner_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_entries
+    ADD CONSTRAINT commission_entries_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES chitragupta.workspace_members(id) ON DELETE CASCADE;
+
+
+--
+-- Name: commission_entries commission_entries_rule_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_entries
+    ADD CONSTRAINT commission_entries_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES chitragupta.commission_rules(id) ON DELETE SET NULL;
+
+
+--
+-- Name: commission_entries commission_entries_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_entries
+    ADD CONSTRAINT commission_entries_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: commission_rules commission_rules_partner_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_rules
+    ADD CONSTRAINT commission_rules_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES chitragupta.workspace_members(id) ON DELETE CASCADE;
+
+
+--
+-- Name: commission_rules commission_rules_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.commission_rules
+    ADD CONSTRAINT commission_rules_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
 -- Name: consent_records consent_records_consent_version_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE ONLY chitragupta.consent_records
     ADD CONSTRAINT consent_records_consent_version_id_fkey FOREIGN KEY (consent_version_id) REFERENCES chitragupta.consent_versions(id);
+
+
+--
+-- Name: csv_imports csv_imports_user_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.csv_imports
+    ADD CONSTRAINT csv_imports_user_id_fkey FOREIGN KEY (user_id) REFERENCES chitragupta.users(id);
+
+
+--
+-- Name: csv_imports csv_imports_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.csv_imports
+    ADD CONSTRAINT csv_imports_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: customer_ledger customer_ledger_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.customer_ledger
+    ADD CONSTRAINT customer_ledger_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: customers customers_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.customers
+    ADD CONSTRAINT customers_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: daily_sales_summary daily_sales_summary_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.daily_sales_summary
+    ADD CONSTRAINT daily_sales_summary_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: einvoices einvoices_transaction_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.einvoices
+    ADD CONSTRAINT einvoices_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES chitragupta.transactions(id);
+
+
+--
+-- Name: einvoices einvoices_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.einvoices
+    ADD CONSTRAINT einvoices_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: ewaybill_records ewaybill_records_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.ewaybill_records
+    ADD CONSTRAINT ewaybill_records_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: ewaybills ewaybills_transaction_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.ewaybills
+    ADD CONSTRAINT ewaybills_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES chitragupta.transactions(id);
+
+
+--
+-- Name: ewaybills ewaybills_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.ewaybills
+    ADD CONSTRAINT ewaybills_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: gst_records gst_records_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.gst_records
+    ADD CONSTRAINT gst_records_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: inventory_logs inventory_logs_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.inventory_logs
+    ADD CONSTRAINT inventory_logs_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
 
 
 --
@@ -1891,6 +3431,22 @@ ALTER TABLE ONLY chitragupta.workspace_members
 
 
 --
+-- Name: parties parties_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.parties
+    ADD CONSTRAINT parties_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: payment_logs payment_logs_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.payment_logs
+    ADD CONSTRAINT payment_logs_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
 -- Name: payment_requests payment_requests_created_by_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -1912,6 +3468,70 @@ ALTER TABLE ONLY chitragupta.payment_requests
 
 ALTER TABLE ONLY chitragupta.payment_requests
     ADD CONSTRAINT payment_requests_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: payouts payouts_partner_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.payouts
+    ADD CONSTRAINT payouts_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES chitragupta.workspace_members(id) ON DELETE CASCADE;
+
+
+--
+-- Name: payouts payouts_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.payouts
+    ADD CONSTRAINT payouts_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: products products_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.products
+    ADD CONSTRAINT products_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: purchase_history purchase_history_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_history
+    ADD CONSTRAINT purchase_history_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: purchase_items purchase_items_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_items
+    ADD CONSTRAINT purchase_items_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: purchase_products purchase_products_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_products
+    ADD CONSTRAINT purchase_products_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: purchase_transactions purchase_transactions_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.purchase_transactions
+    ADD CONSTRAINT purchase_transactions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: record_edits record_edits_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.record_edits
+    ADD CONSTRAINT record_edits_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
 
 
 --
@@ -1947,6 +3567,78 @@ ALTER TABLE ONLY chitragupta.recurring_transactions
 
 
 --
+-- Name: referrals referrals_partner_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.referrals
+    ADD CONSTRAINT referrals_partner_id_fkey FOREIGN KEY (partner_id) REFERENCES chitragupta.workspace_members(id) ON DELETE CASCADE;
+
+
+--
+-- Name: referrals referrals_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.referrals
+    ADD CONSTRAINT referrals_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: report_history report_history_scheduled_report_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.report_history
+    ADD CONSTRAINT report_history_scheduled_report_id_fkey FOREIGN KEY (scheduled_report_id) REFERENCES chitragupta.scheduled_reports(id);
+
+
+--
+-- Name: report_history report_history_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.report_history
+    ADD CONSTRAINT report_history_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: sales_history sales_history_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_history
+    ADD CONSTRAINT sales_history_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: sales_items sales_items_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_items
+    ADD CONSTRAINT sales_items_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: sales_order_items sales_order_items_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_order_items
+    ADD CONSTRAINT sales_order_items_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: sales_transactions sales_transactions_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sales_transactions
+    ADD CONSTRAINT sales_transactions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: scheduled_reports scheduled_reports_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.scheduled_reports
+    ADD CONSTRAINT scheduled_reports_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
 -- Name: service_gst_config service_gst_config_service_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -1971,11 +3663,43 @@ ALTER TABLE ONLY chitragupta.services
 
 
 --
+-- Name: sessions sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sessions
+    ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES chitragupta.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: settlement_schedules settlement_schedules_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE ONLY chitragupta.settlement_schedules
     ADD CONSTRAINT settlement_schedules_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: stock_batches stock_batches_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_batches
+    ADD CONSTRAINT stock_batches_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: stock_variants stock_variants_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_variants
+    ADD CONSTRAINT stock_variants_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: stock stock_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock
+    ADD CONSTRAINT stock_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
 
 
 --
@@ -1992,6 +3716,14 @@ ALTER TABLE ONLY chitragupta.subscription_events
 
 ALTER TABLE ONLY chitragupta.subscription_events
     ADD CONSTRAINT subscription_events_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: tds_records tds_records_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.tds_records
+    ADD CONSTRAINT tds_records_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
 
 
 --
@@ -2048,6 +3780,14 @@ ALTER TABLE ONLY chitragupta.transactions
 
 ALTER TABLE ONLY chitragupta.transactions
     ADD CONSTRAINT transactions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id);
+
+
+--
+-- Name: user_credentials user_credentials_user_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.user_credentials
+    ADD CONSTRAINT user_credentials_user_id_fkey FOREIGN KEY (user_id) REFERENCES chitragupta.users(id) ON DELETE CASCADE;
 
 
 --
@@ -2156,6 +3896,34 @@ CREATE POLICY "Block all access to workspaces" ON chitragupta.workspaces USING (
 
 
 --
+-- Name: commission_entries Block direct access to commission entries; Type: POLICY; Schema: chitragupta; Owner: -
+--
+
+CREATE POLICY "Block direct access to commission entries" ON chitragupta.commission_entries TO anon, authenticated USING (false) WITH CHECK (false);
+
+
+--
+-- Name: commission_rules Block direct access to commission rules; Type: POLICY; Schema: chitragupta; Owner: -
+--
+
+CREATE POLICY "Block direct access to commission rules" ON chitragupta.commission_rules TO anon, authenticated USING (false) WITH CHECK (false);
+
+
+--
+-- Name: payouts Block direct access to payouts; Type: POLICY; Schema: chitragupta; Owner: -
+--
+
+CREATE POLICY "Block direct access to payouts" ON chitragupta.payouts TO anon, authenticated USING (false) WITH CHECK (false);
+
+
+--
+-- Name: referrals Block direct access to referrals; Type: POLICY; Schema: chitragupta; Owner: -
+--
+
+CREATE POLICY "Block direct access to referrals" ON chitragupta.referrals TO anon, authenticated USING (false) WITH CHECK (false);
+
+
+--
 -- Name: seller_config Seller config is readable; Type: POLICY; Schema: chitragupta; Owner: -
 --
 
@@ -2215,6 +3983,18 @@ ALTER TABLE chitragupta.budget_alerts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.budgets ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: commission_entries; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.commission_entries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: commission_rules; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.commission_rules ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: error_logs; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
@@ -2251,6 +4031,12 @@ ALTER TABLE chitragupta.invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.payment_requests ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: payouts; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.payouts ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: plan_limits; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
@@ -2261,6 +4047,12 @@ ALTER TABLE chitragupta.plan_limits ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE chitragupta.recurring_transactions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: referrals; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.referrals ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: seller_config; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -2451,11 +4243,88 @@ GRANT ALL ON TABLE chitragupta.budgets TO service_role;
 
 
 --
+-- Name: TABLE city_rates; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.city_rates TO service_role;
+
+
+--
+-- Name: TABLE commission_entries; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.commission_entries TO service_role;
+
+
+--
+-- Name: TABLE commission_rules; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.commission_rules TO service_role;
+
+
+--
+-- Name: TABLE csv_imports; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.csv_imports TO service_role;
+
+
+--
+-- Name: TABLE customer_ledger; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.customer_ledger TO service_role;
+
+
+--
+-- Name: TABLE customers; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.customers TO service_role;
+
+
+--
+-- Name: TABLE daily_sales_summary; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.daily_sales_summary TO service_role;
+
+
+--
+-- Name: TABLE einvoices; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.einvoices TO service_role;
+
+
+--
 -- Name: TABLE error_logs; Type: ACL; Schema: chitragupta; Owner: -
 --
 
 GRANT ALL ON TABLE chitragupta.error_logs TO authenticated;
 GRANT ALL ON TABLE chitragupta.error_logs TO service_role;
+
+
+--
+-- Name: TABLE ewaybill_records; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.ewaybill_records TO service_role;
+
+
+--
+-- Name: TABLE ewaybills; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.ewaybills TO service_role;
+
+
+--
+-- Name: TABLE gst_records; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.gst_records TO service_role;
 
 
 --
@@ -2465,6 +4334,13 @@ GRANT ALL ON TABLE chitragupta.error_logs TO service_role;
 GRANT ALL ON TABLE chitragupta.hsn_sac_codes TO authenticated;
 GRANT ALL ON TABLE chitragupta.hsn_sac_codes TO service_role;
 GRANT SELECT ON TABLE chitragupta.hsn_sac_codes TO anon;
+
+
+--
+-- Name: TABLE inventory_logs; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.inventory_logs TO service_role;
 
 
 --
@@ -2492,6 +4368,41 @@ GRANT ALL ON TABLE chitragupta.invoices TO service_role;
 
 
 --
+-- Name: TABLE magic_links; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.magic_links TO service_role;
+
+
+--
+-- Name: TABLE otp_codes; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.otp_codes TO service_role;
+
+
+--
+-- Name: TABLE parties; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.parties TO service_role;
+
+
+--
+-- Name: TABLE payment_logs; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.payment_logs TO service_role;
+
+
+--
+-- Name: TABLE payouts; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.payouts TO service_role;
+
+
+--
 -- Name: TABLE plan_limits; Type: ACL; Schema: chitragupta; Owner: -
 --
 
@@ -2501,11 +4412,102 @@ GRANT SELECT ON TABLE chitragupta.plan_limits TO anon;
 
 
 --
+-- Name: TABLE products; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.products TO service_role;
+
+
+--
+-- Name: TABLE purchase_history; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.purchase_history TO service_role;
+
+
+--
+-- Name: TABLE purchase_items; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.purchase_items TO service_role;
+
+
+--
+-- Name: TABLE purchase_products; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.purchase_products TO service_role;
+
+
+--
+-- Name: TABLE purchase_transactions; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.purchase_transactions TO service_role;
+
+
+--
+-- Name: TABLE record_edits; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.record_edits TO service_role;
+
+
+--
 -- Name: TABLE recurring_transactions; Type: ACL; Schema: chitragupta; Owner: -
 --
 
 GRANT ALL ON TABLE chitragupta.recurring_transactions TO authenticated;
 GRANT ALL ON TABLE chitragupta.recurring_transactions TO service_role;
+
+
+--
+-- Name: TABLE referrals; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.referrals TO service_role;
+
+
+--
+-- Name: TABLE report_history; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.report_history TO service_role;
+
+
+--
+-- Name: TABLE sales_history; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.sales_history TO service_role;
+
+
+--
+-- Name: TABLE sales_items; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.sales_items TO service_role;
+
+
+--
+-- Name: TABLE sales_order_items; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.sales_order_items TO service_role;
+
+
+--
+-- Name: TABLE sales_transactions; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.sales_transactions TO service_role;
+
+
+--
+-- Name: TABLE scheduled_reports; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.scheduled_reports TO service_role;
 
 
 --
@@ -2541,11 +4543,39 @@ GRANT ALL ON TABLE chitragupta.services TO service_role;
 
 
 --
+-- Name: TABLE sessions; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.sessions TO service_role;
+
+
+--
 -- Name: TABLE settlement_schedules; Type: ACL; Schema: chitragupta; Owner: -
 --
 
 GRANT ALL ON TABLE chitragupta.settlement_schedules TO authenticated;
 GRANT ALL ON TABLE chitragupta.settlement_schedules TO service_role;
+
+
+--
+-- Name: TABLE stock; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.stock TO service_role;
+
+
+--
+-- Name: TABLE stock_batches; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.stock_batches TO service_role;
+
+
+--
+-- Name: TABLE stock_variants; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.stock_variants TO service_role;
 
 
 --
@@ -2566,6 +4596,13 @@ GRANT SELECT ON TABLE chitragupta.subscription_pricing TO anon;
 
 
 --
+-- Name: TABLE tds_records; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.tds_records TO service_role;
+
+
+--
 -- Name: TABLE tds_tracking; Type: ACL; Schema: chitragupta; Owner: -
 --
 
@@ -2579,6 +4616,13 @@ GRANT ALL ON TABLE chitragupta.tds_tracking TO service_role;
 
 GRANT ALL ON TABLE chitragupta.transactions TO authenticated;
 GRANT ALL ON TABLE chitragupta.transactions TO service_role;
+
+
+--
+-- Name: TABLE user_credentials; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.user_credentials TO service_role;
 
 
 --
