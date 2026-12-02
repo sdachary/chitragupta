@@ -111,6 +111,91 @@ CREATE TYPE chitragupta.grievance_type AS ENUM (
 
 
 --
+-- Name: apply_stock_movements(uuid, jsonb); Type: FUNCTION; Schema: chitragupta; Owner: -
+--
+
+CREATE FUNCTION chitragupta.apply_stock_movements(p_workspace_id uuid, p_movements jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'chitragupta'
+    AS $$
+DECLARE
+  m jsonb;
+  v_stock uuid;
+  v_variant uuid;
+  v_batch uuid;
+  v_delta numeric;
+  v_applied integer := 0;
+BEGIN
+  IF p_movements IS NULL OR jsonb_array_length(p_movements) = 0 THEN
+    RETURN jsonb_build_object('ok', true, 'applied', 0);
+  END IF;
+
+  FOR m IN SELECT * FROM jsonb_array_elements(p_movements)
+  LOOP
+    v_stock := (m->>'stock_id')::uuid;
+    v_variant := nullif(m->>'variant_id', '')::uuid;
+    v_batch := nullif(m->>'batch_id', '')::uuid;
+    v_delta := (m->>'quantity_delta')::numeric;
+
+    -- The item must belong to this shop, or the movement is a bug, not a sale.
+    PERFORM 1 FROM chitragupta.stock WHERE id = v_stock AND workspace_id = p_workspace_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'stock item % does not belong to workspace %', v_stock, p_workspace_id;
+    END IF;
+
+    -- The parent item always moves.
+    UPDATE chitragupta.stock
+       SET quantity = quantity + v_delta,
+           updated_at = now()
+     WHERE id = v_stock AND workspace_id = p_workspace_id;
+
+    -- The variant and the lot move with it, when the line named one.
+    IF v_variant IS NOT NULL THEN
+      UPDATE chitragupta.stock_variants
+         SET quantity = quantity + v_delta
+       WHERE id = v_variant AND stock_id = v_stock AND workspace_id = p_workspace_id;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'variant % does not belong to stock item %', v_variant, v_stock;
+      END IF;
+    END IF;
+
+    IF v_batch IS NOT NULL THEN
+      UPDATE chitragupta.stock_batches
+         SET quantity = quantity + v_delta
+       WHERE id = v_batch AND stock_id = v_stock AND workspace_id = p_workspace_id;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'batch % does not belong to stock item %', v_batch, v_stock;
+      END IF;
+    END IF;
+
+    INSERT INTO chitragupta.stock_movements (
+      workspace_id, stock_id, variant_id, batch_id, quantity_delta,
+      unit_cost_paise, reason, invoice_id, transaction_id, user_id
+    ) VALUES (
+      p_workspace_id, v_stock, v_variant, v_batch, v_delta,
+      nullif(m->>'unit_cost_paise', '')::bigint,
+      m->>'reason',
+      nullif(m->>'invoice_id', '')::uuid,
+      nullif(m->>'transaction_id', '')::uuid,
+      nullif(m->>'user_id', '')::uuid
+    );
+
+    v_applied := v_applied + 1;
+  END LOOP;
+
+  RETURN jsonb_build_object('ok', true, 'applied', v_applied);
+END;
+$$;
+
+
+--
+-- Name: FUNCTION apply_stock_movements(p_workspace_id uuid, p_movements jsonb); Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON FUNCTION chitragupta.apply_stock_movements(p_workspace_id uuid, p_movements jsonb) IS 'Applies a set of stock movements (delta, item, variant, lot, reason, document) in one transaction and records each one in chitragupta.stock_movements. Raises if any item does not belong to the workspace, so a half-moved shelf is impossible.';
+
+
+--
 -- Name: calculate_next_run(); Type: FUNCTION; Schema: chitragupta; Owner: -
 --
 
@@ -1679,6 +1764,33 @@ CREATE TABLE chitragupta.stock_batches (
 
 
 --
+-- Name: stock_movements; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.stock_movements (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    stock_id uuid,
+    variant_id uuid,
+    batch_id uuid,
+    quantity_delta numeric NOT NULL,
+    unit_cost_paise bigint,
+    reason text NOT NULL,
+    invoice_id uuid,
+    transaction_id uuid,
+    user_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE stock_movements; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON TABLE chitragupta.stock_movements IS 'Every change to a stock quantity: the delta, the reason (sale, purchase, adjustment) and the document it came from. stock.quantity is the running total of this ledger.';
+
+
+--
 -- Name: stock_variants; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -2543,6 +2655,14 @@ ALTER TABLE ONLY chitragupta.settlement_schedules
 
 ALTER TABLE ONLY chitragupta.stock_batches
     ADD CONSTRAINT stock_batches_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_movements stock_movements_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_movements
+    ADD CONSTRAINT stock_movements_pkey PRIMARY KEY (id);
 
 
 --
@@ -3492,6 +3612,13 @@ CREATE INDEX sessions_user_id_idx ON chitragupta.sessions USING btree (user_id);
 
 
 --
+-- Name: stock_movements_workspace_stock_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX stock_movements_workspace_stock_idx ON chitragupta.stock_movements USING btree (workspace_id, stock_id, created_at DESC);
+
+
+--
 -- Name: grievances trg_grievance_ref; Type: TRIGGER; Schema: chitragupta; Owner: -
 --
 
@@ -4018,6 +4145,38 @@ ALTER TABLE ONLY chitragupta.stock_batches
 
 
 --
+-- Name: stock_movements stock_movements_invoice_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_movements
+    ADD CONSTRAINT stock_movements_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES chitragupta.invoices(id) ON DELETE SET NULL;
+
+
+--
+-- Name: stock_movements stock_movements_stock_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_movements
+    ADD CONSTRAINT stock_movements_stock_id_fkey FOREIGN KEY (stock_id) REFERENCES chitragupta.stock(id) ON DELETE SET NULL;
+
+
+--
+-- Name: stock_movements stock_movements_transaction_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_movements
+    ADD CONSTRAINT stock_movements_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES chitragupta.transactions(id) ON DELETE SET NULL;
+
+
+--
+-- Name: stock_movements stock_movements_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.stock_movements
+    ADD CONSTRAINT stock_movements_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
 -- Name: stock_variants stock_variants_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -4497,6 +4656,14 @@ GRANT USAGE ON SCHEMA chitragupta TO service_role;
 
 
 --
+-- Name: FUNCTION apply_stock_movements(p_workspace_id uuid, p_movements jsonb); Type: ACL; Schema: chitragupta; Owner: -
+--
+
+REVOKE ALL ON FUNCTION chitragupta.apply_stock_movements(p_workspace_id uuid, p_movements jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION chitragupta.apply_stock_movements(p_workspace_id uuid, p_movements jsonb) TO service_role;
+
+
+--
 -- Name: FUNCTION calculate_next_run(); Type: ACL; Schema: chitragupta; Owner: -
 --
 
@@ -4965,6 +5132,13 @@ GRANT ALL ON TABLE chitragupta.stock TO service_role;
 --
 
 GRANT ALL ON TABLE chitragupta.stock_batches TO service_role;
+
+
+--
+-- Name: TABLE stock_movements; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.stock_movements TO service_role;
 
 
 --

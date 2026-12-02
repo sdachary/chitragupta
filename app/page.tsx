@@ -269,7 +269,7 @@ export default function Home() {
                     n: "02",
                     icon: Package,
                     t: "Live inventory with variants",
-                    d: "Prices, stock levels and running quantities on every item. Jewellery variants (karat, weight, making) and batch tracking built in. Set a reorder level and the dashboard flags what needs buying.",
+                    d: "Pick an item from your stock list and selling it moves the shelf straight away — the quantity, the variant and the lot. Jewellery variants (karat, weight, making) and batch tracking built in. Set a reorder level and the dashboard flags what needs buying.",
                   },
                   {
                     n: "03",

@@ -88,10 +88,12 @@ describe('landing-page claims map to code', () => {
     expect(page).not.toMatch(/cancel IRN/i)
   })
 
-  it('does not claim a sale moves the stock', () => {
-    // Nothing decrements stock on a sale — there is no stock-movement engine
-    // in the API — so the page must not say it does.
-    expect(page).not.toMatch(/updates the shelf count/i)
+  it('claims a sale moves the stock, because it now does', () => {
+    // The stock-movement engine (KAN-130) makes the claim true: a bill that
+    // names a stock item decrements it — the variant and the lot with it —
+    // and a purchase increments it. The copy was removed on 2026-12-02 while
+    // the claim was false; it is back now that it is true.
+    expect(page).toMatch(/moves the shelf straight away/i)
   })
 
   it('offers a demo CTA by email', () => {

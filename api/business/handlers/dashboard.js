@@ -24,7 +24,13 @@ export async function getDashboardHandler(c) {
       .eq('workspace_id', orgId)
       .is('deleted_at', null)
       .gte('created_at', since),
-    db.from('stock').select('quantity, min_stock_level').eq('workspace_id', orgId).gt('quantity', 0),
+    // Every item of the shop, including the ones at zero: an item that a
+    // sale emptied is the most low-stock item there is. This query used to
+    // filter `quantity > 0`, which quietly dropped the out-of-stock ones —
+    // the bell and the Stock page counted them (they use lib/low-stock.ts on
+    // the whole list), so the dashboard disagreed with the other two exactly
+    // when a sale emptied the shelf (KAN-130).
+    db.from('stock').select('quantity, min_stock_level').eq('workspace_id', orgId),
     db.from('parties').select('id, type').eq('workspace_id', orgId),
     db.from('services').select('id').eq('workspace_id', orgId),
   ]);
