@@ -14,12 +14,17 @@ import { format } from 'date-fns'
 interface EInvoice {
   id: string
   transaction_id: string
-  invoice_number: string
+  // The number of the bill this request belongs to. It is the bill's own
+  // number — the API no longer invents one.
+  invoice_number: string | null
   irn: string | null
   ack_no: string | null
   ack_date: string | null
   signed_qr_code: string | null
-  status: 'generated' | 'cancelled' | 'failed'
+  // 'requested' = the request is recorded, the portal has not answered yet.
+  // 'generated' = the portal issued the IRN.
+  status: 'requested' | 'generated' | 'cancelled' | 'failed'
+  last_error: string | null
   created_at: string
 }
 
@@ -27,11 +32,14 @@ interface EWaybill {
   id: string
   transaction_id: string
   invoice_number: string | null
+  // The number the portal issued. Empty until it does.
   ewaybill_number: string | null
   generated_date: string | null
+  valid_from: string | null
   valid_until: string | null
-  status: 'active' | 'cancelled' | 'expired'
+  status: 'requested' | 'active' | 'cancelled' | 'expired' | 'failed'
   cancelled_at: string | null
+  last_error: string | null
   created_at: string
 }
 
@@ -45,7 +53,8 @@ interface EwaybillFilters {
 
 const EINVOICE_STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
-  { value: 'generated', label: 'Generated' },
+  { value: 'generated', label: 'IRN issued' },
+  { value: 'requested', label: 'Requested' },
   { value: 'cancelled', label: 'Cancelled' },
   { value: 'failed', label: 'Failed' },
 ]
@@ -53,7 +62,9 @@ const EINVOICE_STATUS_OPTIONS = [
 const EWAYBILL_STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'active', label: 'Active' },
+  { value: 'requested', label: 'Requested' },
   { value: 'cancelled', label: 'Cancelled' },
+  { value: 'failed', label: 'Failed' },
   { value: 'expired', label: 'Expired' },
 ]
 
@@ -113,36 +124,56 @@ export default function CompliancePage() {
     return () => { cancelled = true }
   }, [fetchEwaybills])
 
-  const handleEinvoiceAction = async (id: string, action: 'cancel' | 'regenerate') => {
-    setActionLoading(id)
+  const handleEinvoiceAction = async (inv: EInvoice, action: 'cancel' | 'regenerate') => {
+    setActionLoading(inv.id)
     try {
-      // Cancelling an IRN means telling the GST portal, and regenerating one
-      // means asking it for a fresh IRN. Neither is possible without that
-      // connection (KAN-131), so say so instead of pretending.
-      toast.info(
-        action === 'cancel'
-          ? 'Cancelling an IRN needs the GST portal, which is not connected yet.'
-          : 'Regenerating an IRN needs the GST portal, which is not connected yet.'
-      )
+      if (action === 'cancel') {
+        // Cancelling an IRN means telling the GST portal: until the portal has
+        // cancelled it, the IRN is still live. The API refuses to mark it
+        // cancelled on its own, and says so when the portal is not connected.
+        await api.post(`/einvoices/${inv.id}/cancel`, { reason: 'Cancelled by the merchant' })
+        toast.success('The IRN was cancelled on the GST portal.')
+      } else {
+        // Asking again for the same invoice re-uses the request row, so no
+        // second "requested" row is left behind.
+        const res = await api.post<{ irn: string | null; message?: string }>(
+          `/transactions/${inv.transaction_id}/e-invoice`,
+          {},
+        )
+        toast.info(res?.irn ? `IRN ${res.irn} issued.` : res?.message || 'The request has been recorded.')
+      }
+      await Promise.all([fetchEinvoices(), fetchEwaybills()])
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') console.error(`Failed to ${action} e-invoice:`, err)
-      toast.error(`Failed to ${action}`)
+      toast.error(err instanceof Error ? err.message : `Failed to ${action}`)
     } finally {
       setActionLoading(null)
     }
   }
 
-  const handleEwaybillAction = async (id: string, action: 'cancel' | 'regenerate') => {
-    setActionLoading(id)
+  const handleEwaybillAction = async (wb: EWaybill, action: 'cancel' | 'regenerate') => {
+    setActionLoading(wb.id)
     try {
-      toast.info(
-        action === 'cancel'
-          ? 'Cancelling an e-way bill needs the GST portal, which is not connected yet.'
-          : 'Regenerating an e-way bill needs the GST portal, which is not connected yet.'
-      )
+      if (action === 'cancel') {
+        // Cancelling an e-way bill also means telling the GST portal. That
+        // route does not exist yet, so the page says the truth instead of
+        // pretending.
+        toast.info('Cancelling an e-way bill needs the GST portal, which is not connected yet.')
+      } else {
+        const res = await api.post<{ ewaybill_number: string | null; message?: string }>(
+          `/transactions/${wb.transaction_id}/e-waybill`,
+          {},
+        )
+        toast.info(
+          res?.ewaybill_number
+            ? `E-way bill ${res.ewaybill_number} issued.`
+            : res?.message || 'The request has been recorded.',
+        )
+        await fetchEwaybills()
+      }
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') console.error(`Failed to ${action} e-waybill:`, err)
-      toast.error(`Failed to ${action}`)
+      toast.error(err instanceof Error ? err.message : `Failed to ${action}`)
     } finally {
       setActionLoading(null)
     }
@@ -161,7 +192,7 @@ export default function CompliancePage() {
     switch (status) {
       case 'active': return 'text-green-600 bg-green-100'
       case 'cancelled': return 'text-red-600 bg-red-100'
-      case 'expired': return 'text-yellow-600 bg-yellow-100'
+      case 'failed': return 'text-yellow-600 bg-yellow-100'
       default: return 'text-muted-foreground bg-muted'
     }
   }
@@ -179,6 +210,7 @@ export default function CompliancePage() {
     switch (status) {
       case 'active': return <Truck className="h-4 w-4" />
       case 'cancelled': return <XCircle className="h-4 w-4" />
+      case 'failed': return <AlertCircle className="h-4 w-4" />
       case 'expired': return <Clock className="h-4 w-4" />
       default: return <FileText className="h-4 w-4" />
     }
@@ -250,7 +282,7 @@ export default function CompliancePage() {
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="font-medium truncate">Invoice: {inv.invoice_number}</h4>
+                            <h4 className="font-medium truncate">Invoice: {inv.invoice_number || '&mdash;'}</h4>
                             <span className={`px-2 py-0.5 rounded text-xs font-medium ${getEinvoiceStatusColor(inv.status)}`}>
                               {getEinvoiceStatusIcon(inv.status)}
                               {inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}
@@ -269,11 +301,11 @@ export default function CompliancePage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <Button variant="ghost" size="icon" onClick={() => handleEinvoiceAction(inv.id, 'regenerate')} disabled={actionLoading === inv.id} title="Regenerate IRN">
+                        <Button variant="ghost" size="icon" onClick={() => handleEinvoiceAction(inv, 'regenerate')} disabled={actionLoading === inv.id} title="Ask the GST portal again">
                           <RefreshCw className="h-4 w-4" />
                         </Button>
                         {inv.status === 'generated' && (
-                          <Button variant="outline" size="sm" onClick={() => handleEinvoiceAction(inv.id, 'cancel')} disabled={actionLoading === inv.id} className="text-destructive border-destructive/50 hover:bg-destructive/10">
+                          <Button variant="outline" size="sm" onClick={() => handleEinvoiceAction(inv, 'cancel')} disabled={actionLoading === inv.id} className="text-destructive border-destructive/50 hover:bg-destructive/10">
                             <XCircle className="h-4 w-4 mr-1" />
                             Cancel
                           </Button>
@@ -355,11 +387,11 @@ export default function CompliancePage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <Button variant="ghost" size="icon" onClick={() => handleEwaybillAction(wb.id, 'regenerate')} disabled={actionLoading === wb.id} title="Regenerate">
+                        <Button variant="ghost" size="icon" onClick={() => handleEwaybillAction(wb, 'regenerate')} disabled={actionLoading === wb.id} title="Ask the GST portal again">
                           <RefreshCw className="h-4 w-4" />
                         </Button>
                         {wb.status === 'active' && (
-                          <Button variant="outline" size="sm" onClick={() => handleEwaybillAction(wb.id, 'cancel')} disabled={actionLoading === wb.id} className="text-destructive border-destructive/50 hover:bg-destructive/10">
+                          <Button variant="outline" size="sm" onClick={() => handleEwaybillAction(wb, 'cancel')} disabled={actionLoading === wb.id} className="text-destructive border-destructive/50 hover:bg-destructive/10">
                             <XCircle className="h-4 w-4 mr-1" />
                             Cancel
                           </Button>

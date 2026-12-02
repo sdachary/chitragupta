@@ -888,8 +888,32 @@ CREATE TABLE chitragupta.einvoices (
     buyer_name text,
     buyer_address text,
     items jsonb,
-    total_value numeric
+    total_value numeric,
+    provider text,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text
 );
+
+
+--
+-- Name: COLUMN einvoices.provider; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.einvoices.provider IS 'Which GST portal answered (the value of GST_PORTAL_PROVIDER).';
+
+
+--
+-- Name: COLUMN einvoices.attempts; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.einvoices.attempts IS 'How many times the API has asked the portal for this IRN.';
+
+
+--
+-- Name: COLUMN einvoices.last_error; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.einvoices.last_error IS 'Why the last request to the GST portal failed. Set only on a failure, and the row stays retryable: the IRN is still empty.';
 
 
 --
@@ -945,7 +969,7 @@ CREATE TABLE chitragupta.ewaybills (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     workspace_id uuid NOT NULL,
     transaction_id uuid NOT NULL,
-    ewaybill_number text NOT NULL,
+    ewaybill_number text,
     generated_date timestamp with time zone,
     valid_until timestamp with time zone,
     status text DEFAULT 'active'::text,
@@ -955,7 +979,11 @@ CREATE TABLE chitragupta.ewaybills (
     to_address text,
     transport_mode text,
     vehicle_number text,
-    distance_km numeric
+    distance_km numeric,
+    provider text,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text,
+    valid_from timestamp with time zone
 );
 
 
@@ -971,6 +999,20 @@ COMMENT ON COLUMN chitragupta.ewaybills.vehicle_number IS 'Vehicle the consignme
 --
 
 COMMENT ON COLUMN chitragupta.ewaybills.distance_km IS 'Distance covered, in kilometres';
+
+
+--
+-- Name: COLUMN ewaybills.last_error; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.ewaybills.last_error IS 'Why the last request to the GST portal failed. Set only on a failure, and the row stays retryable.';
+
+
+--
+-- Name: COLUMN ewaybills.valid_from; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.ewaybills.valid_from IS 'When the e-way bill becomes valid, as the portal states it.';
 
 
 --
@@ -2839,6 +2881,13 @@ ALTER TABLE ONLY chitragupta.workspace_invites
 
 ALTER TABLE ONLY chitragupta.workspaces
     ADD CONSTRAINT workspacees_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: einvoices_workspace_transaction_uniq; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE UNIQUE INDEX einvoices_workspace_transaction_uniq ON chitragupta.einvoices USING btree (workspace_id, transaction_id);
 
 
 --

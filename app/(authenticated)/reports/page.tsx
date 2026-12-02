@@ -421,7 +421,11 @@ export default function ReportsPage() {
     try {
       // The live route: POST /transactions/:txn_id/e-waybill. The old call
       // went to /ewaybill, which does not exist.
-      const bill = await api.post<{ ewaybill_number: string }>(
+      //
+      // The number comes from the GST portal. Until the portal is connected
+      // the API records the request and sends no number, and the page says
+      // that — a made-up number would look like the government's (KAN-131).
+      const bill = await api.post<{ ewaybill_number: string | null; portal_connected?: boolean; message?: string }>(
         `/transactions/${selectedTx.id}/e-waybill`,
         {
           vehicle_number: ewbVehicleNumber,
@@ -432,7 +436,11 @@ export default function ReportsPage() {
         },
       )
 
-      toast.success(`E-Way Bill ${bill.ewaybill_number} recorded`)
+      if (bill.ewaybill_number) {
+        toast.success(`E-Way Bill ${bill.ewaybill_number} issued`)
+      } else {
+        toast.info(bill.message || 'The e-way bill request has been recorded. No number yet — the GST portal is not connected.')
+      }
       setEwbDialogOpen(false)
       await refreshSales()
     } catch (error: unknown) {
@@ -448,21 +456,28 @@ export default function ReportsPage() {
     setSales((res.transactions || []).map(toSale))
   }, [])
 
-  // The e-invoice endpoint records the request. It does not issue an IRN:
-  // the GST portal connection is not configured, so there is nothing to
+  // The e-invoice endpoint records the request and, when the GST portal is
+  // connected, asks it for the IRN. Until then there is nothing to
   // authenticate against and no IRN to hand back. The UI says so rather than
   // showing a "Pending" that never resolves.
   const callEinvoice = async (tx: SalesTransaction, extra: Record<string, string> = {}) => {
     setIrnBusy(tx.id)
     try {
-      await api.post(`/transactions/${tx.id}/e-invoice`, {
-        buyer_gstin: tx.customer_gstin || undefined,
-        buyer_name: tx.customer_name || undefined,
-        buyer_address: [buyerAddr1, buyerLoc, buyerPin].filter(Boolean).join(', ') || undefined,
-        total_value: tx.total_amount,
-        ...extra,
-      })
-      toast.success('E-invoice request saved. No IRN yet — the GST portal connection is not configured.')
+      const res = await api.post<{ irn: string | null; portal_connected?: boolean; message?: string }>(
+        `/transactions/${tx.id}/e-invoice`,
+        {
+          buyer_gstin: tx.customer_gstin || undefined,
+          buyer_name: tx.customer_name || undefined,
+          buyer_address: [buyerAddr1, buyerLoc, buyerPin].filter(Boolean).join(', ') || null,
+          total_value: tx.total_amount,
+          ...extra,
+        },
+      )
+      if (res?.irn) {
+        toast.success(`IRN ${res.irn} issued`)
+      } else {
+        toast.info(res?.message || 'E-invoice request saved. No IRN yet — the GST portal connection is not configured.')
+      }
       setIrnGenTx(null)
       await refreshSales()
     } catch (error: unknown) {

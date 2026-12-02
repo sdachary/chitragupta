@@ -59,10 +59,10 @@ Chitragupta is a complete GST billing, inventory, and compliance platform for In
 - **HSN/SAC Master** — Default codes per service/item. Override per transaction.
 
 ### e-Invoice & e-Way Bill (Beta)
-- **IRN Generation** — One-click from invoice screen. Auto-populates invoice details.
-- **IRN Cancellation** — Cancel within 24 hours if needed.
-- **e-Way Bill** — Generate from same screen. Vehicle/transporter details. Validity auto-calculated.
-- **Status Tracking** — Compliance page shows all IRNs, e-Way Bills with status (active/cancelled/expired).
+- **e-Invoice request** — One-click from the invoice screen. Auto-populates the invoice details from the bill.
+- **e-Way Bill request** — From the same screen. Vehicle/transporter details.
+- **Status tracking** — The Compliance page shows every request with its status: *requested*, *issued*, *cancelled* or *failed*.
+- **No IRN yet.** The GST portal connection is not set up, so a request is recorded and nothing is issued: no IRN, no signed QR, no e-way bill number. The app says so rather than showing a number that no portal issued. Connecting the portal is on the roadmap.
 
 ### Reports & Analytics
 - **Dashboard** — 5 live charts: sales trend, top items, party-wise, GST liability, stock health.
@@ -146,10 +146,11 @@ Chitragupta is a complete GST billing, inventory, and compliance platform for In
 
 ### 6. Generate e-Invoice / e-Way Bill (Beta)
 
-1. From invoice screen: click **Generate IRN** or **Generate e-Way Bill**.
+1. From the invoice screen: click **Record e-invoice request** or **Generate e-Way Bill**.
 2. Fill transport details (vehicle # required for e-Way Bill).
-3. System calls GST portal → returns IRN/signed QR / e-Way Bill number.
-4. View status on **Compliance** page. Cancel IRN within 24h if needed.
+3. The request is recorded against the bill, carrying the bill's own invoice number.
+4. The GST portal is not connected yet, so no IRN, signed QR or e-way bill number comes back — the row stays **requested**. View every request and its status on the **Compliance** page.
+5. When the portal is connected, asking again re-uses the same request row, and an IRN that has been issued can be cancelled from the Compliance page (within 24 hours).
 
 ### 7. Set Up Scheduled Reports
 

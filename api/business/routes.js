@@ -2,7 +2,7 @@ import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
 import { subscriptionLimitCheck } from '../utils/subscription.js';
 import { getOrganizationsHandler, createOrganizationHandler, getOrganizationHandler, updateOrganizationHandler, deleteOrganizationHandler, getMembersHandler, updateMemberHandler, invitePartnerHandler } from './handlers/organizations.js';
-import { getTransactionsHandler, getTransactionHandler, createTransactionHandler, updateTransactionHandler, deleteTransactionHandler, restoreTransactionHandler, batchTransactionsHandler, createEInvoiceHandler, createEWaybillHandler } from './handlers/transactions.js';
+import { getTransactionsHandler, getTransactionHandler, createTransactionHandler, updateTransactionHandler, deleteTransactionHandler, restoreTransactionHandler, batchTransactionsHandler, createEInvoiceHandler, cancelEInvoiceHandler, createEWaybillHandler } from './handlers/transactions.js';
 import { getServicesHandler, getServiceHandler, createServiceHandler, deleteServiceHandler, updateServiceHandler, upsertOrgGstConfigHandler, getOrgGstConfigHandler } from './handlers/services.js';
 import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHandler, syncCheckHandler } from './handlers/reports.js';
 import { createCustomReportHandler } from '../compliance/handlers/custom-reports.js';
@@ -44,6 +44,10 @@ export function registerBusinessRoutes(app) {
   app.post('/api/v1/organizations/:org_id/transactions/batch', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), batchTransactionsHandler);
   app.post('/api/v1/organizations/:org_id/transactions/:txn_id/e-invoice', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createEInvoiceHandler);
   app.post('/api/v1/organizations/:org_id/transactions/:txn_id/e-waybill', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createEWaybillHandler);
+  // Cancelling an IRN means telling the GST portal: until the portal has
+  // cancelled it, the IRN is still live. The API refuses to mark it
+  // cancelled on its own (KAN-131).
+  app.post('/api/v1/organizations/:org_id/einvoices/:id/cancel', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), cancelEInvoiceHandler);
 
   app.get('/api/v1/organizations/:org_id/services', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getServicesHandler);
   app.get('/api/v1/organizations/:org_id/services/:serviceId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getServiceHandler);

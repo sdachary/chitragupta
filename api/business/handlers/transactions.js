@@ -7,6 +7,13 @@ import { TransactionSchema } from "../../utils/schemas.js";
 import { toPaise } from '../../utils/crypto.js';
 import { updateDynamicOwnership } from '../../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
+import {
+  PortalError,
+  cancelEInvoice,
+  portalConnected,
+  requestEInvoice,
+  requestEWaybill,
+} from '../../compliance/gst-portal.js';
 
 // The stock movements a purchase implies (KAN-130).
 //
@@ -288,6 +295,51 @@ export async function batchTransactionsHandler(c) {
   }
 }
 
+// The e-invoice request and the e-way bill (KAN-131).
+//
+// Both are a round trip to the GST portal, and both used to stop halfway:
+// the e-invoice recorded a request and returned, and the e-way bill wrote a
+// number that no portal had issued (EWB-<timestamp>) into a column that does
+// not exist (valid_from), so it failed outright.
+//
+// The rules now:
+//   * the number comes from the portal, never from us — an e-invoice without
+//     an IRN and an e-way bill without a number say so;
+//   * a failure never looks like a success: the IRN stays empty, the reason
+//     sits on the row, and the row stays retryable;
+//   * the request row is created once per invoice, so a retry updates it
+//     instead of leaving a second 'requested' row that never resolves.
+
+// The bill behind a ledger entry.
+//
+// A transaction is the ledger entry and an invoice is the document; the bill
+// (POST /invoices) writes both and links them through `invoices.transaction_ids`.
+// The e-invoice request must carry the invoice's real number — the old
+// handler invented one (INV-<timestamp>), and an e-invoice with a made-up
+// number cannot be matched to the invoice it claims to be.
+async function findInvoiceForTransaction(db, orgId, txnId) {
+  const { data } = await db
+    .from('invoices')
+    .select('id, invoice_number, invoice_date, customer_name, items, total')
+    .eq('workspace_id', orgId)
+    .contains('transaction_ids', [txnId])
+    .limit(1);
+  return data?.[0] || null;
+}
+
+// The portal's answer, or the reason it did not give one.
+//
+// A PortalError carries `retryable`: a timeout can be tried again, a
+// rejected invoice cannot. The caller stores the reason on the row and
+// leaves the IRN empty.
+function portalFailure(e) {
+  return {
+    message: e?.message || 'The GST portal did not answer.',
+    code: e?.code || 'PORTAL_ERROR',
+    retryable: e?.retryable !== false,
+  };
+}
+
 export async function createEInvoiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
@@ -298,28 +350,180 @@ export async function createEInvoiceHandler(c) {
     const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!transaction) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
-    const einvoice = {
+    const invoice = await findInvoiceForTransaction(db, orgId, txnId);
+
+    // One request row per invoice. A retry updates it.
+    const { data: existing } = await db
+      .from('einvoices')
+      .select('*')
+      .eq('workspace_id', orgId)
+      .eq('transaction_id', txnId)
+      .limit(1);
+    const prior = existing?.[0] || null;
+
+    // An invoice has one IRN. Asking again for an invoice that already has
+    // one returns what it has; a cancelled IRN is burnt with its invoice
+    // number and cannot be re-issued.
+    if (prior?.irn && prior.status !== 'cancelled') {
+      return c.json({ ...prior, portal_connected: portalConnected(c.env) });
+    }
+    if (prior?.status === 'cancelled' && prior.irn) {
+      return errorResponse(c, 'DUPLICATE_ENTRY', {
+        message: 'This invoice’s IRN was cancelled. A cancelled IRN cannot be re-used for the same invoice number.',
+      });
+    }
+
+    const fields = {
       transaction_id: txnId,
       workspace_id: orgId,
-      invoice_number: body.invoice_number || `INV-${Date.now()}`,
-      invoice_date: body.invoice_date || new Date().toISOString().split('T')[0],
-      buyer_gstin: body.buyer_gstin,
-      buyer_name: body.buyer_name,
-      buyer_address: body.buyer_address,
-      items: body.items || [],
-      total_value: body.total_value || transaction.amount,
-      irn: body.irn || null,
-      ack_no: body.ack_no || null,
-      ack_date: body.ack_date || null,
-      status: body.status || 'draft',
-      created_at: new Date().toISOString(),
+      invoice_number: body.invoice_number || invoice?.invoice_number || null,
+      invoice_date: body.invoice_date || invoice?.invoice_date || new Date().toISOString().split('T')[0],
+      buyer_gstin: body.buyer_gstin ?? transaction.customer_gstin ?? null,
+      buyer_name: body.buyer_name || invoice?.customer_name || transaction.customer_name || null,
+      buyer_address: body.buyer_address || null,
+      items: body.items || invoice?.items || [],
+      total_value: body.total_value ?? invoice?.total ?? transaction.amount,
     };
 
-    const { data, error } = await db.from('einvoices').insert(einvoice).select().single();
-    if (error) throw error;
+    const request = {
+      ...fields,
+      status: 'requested',
+      attempts: (prior?.attempts || 0) + 1,
+      last_error: null,
+      provider: null,
+      irn: null,
+      ack_no: null,
+      ack_date: null,
+      signed_qr_code: null,
+    };
 
-    await logAudit(c, 'generate_einvoice', 'transaction', txnId);
-    return c.json(data, 201);
+    let row;
+    if (prior) {
+      const { data, error } = await db.from('einvoices').update(request).eq('id', prior.id).select().single();
+      if (error) throw error;
+      row = data;
+    } else {
+      const { data, error } = await db.from('einvoices').insert(request).select().single();
+      if (error) throw error;
+      row = data;
+    }
+
+    await logAudit(c, 'create', 'transaction', txnId, null, { einvoice: row.id, invoice_number: row.invoice_number });
+
+    // Without a portal the request stays 'requested': the record of the
+    // attempt exists, and nothing pretends an IRN was issued. The response
+    // says so in three ways — portal_connected is false, the IRN is empty,
+    // and the status is 'requested', not 'generated'.
+    if (!portalConnected(c.env)) {
+      return c.json({
+        ...row,
+        portal_connected: false,
+        message: 'The request has been recorded. The GST portal is not connected, so no IRN has been issued.',
+      }, 201);
+    }
+
+    try {
+      const result = await requestEInvoice(c.env, fields);
+
+      const { data: updated, error } = await db
+        .from('einvoices')
+        .update({
+          irn: result.irn,
+          ack_no: result.ack_no || null,
+          ack_date: result.ack_date || null,
+          signed_qr_code: result.signed_qr_code || null,
+          status: 'generated',
+          last_error: null,
+          provider: result.provider || c.env.GST_PORTAL_PROVIDER,
+        })
+        .eq('id', row.id)
+        .select()
+        .single();
+      if (error) throw error;
+
+      // The ledger row carries the IRN too: the dashboard counts the
+      // invoices still waiting for one (pending_irn) by reading
+      // `transactions.irn`, and that count has to mean something.
+      await db
+        .from('transactions')
+        .update({ irn: result.irn, irn_generated_at: new Date().toISOString() })
+        .eq('id', txnId)
+        .eq('workspace_id', orgId);
+
+      return c.json(updated, 201);
+    } catch (err) {
+      // A portal error must never look like a success: the IRN stays empty,
+      // the reason is on the row, and the row stays retryable.
+      const failure = portalFailure(err);
+      await db
+        .from('einvoices')
+        .update({ status: 'failed', last_error: failure.message.slice(0, 1000) })
+        .eq('id', row.id);
+      return errorResponse(c, 'PORTAL_ERROR', {
+        message: failure.message,
+        status: 502,
+        details: { retryable: failure.retryable, einvoice_id: row.id, code: failure.code },
+      });
+    }
+  } catch (e) {
+    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+  }
+}
+
+export async function cancelEInvoiceHandler(c) {
+  try {
+    const orgId = c.get('organizationId');
+    const einvoiceId = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const reason = body.reason || 'Cancelled by the merchant';
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+
+    const { data: einvoice } = await db
+      .from('einvoices')
+      .select('*')
+      .eq('id', einvoiceId)
+      .eq('workspace_id', orgId)
+      .single();
+    if (!einvoice) return errorResponse(c, 'NOT_FOUND', { message: 'E-invoice not found' });
+    if (!einvoice.irn) return errorResponse(c, 'INVALID_INPUT', { message: 'This invoice has no IRN to cancel.' });
+    if (einvoice.status === 'cancelled') return c.json(einvoice);
+
+    // We cannot cancel the IRN by ourselves: until the portal has cancelled
+    // it, the IRN is still live and the invoice is still filed. Marking our
+    // row cancelled without asking the portal would be a lie.
+    if (!portalConnected(c.env)) {
+      return errorResponse(c, 'PORTAL_NOT_CONNECTED', {
+        message: 'Cancelling an IRN needs the GST portal, which is not connected. The IRN is still valid.',
+        status: 503,
+      });
+    }
+
+    try {
+      const result = await cancelEInvoice(c.env, { irn: einvoice.irn, reason });
+
+      const { data: updated, error } = await db
+        .from('einvoices')
+        .update({
+          status: 'cancelled',
+          last_error: null,
+          provider: result.provider || c.env.GST_PORTAL_PROVIDER,
+        })
+        .eq('id', einvoice.id)
+        .select()
+        .single();
+      if (error) throw error;
+
+      await logAudit(c, 'update', 'transaction', einvoice.transaction_id, null, { einvoice: einvoice.id, cancelled: true });
+      return c.json(updated, 200);
+    } catch (err) {
+      const failure = portalFailure(err);
+      await db.from('einvoices').update({ last_error: failure.message.slice(0, 1000) }).eq('id', einvoice.id);
+      return errorResponse(c, 'PORTAL_ERROR', {
+        message: failure.message,
+        status: 502,
+        details: { retryable: failure.retryable, einvoice_id: einvoice.id, code: failure.code },
+      });
+    }
   } catch (e) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
@@ -329,30 +533,101 @@ export async function createEWaybillHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const txnId = c.req.param('txn_id');
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
 
-    const ewaybill = {
+    const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
+    if (!transaction) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
+
+    const fields = {
       transaction_id: txnId,
       workspace_id: orgId,
-      ewaybill_number: body.ewaybill_number || `EWB-${Date.now()}`,
-      generated_date: new Date().toISOString().split('T')[0],
-      valid_from: body.valid_from || new Date().toISOString().split('T')[0],
-      valid_until: body.valid_until || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      from_address: body.from_address,
-      to_address: body.to_address,
+      from_address: body.from_address || null,
+      to_address: body.to_address || null,
       transport_mode: body.transport_mode || 'Road',
       vehicle_number: body.vehicle_number || null,
       distance_km: body.distance_km || 0,
-      status: body.status || 'active',
-      created_at: new Date().toISOString(),
     };
 
-    const { data, error } = await db.from('ewaybills').insert(ewaybill).select().single();
-    if (error) throw error;
+    // A consignment may have several e-way bills (one per vehicle), so the
+    // retry reuses an unfinished request for this transaction rather than
+    // adding a third one.
+    const { data: existing } = await db
+      .from('ewaybills')
+      .select('*')
+      .eq('workspace_id', orgId)
+      .eq('transaction_id', txnId)
+      .is('ewaybill_number', null)
+      .limit(1);
+    const prior = existing?.[0] || null;
 
-    await logAudit(c, 'generate_ewaybill', 'transaction', txnId);
-    return c.json(data, 201);
+    // The bill number comes from the portal. Until then there is none, and
+    // the row says so: the old handler wrote EWB-<timestamp>, which looked
+    // like a number the government had issued.
+    const request = {
+      ...fields,
+      status: 'requested',
+      attempts: (prior?.attempts || 0) + 1,
+      last_error: null,
+      provider: null,
+      ewaybill_number: null,
+      valid_from: null,
+      valid_until: null,
+    };
+
+    let row;
+    if (prior) {
+      const { data, error } = await db.from('ewaybills').update(request).eq('id', prior.id).select().single();
+      if (error) throw error;
+      row = data;
+    } else {
+      const { data, error } = await db.from('ewaybills').insert(request).select().single();
+      if (error) throw error;
+      row = data;
+    }
+
+    await logAudit(c, 'create', 'transaction', txnId, null, { ewaybill: row.id });
+
+    if (!portalConnected(c.env)) {
+      return c.json({
+        ...row,
+        portal_connected: false,
+        message: 'The request has been recorded. The GST portal is not connected, so no e-way bill number has been issued.',
+      }, 201);
+    }
+
+    try {
+      const result = await requestEWaybill(c.env, fields);
+
+      const { data: updated, error } = await db
+        .from('ewaybills')
+        .update({
+          ewaybill_number: result.ewaybill_number,
+          valid_from: result.valid_from || null,
+          valid_until: result.valid_until || null,
+          generated_date: new Date().toISOString(),
+          status: 'generated',
+          last_error: null,
+          provider: result.provider || c.env.GST_PORTAL_PROVIDER,
+        })
+        .eq('id', row.id)
+        .select()
+        .single();
+      if (error) throw error;
+
+      return c.json(updated, 201);
+    } catch (err) {
+      const failure = portalFailure(err);
+      await db
+        .from('ewaybills')
+        .update({ status: 'failed', last_error: failure.message.slice(0, 1000) })
+        .eq('id', row.id);
+      return errorResponse(c, 'PORTAL_ERROR', {
+        message: failure.message,
+        status: 502,
+        details: { retryable: failure.retryable, ewaybill_id: row.id, code: failure.code },
+      });
+    }
   } catch (e) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }

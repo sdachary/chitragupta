@@ -36,6 +36,27 @@ wrangler pages secret put ADMIN_EMAILS
 |----------|---------|
 | `SUPABASE_SCHEMA` | `chitragupta` |
 | `ENVIRONMENT` | `production` |
+| `GST_PORTAL_PROVIDER` | *(unset — the GST portal is not connected)* |
+
+### The GST portal (KAN-131)
+
+`GST_PORTAL_PROVIDER` names the portal the API talks to. While it is unset the
+portal is **not connected**: the e-invoice and e-way bill endpoints record the
+request and say so — they never invent an IRN or an e-way bill number.
+
+The provider itself is code (`api/compliance/gst-portal.js` holds the seam;
+the provider module is registered under the name `GST_PORTAL_PROVIDER` carries),
+and its credentials are secrets:
+
+```bash
+wrangler pages secret put GST_PORTAL_CLIENT_ID
+wrangler pages secret put GST_PORTAL_CLIENT_SECRET
+```
+
+Which portal to use — the official GST API (GSTIN, client id and a digital
+certificate or an authorised-signatory token) or a commercial aggregator —
+is an owner decision (KAN-131). The credentials live in SOPS
+(`Work/.secrets/sops/`) and in the Pages environment; never in the repo.
 
 ### KV Namespaces
 
