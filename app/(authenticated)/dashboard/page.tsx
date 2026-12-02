@@ -118,8 +118,9 @@ export default function DashboardPage() {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
 
-        // merchant_id is a uuid; user.id is the Better Auth nanoid. Resolve the
-        // tenant key once rather than passing the auth id into every filter.
+        // The session user id is the `users.id` uuid (local auth since
+        // 2026-12-01). Resolve the tenant key once rather than passing the
+        // user id into every filter.
         const merchantId = await getMerchantId()
         if (!merchantId) {
           if (process.env.NODE_ENV !== 'production') {

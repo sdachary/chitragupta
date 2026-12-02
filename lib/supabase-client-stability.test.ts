@@ -6,8 +6,8 @@
 // stable local, and eslint's exhaustive-deps is satisfied.
 //
 // What it actually did in production (admin/subscriptions): an unbounded loop
-// fired getUser() + getSession() on every pass, blowing past better-auth's
-// 100-per-10s per-IP limit on /api/auth/get-session. The limiter answered 429,
+// fired getUser() + getSession() on every pass, blowing past the auth
+// endpoint's 100-per-10s per-IP limit on /api/auth/get-session. The limiter answered 429,
 // `getUser()` maps any error to `user: null`, and the page redirected a valid
 // admin session to /auth/login. 52 of those 429s landed in one second (09:59:48).
 //

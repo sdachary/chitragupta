@@ -1,6 +1,6 @@
 // The reset page posts to /api/auth/reset-password. Better-Auth is gone, so
-// the handler now delegates to the local `handleAuth` reset branch; these
-// tests drive it with stubbed PostgREST calls.
+// the handler now calls the local `resetPasswordWithToken`; these tests drive
+// it with stubbed PostgREST calls.
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { resetConfirmHandler } from '../../../api/auth/handlers/auth.js';
 

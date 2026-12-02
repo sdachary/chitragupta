@@ -17,7 +17,7 @@ beforeEach(() => {
     const url = String(input);
     const method = (init.method || 'GET').toUpperCase();
     requests.push({ url, method, body: init.body ? JSON.parse(init.body) : undefined });
-    // Better Auth signup through the worker path.
+    // Signup through the worker path.
     if (url.includes('/sign-up/email')) return json({ user: { id: 'ba1' } });
     // App users table: nobody home, then accept the insert.
     if (url.includes('/users') && method === 'GET') return json(null);

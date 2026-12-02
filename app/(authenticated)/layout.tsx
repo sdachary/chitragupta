@@ -112,9 +112,9 @@ function DashboardLayoutInner({
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      // workspace_members.user_id is a uuid; user.id is the Better Auth nanoid.
-      // The users table maps auth_user_id -> user_id (uuid). We need to resolve
-      // the user's uuid first, then find their workspace memberships.
+      // The session user id is the `users.id` uuid (local auth since
+      // 2026-12-01), so the users table needs no auth_user_id lookup.
+      // Resolve the user's uuid first, then find their workspace memberships.
       const { data: userData } = await supabase
         .from('users')
         .select('id, name')

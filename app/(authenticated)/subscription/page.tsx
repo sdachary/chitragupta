@@ -91,7 +91,8 @@ export default function SubscriptionPage() {
 
       const supabase = createClient()
       const { data: { session } } = await supabase.auth.getSession()
-      // merchant_id is a uuid; session.user.id is the Better Auth nanoid.
+      // The session user id is the `users.id` uuid (local auth since
+      // 2026-12-01).
       const merchantId = await getMerchantId()
       const { data: subData } = await supabase
         .from('merchant_subscriptions')
