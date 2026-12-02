@@ -16,6 +16,15 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 - Auth: opaque session token in the `chitragupta_token` cookie (hashed in `chitragupta.sessions`), workspace scope from `workspace_members`
 - Capabilities: `GET/PUT /api/v1/organizations/:org_id/capabilities` (vertical + overrides)
 
+## The browser never queries the database (KAN-125, 2026-12-02)
+- **The rule:** the browser holds no database grant. `lib/supabase/client.ts` is an auth-only shim and `.from()` throws on purpose — every read and write goes through `lib/api-client.ts` (`api.get/post/put/patch/delete`), which calls the Hono API with the session token.
+- **Why:** the `anon` role has no grant on the `chitragupta` schema, so browser-side PostgREST reads failed silently and the pages rendered empty states. The tenant key was wrong too (`merchant_profile` was left behind in the `bepara` schema; the live tables are keyed by `workspace_id`).
+- **The API is the scope:** every handler filters on the caller's `workspace_id` and runs with the service role. Money is integer paise.
+- **The profile is three tables:** `workspaces` (shop name) + the caller's `workspace_members` row (owner, email, phone) + `workspace_gst_config` (GSTIN, address). There is no `merchant_profile` row to keep in sync.
+- **A bill is two rows written together:** `invoices` (document — number from the `next_invoice_number` RPC, lines as jsonb, paise columns) and `transactions` (ledger entry). If the document write fails, the ledger row is rolled back.
+- **Handlers live in `api/business/handlers/`** (`dashboard`, `profile`, `parties`, `stock`, `admin-subscriptions`, `invoices`); the routes are registered in `api/business/routes.js` and the zod schemas in `api/utils/schemas.js`.
+- **A migration that changes a table must end with `NOTIFY pgrst, 'reload schema';`** — PostgREST caches the schema, and without the notification the API keeps answering "Could not find the 'gstin' column of 'parties' in the schema cache".
+
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
 - **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
