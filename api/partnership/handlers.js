@@ -42,6 +42,26 @@ function dateParam(c, name) {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
+// The lib modules throw plain Errors. Four of those are client-input
+// conditions, not server faults — answering 500 for them hides the reason
+// from the caller (KAN-123).
+const BUSINESS_ERRORS = [
+  { match: /no approved commissions to pay/, code: 'INVALID_INPUT', message: 'No approved commissions to pay for this partner and period' },
+  { match: /claimed by another payout/, code: 'DUPLICATE_ENTRY', message: 'These commissions were claimed by another payout — retry' },
+  { match: /invalid referral code/, code: 'INVALID_INPUT', message: 'Invalid referral code' },
+  { match: /unknown referral code/, code: 'NOT_FOUND', message: 'Referral code not found' },
+];
+
+async function libCall(c, fn) {
+  try {
+    return { data: await fn() };
+  } catch (e) {
+    const known = BUSINESS_ERRORS.find((r) => r.match.test(e?.message || ''));
+    if (known) return { error: errorResponse(c, known.code, { message: known.message }) };
+    throw e;
+  }
+}
+
 // --- commissions ---------------------------------------------------------
 
 export async function listCommissionsHandler(c) {
@@ -139,7 +159,7 @@ export async function createReferralHandler(c) {
   if (!body.partner_id) return errorResponse(c, 'INVALID_INPUT', { message: 'partner_id is required' });
   if (!body.referrer_name) return errorResponse(c, 'INVALID_INPUT', { message: 'referrer_name is required' });
 
-  const referral = await createReferral(db, {
+  const res = await libCall(c, () => createReferral(db, {
     workspaceId: orgId(c),
     partnerId: body.partner_id,
     code: body.code || null,
@@ -149,9 +169,10 @@ export async function createReferralHandler(c) {
     commissionType: body.commission_type === 'fixed' ? 'fixed' : 'percentage',
     rate: Number(body.rate ?? 0),
     fixedAmount: Number(body.fixed_amount ?? 0),
-  });
+  }));
+  if (res.error) return res.error;
 
-  return successResponse(c, { referral }, 201);
+  return successResponse(c, { referral: res.data }, 201);
 }
 
 export async function referralClickHandler(c) {
@@ -171,15 +192,16 @@ export async function attributeReferralHandler(c) {
     return errorResponse(c, 'INVALID_INPUT', { message: 'code and sale_id are required' });
   }
 
-  const result = await attributeReferral(db, {
+  const res = await libCall(c, () => attributeReferral(db, {
     workspaceId: orgId(c),
     code: body.code,
     saleId: body.sale_id,
     saleAmountPaise: toPaise(body.sale_amount ?? 0),
     at: body.at || undefined,
-  });
+  }));
+  if (res.error) return res.error;
 
-  return successResponse(c, result);
+  return successResponse(c, res.data);
 }
 
 // --- gold pricing --------------------------------------------------------
@@ -241,7 +263,7 @@ export async function runPayoutHandler(c) {
     return errorResponse(c, 'INVALID_INPUT', { message: 'partner_id, period_start and period_end are required' });
   }
 
-  const payout = await runPayout(db, {
+  const res = await libCall(c, () => runPayout(db, {
     workspaceId: orgId(c),
     partnerId: body.partner_id,
     periodStart: body.period_start,
@@ -250,9 +272,10 @@ export async function runPayoutHandler(c) {
     reference: body.reference || null,
     notes: body.notes || null,
     tdsRatePercent: body.tds_rate_percent != null ? Number(body.tds_rate_percent) : undefined,
-  });
+  }));
+  if (res.error) return res.error;
 
-  return successResponse(c, { payout }, 201);
+  return successResponse(c, { payout: res.data }, 201);
 }
 
 export async function updatePayoutHandler(c) {
