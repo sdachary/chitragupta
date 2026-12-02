@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, useMemo, memo } from 'react'
-import { lowStockCount, type StockLevel } from '@/lib/low-stock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   AreaChart,
@@ -13,7 +12,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { createClient } from '@/lib/supabase/client'
-import { getMerchantId } from '@/lib/merchant-id'
+import { fetchWithAuth, resolveOrgId } from '@/lib/api-client'
 import { Package, Receipt, BarChart3, Check } from 'lucide-react'
 import { StatCard } from '@/components/ui/stat-card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -23,9 +22,8 @@ import { PageSkeleton } from '@/components/ui/skeleton'
 interface DailySale {
   sale_date: string
   transaction_count: number
-  total_amount: number
-  total_tax: number
-  avg_transaction: number
+  total_amount_paise: number
+  total_tax_paise: number
 }
 
 interface DashboardData {
@@ -41,7 +39,7 @@ interface DashboardData {
 const MemoizedChart = memo(function Chart({ data }: { data: DailySale[] }) {
   const chartData = data.map(d => ({
     name: new Date(d.sale_date).toLocaleDateString('en-US', { weekday: 'short' }),
-    sales: Number(d.total_amount)
+    sales: Number(d.total_amount_paise) / 100
   })).reverse()
 
   return (
@@ -118,65 +116,27 @@ export default function DashboardPage() {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
 
-        // The session user id is the `users.id` uuid (local auth since
-        // 2026-12-01). Resolve the tenant key once rather than passing the
-        // user id into every filter.
-        const merchantId = await getMerchantId()
-        if (!merchantId) {
-          if (process.env.NODE_ENV !== 'production') {
-            console.error('[dashboard] could not resolve merchant uuid')
-          }
+        // One call, service role on the server: the browser has no grant on
+        // this schema, and the live ledger is `transactions` (KAN-125).
+        const orgId = await resolveOrgId()
+        if (!orgId) {
+          setLoading(false)
           return
         }
-
-        const [dailyResult, lowStockResult, customerResult, gstResult, irnResult, gstTxResult] = await Promise.all([
-          supabase
-            .from('daily_sales_summary')
-            .select('*')
-            .eq('merchant_id', merchantId)
-            .order('sale_date', { ascending: false })
-            .limit(30),
-          supabase
-            .from('stock')
-            .select('quantity, min_stock_level')
-            .eq('merchant_id', merchantId)
-            .gt('quantity', 0),
-          supabase
-            .from('parties')
-            .select('*', { count: 'exact', head: true })
-            .eq('merchant_id', merchantId)
-            .eq('type', 'customer'),
-          supabase
-            .from('gst_records')
-            .select('total_gst')
-            .eq('merchant_id', merchantId),
-          supabase
-            .from('sales_transactions')
-            .select('id', { count: 'exact', head: true })
-            .eq('merchant_id', merchantId)
-            .eq('mode', 'GST Bill')
-            .is('irn', null),
-          supabase
-            .from('sales_transactions')
-            .select('net_amount')
-            .eq('merchant_id', merchantId)
-            .eq('mode', 'GST Bill')
-        ])
-
-        const dailySales = dailyResult.data || []
-        const totalRevenue = dailySales.reduce((sum: number, d: { total_amount?: string | null }) => sum + Number(d.total_amount), 0)
-        const totalOrders = dailySales.reduce((sum: number, d: { transaction_count: number }) => sum + d.transaction_count, 0)
-        const totalGst = (gstResult.data || []).reduce((sum: number, r: { total_gst: number }) => sum + Number(r.total_gst), 0)
-        const gstTaxable = (gstTxResult.data || []).reduce((sum: number, t: { net_amount: number }) => sum + Number(t.net_amount), 0)
+        const res = await fetchWithAuth(`/api/v1/organizations/${orgId}/dashboard`)
+        if (!res.ok) throw new Error(`dashboard ${res.status}`)
+        const body = await res.json()
+        const totals = body.totals || {}
 
         setData({
-          dailySales,
-          totalRevenue,
-          totalOrders,
-          lowStockCount: lowStockCount((lowStockResult.data ?? []) as StockLevel[]),
-          activeCustomerCount: customerResult.count || 0,
-          totalGst: Math.max(totalGst, gstTaxable),
-          pendingIrnCount: irnResult.count || 0
+          dailySales: body.daily_sales || [],
+          // Money is integer paise everywhere; the page renders rupees.
+          totalRevenue: Math.round(Number(totals.revenue_paise || 0)) / 100,
+          totalOrders: Number(totals.orders || 0),
+          lowStockCount: Number(totals.low_stock || 0),
+          activeCustomerCount: Number(totals.customers || 0),
+          totalGst: Math.round(Number(totals.gst_paise || 0)) / 100,
+          pendingIrnCount: Number(totals.pending_irn || 0),
         })
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') {

@@ -1,9 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { getApiUrl } from '@/lib/utils'
+import { api } from '@/lib/api-client'
 import { calculateTDS } from '@/lib/gst'
 import { useSubscription } from '@/lib/subscription-context'
 import { Loader2 } from 'lucide-react'
@@ -19,13 +18,11 @@ import {
   PURCHASE_STEPS,
   type PurchaseItem,
   type Party,
-  type APIResponse,
   type TdsResult,
 } from './purchase-common'
 
 export default function PurchasePage() {
   const router = useRouter()
-  const supabase = useMemo(() => createClient(), [])
   const [step, setStep] = useState(0)
   const [selectedParty, setSelectedParty] = useState<Party | null>(null)
   const [parties, setParties] = useState<Party[]>([])
@@ -48,18 +45,14 @@ export default function PurchasePage() {
   useEffect(() => {
     async function fetchParties() {
       try {
-        const { data } = await supabase
-          .from('parties')
-          .select('*')
-          .eq('type', 'supplier')
-          .order('name')
-        setParties(data || [])
+        const { parties } = await api.get<{ parties: Party[] }>('/parties?type=supplier')
+        setParties(parties || [])
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch parties:', error)
       }
     }
     fetchParties()
-  }, [supabase])
+  }, [])
 
   const onSelectParty = useCallback((p: Party) => {
     setSelectedParty(p)
@@ -116,32 +109,29 @@ export default function PurchasePage() {
     }
 
     setLoading(true)
-    const { data: { session } } = await supabase.auth.getSession()
 
     try {
-      const response = await fetch(getApiUrl('/purchases'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token}`
-        },
-        body: JSON.stringify({
-          supplier_name: selectedParty!.name,
-          supplier_gstin: supplierGstin || undefined,
-          supplier_pan: supplierPan || undefined,
-          items,
-          total_amount: totalAmount,
-          tds_section: tdsSection || undefined,
-          tds_deducted: tdsDeducted,
-          notes: notes || undefined,
-        })
+      // The live ledger records one transaction per purchase (the old
+      // /purchases endpoint and the purchase_transactions table are gone with
+      // the bepara API). The line items go into the description so the record
+      // still says what was bought.
+      const itemSummary = items
+        .map((i) => `${i.item_name} ×${i.quantity} @ ₹${i.purchase_price}`)
+        .join(', ')
+      const tdsNote = tdsDeducted && tdsSection ? ` | TDS ${tdsSection}` : ''
+      const note = notes ? ` | ${notes}` : ''
+
+      await api.post('/transactions', {
+        type: 'expense',
+        amount: netPayable,
+        description: `Purchase from ${selectedParty.name}: ${itemSummary}${tdsNote}${note}`.slice(0, 500),
+        customer_name: selectedParty.name,
+        hsn_sac_code: items[0]?.hsn_code || undefined,
+        gst_rate: items[0]?.gst_rate || undefined,
       })
 
-      const result = await response.json() as APIResponse
-      if (result.error) throw new Error(result.error)
-
       const msg = tdsDeducted
-        ? `Purchase recorded. TDS ₹${result.tds_amount} deducted under ${result.tds_section}.`
+        ? `Purchase recorded. TDS ₹${tdsResult?.amount ?? 0} deducted under ${tdsSection}.`
         : 'Purchase recorded successfully'
 
       toast.success(msg)

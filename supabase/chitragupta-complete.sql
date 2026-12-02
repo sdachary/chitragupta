@@ -568,7 +568,14 @@ CREATE TABLE chitragupta.einvoices (
     ack_date timestamp with time zone,
     signed_qr_code text,
     status text DEFAULT 'generated'::text,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    invoice_number text,
+    invoice_date date,
+    buyer_gstin text,
+    buyer_name text,
+    buyer_address text,
+    items jsonb,
+    total_value numeric
 );
 
 
@@ -630,8 +637,27 @@ CREATE TABLE chitragupta.ewaybills (
     valid_until timestamp with time zone,
     status text DEFAULT 'active'::text,
     cancelled_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    from_address text,
+    to_address text,
+    transport_mode text,
+    vehicle_number text,
+    distance_km numeric
 );
+
+
+--
+-- Name: COLUMN ewaybills.vehicle_number; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.ewaybills.vehicle_number IS 'Vehicle the consignment moves in';
+
+
+--
+-- Name: COLUMN ewaybills.distance_km; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.ewaybills.distance_km IS 'Distance covered, in kilometres';
 
 
 --
@@ -809,8 +835,24 @@ CREATE TABLE chitragupta.parties (
     name text NOT NULL,
     phone text,
     type text NOT NULL,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    gstin text,
+    pan text
 );
+
+
+--
+-- Name: COLUMN parties.gstin; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.parties.gstin IS 'GST registration number of the party';
+
+
+--
+-- Name: COLUMN parties.pan; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.parties.pan IS 'PAN of the party';
 
 
 --
@@ -1359,8 +1401,16 @@ CREATE TABLE chitragupta.stock (
     last_purchase_price numeric DEFAULT 0,
     selling_price numeric DEFAULT 0,
     created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now()
+    updated_at timestamp with time zone DEFAULT now(),
+    hsn_code text
 );
+
+
+--
+-- Name: COLUMN stock.hsn_code; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.stock.hsn_code IS 'HSN code the item is filed under on the GST portal';
 
 
 --

@@ -31,7 +31,7 @@ import {
 import { cn, getCachedProfile, setCachedProfile } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
-import { fetchUserWorkspaces, selectFirstWorkspace, getOrgId, setOrgId } from '@/lib/api-client'
+import { selectFirstWorkspace, getOrgId, fetchWithAuth } from '@/lib/api-client'
 import { motion, useScroll } from 'framer-motion'
 import { Toaster } from '@/components/ui/sonner'
 import OnboardingWizard from '@/components/onboarding-wizard'
@@ -112,76 +112,32 @@ function DashboardLayoutInner({
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      // The session user id is the `users.id` uuid (local auth since
-      // 2026-12-01), so the users table needs no auth_user_id lookup.
-      // Resolve the user's uuid first, then find their workspace memberships.
-      const { data: userData } = await supabase
-        .from('users')
-        .select('id, name')
-        .eq('auth_user_id', user.id)
-        .maybeSingle()
-
-      if (!userData) {
-        if (process.env.NODE_ENV !== 'production') {
-          console.warn('User not found in users table')
-        }
-        const cached = getCachedProfile()
-        if (cached) setProfile(cached)
-        return
-      }
-
       // Ensure an organization is selected
       let orgId = getOrgId()
       if (!orgId) {
         orgId = await selectFirstWorkspace()
       }
-
-      // Fetch profile from workspace_members for the selected org
-      if (orgId) {
-        const { data: membership } = await supabase
-          .from('workspace_members')
-          .select('member_name, role, ownership_percentage')
-          .eq('workspace_id', orgId)
-          .eq('user_id', userData.id)
-          .maybeSingle()
-
-        if (membership) {
-          // Backend-resolved admin flag from chitragupta API
-          try {
-            const { data: { session } } = await supabase.auth.getSession()
-            if (session?.access_token) {
-              // isAdmin is derived from role or env allowlist in chitragupta
-              const isAdmin = membership.role === 'OWNER' || membership.role === 'ADMIN'
-              setProfile({
-                owner_name: membership.member_name || userData.name || 'User',
-                shop_name: membership.member_name || 'Workspace',
-                is_admin: isAdmin,
-              })
-              setCachedProfile({ owner_name: membership.member_name || userData.name || 'User', shop_name: membership.member_name || 'Workspace' })
-            }
-          } catch {
-            // Fallback to membership role
-            const isAdmin = membership.role === 'OWNER' || membership.role === 'ADMIN'
-            setProfile({
-              owner_name: membership.member_name || userData.name || 'User',
-              shop_name: membership.member_name || 'Workspace',
-              is_admin: isAdmin,
-            })
-            setCachedProfile({ owner_name: membership.member_name || userData.name || 'User', shop_name: membership.member_name || 'Workspace' })
-          }
-        } else {
-          // No membership in this org, try to select another
-          const workspaces = await fetchUserWorkspaces()
-          if (workspaces.length > 0) {
-            setOrgId(workspaces[0].id)
-            // Will re-fetch on next render
-          }
-        }
-      } else {
+      if (!orgId) {
         // No workspaces at all
         const cached = getCachedProfile()
         if (cached) setProfile(cached)
+        return
       }
+
+      // The profile is the workspace plus the caller's membership row plus
+      // the GST block (the `merchant_profile` table was left behind in the
+      // `bepara` schema by the 2026-11-29 fold — KAN-125).
+      const res = await fetchWithAuth(`/api/v1/organizations/${orgId}/profile`)
+      if (!res.ok) throw new Error(`profile ${res.status}`)
+      const { profile } = await res.json()
+
+      const ownerName = profile?.owner_name || user.name || 'User'
+      const shopName = profile?.shop_name || 'Workspace'
+      // isAdmin is derived from the membership role; the env allow-list is
+      // resolved server-side (users.is_admin / ADMIN_EMAILS).
+      const isAdmin = profile?.role === 'OWNER' || profile?.role === 'ADMIN'
+      setProfile({ owner_name: ownerName, shop_name: shopName, is_admin: isAdmin })
+      setCachedProfile({ owner_name: ownerName, shop_name: shopName })
     } catch (error) {
       if (process.env.NODE_ENV !== 'production') {
         console.error('Failed to fetch profile:', error)
@@ -235,10 +191,10 @@ function DashboardLayoutInner({
   }, [fetchProfile])
 
   useEffect(() => {
-    fetchNotifications(supabase).then(setNotifications)
-    const interval = setInterval(() => fetchNotifications(supabase).then(setNotifications), 30000)
+    fetchNotifications().then(setNotifications)
+    const interval = setInterval(() => fetchNotifications().then(setNotifications), 30000)
     return () => clearInterval(interval)
-  }, [supabase])
+  }, [])
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()

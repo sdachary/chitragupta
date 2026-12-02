@@ -11,6 +11,12 @@ export async function getSubscriptionHandler(c) {
 
   const { data: pricing } = await db.from('subscription_pricing').select('*').order('tier').order('billing_cycle');
 
+  const { data: workspace } = await db
+    .from('workspaces')
+    .select('subscription_tier, subscription_status, trial_end, subscription_period_end')
+    .eq('id', orgId)
+    .maybeSingle();
+
   // The plan cards. Prices come from the subscription_pricing rows (the UI
   // matches them by tier + billing cycle), but the card copy — names, limits,
   // features — is this array. So it must match
@@ -22,8 +28,26 @@ export async function getSubscriptionHandler(c) {
     { tier: 'PAID', name: 'Paid', maxTransactionsPerDay: -1, maxMembers: -1, features: ['Unlimited transactions', 'Unlimited members', 'TDS Compliance', 'CSV Import', 'Reports', 'API Access', 'Priority Support'], monthly: 999, annual: 9999 },
   ] : [];
 
+  const tier = workspace?.subscription_tier || result.tier || 'FREE';
+  const trialEnd = workspace?.trial_end || null;
+  const periodEnd = workspace?.subscription_period_end || null;
+  const status = workspace?.subscription_status || (tier === 'PAID' ? 'active' : 'trial');
+
+  // The same rule the write path enforces (subscriptionBlockReason): a FREE
+  // workspace whose 14-day trial has run out keeps everything it recorded
+  // readable, but cannot record anything new. Without this the browser read
+  // `subscription_tier` off a field the API never returned, so `can_access`
+  // was always true and an expired trial looked active.
+  const trialExpired = tier === 'FREE' && Boolean(trialEnd) && new Date(trialEnd) < new Date();
+  const periodEnded = status === 'past_due' && Boolean(periodEnd) && new Date(periodEnd) < new Date();
+  const canAccess = status !== 'canceled' && !trialExpired && !periodEnded;
+
   return c.json({
-    tier: result.tier,
+    tier,
+    status,
+    trial_end: trialEnd,
+    period_end: periodEnd,
+    can_access: canAccess,
     usage: { transactions: result.current, members: memberResult.current },
     limits: { transactions: result.max, members: memberResult.max },
     plans, pricing: pricing || [],
@@ -109,7 +133,7 @@ export async function upgradeSubscriptionHandler(c) {
 
 /** Super-admin gate: users.is_admin (DB flag) OR env allowlist
  * (c.get('user').isAdminByEnv, attached by authMiddleware which runs first). */
-async function requireSuperAdmin(c) {
+export async function requireSuperAdmin(c) {
   const user = c.get('user');
   if (user?.isAdminByEnv) {
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);

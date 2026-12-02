@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { api } from './api-client'
 import { lowStockItems, type StockLevel } from './low-stock'
 
 interface StockRow extends StockLevel {
@@ -7,14 +7,10 @@ interface StockRow extends StockLevel {
 
 interface SaleRow {
   id: string
-  invoice_number: string | null
+  description: string | null
   customer_name: string | null
+  amount_paise: number | null
   created_at: string
-}
-
-interface DueRow {
-  customer_name: string | null
-  net_amount: number
 }
 
 export interface Notification {
@@ -27,23 +23,21 @@ export interface Notification {
   created_at: string
 }
 
-export async function fetchNotifications<T extends string = "public">(
-  supabase: SupabaseClient<Record<string, unknown>, T>
-): Promise<Notification[]> {
+// The notification bell.
+//
+// It used to query PostgREST as the anon role (which has no grant on this
+// schema) against tables nothing writes, so it always came back empty
+// (KAN-125). It reads the API now: the stock list and today's transactions.
+//
+// No argument any more — the caller passed a Supabase client that could not
+// read anything.
+export async function fetchNotifications(): Promise<Notification[]> {
   const results: Notification[] = []
 
   try {
-
     // Respects each item's own min_stock_level rather than a fixed threshold —
     // see lib/low-stock.ts for why this was three different numbers before.
-    // Fetched and filtered here rather than in SQL because the rule needs a
-    // column-to-column comparison, and a merchant has tens of stock items, not
-    // millions.
-    const { data: allStock } = await supabase
-      .from('stock')
-      .select('item_name, quantity, min_stock_level')
-      .gt('quantity', 0)
-      .order('quantity', { ascending: true })
+    const { stock: allStock } = await api.get<{ stock: StockRow[] }>('/stock')
 
     const stock = lowStockItems((allStock ?? []) as StockLevel[]).slice(0, 5)
 
@@ -62,44 +56,21 @@ export async function fetchNotifications<T extends string = "public">(
     const todayStart = new Date()
     todayStart.setHours(0, 0, 0, 0)
 
-    const { data: todaySales } = await supabase
-      .from('sales_transactions')
-      .select('id, invoice_number, customer_name, created_at')
-      .gte('created_at', todayStart.toISOString())
-      .order('created_at', { ascending: false })
-      .limit(5)
+    const { transactions } = await api.get<{ transactions: SaleRow[] }>(
+      `/transactions?type=income&limit=5&start_date=${encodeURIComponent(todayStart.toISOString())}`,
+    )
 
-    if (todaySales && todaySales.length > 0) {
-      ;(todaySales as SaleRow[]).slice(0, 3).forEach(sale => {
+    if (transactions && transactions.length > 0) {
+      transactions.slice(0, 3).forEach(sale => {
         results.push({
           id: `sale-${sale.id}`,
           title: 'New Sale Recorded',
-          description: `${sale.customer_name || 'Walk-in'} — ${sale.invoice_number || `#${sale.id.slice(0, 8)}`}`,
+          description: `${sale.customer_name || 'Walk-in'} — ${sale.description || `#${sale.id.slice(0, 8)}`}`,
           icon: 'receipt',
           variant: 'slate',
           href: `/reports/invoice/${sale.id}`,
           created_at: sale.created_at,
         })
-      })
-    }
-
-    const { data: dues } = await supabase
-      .from('sales_transactions')
-      .select('customer_name, net_amount')
-      .is('payment_method', null)
-      .order('net_amount', { ascending: false })
-      .limit(5)
-
-    if (dues && dues.length > 0) {
-      const totalDue = (dues as DueRow[]).reduce((sum, d) => sum + Number(d.net_amount), 0)
-      results.push({
-        id: 'payment-dues',
-        title: 'Outstanding Dues',
-        description: `${dues.length} unpaid sale${dues.length > 1 ? 's' : ''} totalling ₹${totalDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-        icon: 'alert-circle',
-        variant: 'rose',
-        href: '/parties',
-        created_at: new Date().toISOString(),
       })
     }
   } catch (err) {

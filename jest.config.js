@@ -2,9 +2,13 @@ export default {
   testEnvironment: 'node',
   testMatch: ['**/tests/**/*.test.js'],
   moduleFileExtensions: ['js', 'ts', 'json'],
-  // src/pricing.ts is loaded by both the browser (via vite) and tests. Jest has
-  // no TS transform, but babel-jest passes type-annotation-free TS through
-  // untouched, so all that is needed is to stop treating .ts as CommonJS.
-  extensionsToTreatAsEsm: ['.ts'],
+  // .ts files are loaded as CommonJS and compiled by esbuild (see
+  // tests/helpers/ts-transformer.cjs). The API shares modules with the browser
+  // (lib/low-stock.ts, lib/pricing.ts), and without a TypeScript transform a
+  // test that touches one of those handlers could not even load.
+  transform: {
+    '^.+\\.tsx?$': '<rootDir>/tests/helpers/ts-transformer.cjs',
+    '^.+\\.jsx?$': 'babel-jest',
+  },
   testTimeout: 10000,
 }

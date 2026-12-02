@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { useState, useEffect } from 'react'
+import { api } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,7 +25,6 @@ interface Party {
 }
 
 export default function PartiesPage() {
-  const supabase = useMemo(() => createClient(), [])
   const [parties, setParties] = useState<Party[]>([])
   const [loading, setLoading] = useState(false)
   const [fetchLoading, setFetchLoading] = useState(true)
@@ -37,12 +36,8 @@ export default function PartiesPage() {
 
   async function fetchParties() {
     try {
-      const { data, error } = await supabase
-        .from('parties')
-        .select('*')
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      setParties(data || [])
+      const { parties } = await api.get<{ parties: Party[] }>('/parties')
+      setParties(parties || [])
     } catch (error) {
       if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch parties:', error)
     } finally {
@@ -50,8 +45,8 @@ export default function PartiesPage() {
     }
   }
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
-  useEffect(() => { fetchParties() }, [supabase])
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { fetchParties() }, [])
 
   const handleAdd = async () => {
     if (!form.name.trim()) {
@@ -60,10 +55,13 @@ export default function PartiesPage() {
     }
     setLoading(true)
     try {
-      const { error } = await supabase
-        .from('parties')
-        .insert({ name: form.name.trim(), phone: form.phone || null, gstin: form.gstin || null, pan: form.pan || null, type: form.type })
-      if (error) throw error
+      await api.post('/parties', {
+        name: form.name.trim(),
+        phone: form.phone || null,
+        gstin: form.gstin || null,
+        pan: form.pan || null,
+        type: form.type,
+      })
       toast.success(`${form.type === 'customer' ? 'Customer' : 'Supplier'} added successfully`)
       setForm({ name: '', phone: '', gstin: '', pan: '', type: form.type })
       setShowForm(false)
@@ -80,8 +78,7 @@ export default function PartiesPage() {
     if (!deleteConfirm) return
     const { id } = deleteConfirm
     try {
-      const { error } = await supabase.from('parties').delete().eq('id', id)
-      if (error) throw error
+      await api.delete(`/parties/${id}`)
       toast.success('Party deleted')
       setDeleteConfirm(null)
       fetchParties()

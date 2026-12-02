@@ -49,12 +49,26 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
           return
         }
 
-        const data = await api.get('/subscription') as { subscription_tier: string; status: string; trial_end?: string }
+        // The API returns the tier, the status and whether the shop may still
+        // record. It used to read `subscription_tier` off a field the API
+        // never returned, so `can_access` was always true and an expired
+        // trial looked active (KAN-125).
+        const data = await api.get<{
+          tier: string
+          status: string
+          trial_end?: string | null
+          period_end?: string | null
+          can_access: boolean
+          usage?: { transactions?: number }
+          limits?: { transactions?: number }
+        }>('/subscription')
         if (!cancelled) setSubscription({
-          can_access: data.subscription_tier !== 'FREE' || data.status === 'trial',
+          can_access: data.can_access,
           status: data.status,
-          trial_end: data.trial_end,
-          // Chitragupta subscription doesn't have all these fields yet
+          trial_end: data.trial_end || undefined,
+          period_end: data.period_end || undefined,
+          usage: data.usage?.transactions,
+          limit: data.limits?.transactions,
           error: undefined,
           warning: undefined,
         })

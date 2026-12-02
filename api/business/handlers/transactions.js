@@ -19,8 +19,9 @@ export async function getTransactionsHandler(c) {
   const startDate = c.req.query('start_date');
   const endDate = c.req.query('end_date');
   const search = c.req.query('search');
+  const include = (c.req.query('include') || '').split(',').map((s) => s.trim());
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const cacheKey = `txns:${orgId}:${page}:${limit}:${type || ''}:${partnerId || ''}:${startDate || ''}:${endDate || ''}:${search || ''}`;
+  const cacheKey = `txns:${orgId}:${page}:${limit}:${type || ''}:${partnerId || ''}:${startDate || ''}:${endDate || ''}:${search || ''}:${include.join(',')}`;
 
   const cached = await CacheService.get(c, cacheKey);
   if (cached) return c.json(cached);
@@ -37,6 +38,30 @@ export async function getTransactionsHandler(c) {
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
 
   const result = { transactions: data || [], pagination: { page, limit, total: count || 0, totalPages: Math.ceil((count || 0) / limit) } };
+
+  // The documents behind a ledger entry: the bill (its number and its lines),
+  // the e-invoice request and the e-way bill. One flag, three reads — the
+  // reports page needs all three and the ledger rows carry none of them.
+  if (include.includes('documents')) {
+    const [{ data: invoices }, { data: einvoices }, { data: ewaybills }] = await Promise.all([
+      db.from('invoices').select('*').eq('workspace_id', orgId),
+      db.from('einvoices').select('*').eq('workspace_id', orgId),
+      db.from('ewaybills').select('*').eq('workspace_id', orgId),
+    ]);
+    const invoiceBy = new Map();
+    for (const inv of invoices || []) {
+      for (const txnId of inv.transaction_ids || []) invoiceBy.set(txnId, inv);
+    }
+    const einvoiceBy = new Map((einvoices || []).map((e) => [e.transaction_id, e]));
+    const ewaybillBy = new Map((ewaybills || []).map((e) => [e.transaction_id, e]));
+    result.transactions = result.transactions.map((t) => ({
+      ...t,
+      invoice: invoiceBy.get(t.id) || null,
+      einvoice: einvoiceBy.get(t.id) || null,
+      ewaybill: ewaybillBy.get(t.id) || null,
+    }));
+  }
+
   await CacheService.set(c, cacheKey, result, 30);
   return c.json(result);
 }
@@ -47,7 +72,18 @@ export async function getTransactionHandler(c) {
   const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
   const { data, error } = await db.from('transactions').select('*, partner:partner_id(id, member_name), service:service_id(id, name)').eq('id', txnId).eq('workspace_id', orgId).is('deleted_at', null).single();
   if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
-  return c.json(data);
+
+  // The invoice document behind this ledger entry — its number and its lines.
+  // Without it the invoice screen has no number to print (the ledger row has
+  // no invoice_number column; the number lives on `invoices`).
+  const { data: invoices } = await db
+    .from('invoices')
+    .select('*')
+    .eq('workspace_id', orgId)
+    .contains('transaction_ids', [txnId])
+    .limit(1);
+
+  return c.json({ ...data, invoice: invoices?.[0] || null });
 }
 
 export async function createTransactionHandler(c) {

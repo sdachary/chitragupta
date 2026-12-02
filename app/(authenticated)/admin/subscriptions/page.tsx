@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { fetchWithAuth } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,31 +11,34 @@ import { Loader2, Search, CheckCircle, Calendar, Shield, Banknote } from 'lucide
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { PageHeader } from '@/components/ui/page-header'
-import { getApiUrl } from '@/lib/utils'
 import { TRIAL_DAYS } from '@/lib/pricing'
 
+// A shop's subscription, as the API returns it. The live model is on
+// `workspaces` (subscription_tier / subscription_status / trial_end); the
+// merchant_profile and merchant_subscriptions tables this panel used to read
+// are bepara leftovers with no rows (KAN-125).
 interface MerchantSubscription {
-  merchant_id: string
-  owner_name: string
+  workspace_id: string
   shop_name: string
-  email: string
-  status: string
-  trial_end: string
-  current_period_end: string
-  last_payment_date: string
+  owner_name: string | null
+  owner_email: string | null
+  tier: string
+  status: string | null
+  trial_end: string | null
+  period_end: string | null
   created_at: string
 }
 
 interface PendingManualOrder {
-  order_id: string
-  merchant_id: string
-  owner_name: string
-  shop_name: string
+  id: string
+  workspace_id: string
+  tier: string
+  billing_cycle: string
   amount: number
-  currency: string
-  period: string
   utr: string | null
-  requested_at: string
+  status: string
+  created_at: string
+  business?: { id: string; name: string } | null
 }
 
 export default function AdminSubscriptionsPage() {
@@ -45,70 +48,43 @@ export default function AdminSubscriptionsPage() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [pendingOrders, setPendingOrders] = useState<PendingManualOrder[]>([])
   const router = useRouter()
-  // Memoized: createClient() returns a new Proxy every call, and checkAdminAccess
-  // below lists `supabase` in its deps. A bare client re-ran that effect on every
-  // render — an unbounded loop that hammered /api/auth/verify until
-  // local auth rate-limited it (429), which `getUser()` reports as `user: null`
-  // and bounced a valid admin session to the login page.
-  const supabase = useMemo(() => createClient(), [])
 
   useEffect(() => {
     async function checkAdminAccess() {
-      const { data: { user }, error } = await supabase.auth.getUser()
-
-      // A failed lookup (429, network, 5xx) is not proof the session is gone.
-      // Only a clean "no user" means signed out — otherwise a transient error
-      // logs a valid account out of the page.
-      if (!user) {
-        if (error) return
+      // The admin routes are gated server-side (users.is_admin or the
+      // ADMIN_EMAILS allow-list), so the panel asks for the list and lets the
+      // server decide. The browser used to read merchant_profile.is_admin and
+      // call /account/role — a route that does not exist.
+      const res = await fetchWithAuth('/api/v1/admin/subscriptions')
+      if (res.status === 401) {
         router.push('/auth/login')
         return
       }
-
-      const { data: profile } = await supabase
-        .from('merchant_profile')
-        .select('is_admin')
-        .eq('auth_user_id', user.id)
-        .single()
-
-      // DB flag OR backend-resolved admin (ADMIN_EMAILS allowlist lives
-      // server-side). Same OR rule the API middleware uses, so an env-granted
-      // admin is not bounced by a stale is_admin column.
-      let allowed = !!profile?.is_admin
-      if (!allowed) {
-        try {
-          const { data: { session } } = await supabase.auth.getSession()
-          if (session?.access_token) {
-            const r = await fetch(getApiUrl('/account/role'), {
-              headers: { Authorization: `Bearer ${session.access_token}` },
-            })
-            if (r.ok) allowed = !!(await r.json())?.isAdmin
-          }
-        } catch { /* fall through to denial */ }
-      }
-
-      if (!allowed) {
+      if (res.status === 403) {
         toast.error('Access denied. Admin only.')
         router.push('/dashboard')
         return
       }
-      
+      if (!res.ok) {
+        toast.error('Could not verify admin access.')
+        setLoading(false)
+        return
+      }
+
       setIsAdmin(true)
       await fetchMerchants()
       await fetchPendingOrders()
     }
     checkAdminAccess()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, router])
+  }, [router])
 
   async function fetchMerchants() {
     setLoading(true)
     try {
-      const { data, error } = await supabase
-        .rpc('get_all_merchant_subscriptions')
-
-      if (error) throw error
-      setMerchants(data || [])
+      const res = await fetchWithAuth('/api/v1/admin/subscriptions')
+      if (!res.ok) throw new Error(await res.text())
+      const { subscriptions } = await res.json()
+      setMerchants(subscriptions || [])
     } catch (error) {
       if (process.env.NODE_ENV !== 'production') {
         console.error('Failed to fetch merchants:', error)
@@ -119,62 +95,42 @@ export default function AdminSubscriptionsPage() {
     }
   }
 
-  async function updateSubscription(merchantId: string, updates: Record<string, string | undefined>) {
+  async function updateSubscription(workspaceId: string, updates: Record<string, string | number | undefined>) {
     try {
-      const { error } = await supabase
-        .from('merchant_subscriptions')
-        .update(updates)
-        .eq('merchant_id', merchantId)
-
-      if (error) throw error
+      const res = await fetchWithAuth(`/api/v1/admin/subscriptions/${workspaceId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      })
+      if (!res.ok) throw new Error(await res.text())
       toast.success('Subscription updated')
       fetchMerchants()
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') {
         console.error('Failed to update subscription:', err)
       }
-      toast.error('Failed to update subscription')
+      toast.error(err instanceof Error ? err.message : 'Failed to update subscription')
     }
   }
 
-  // plan_tier is load-bearing, not cosmetic. billing.js only skips the
-  // check_invoice_limit call when plan_tier is 'paid', so activating without it
-  // left a paying merchant capped at 100 invoices for the whole subscription —
-  // and the panel showed them as Active, so nothing looked wrong.
-  async function activateSubscription(merchantId: string, months: number = 12) {
-    const now = new Date()
-    const periodEnd = new Date(now.setMonth(now.getMonth() + months))
-
-    await updateSubscription(merchantId, {
-      status: 'active',
-      plan_tier: 'paid',
-      billing_period: months >= 12 ? 'annual' : 'monthly',
-      current_period_start: new Date().toISOString(),
-      current_period_end: periodEnd.toISOString(),
-      last_payment_date: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    })
+  // The tier is load-bearing, not cosmetic: a paying shop must be on PAID, or
+  // the daily transaction cap keeps applying to it.
+  async function activateSubscription(workspaceId: string) {
+    await updateSubscription(workspaceId, { tier: 'PAID', status: 'active', reason: 'admin_activation' })
   }
 
   // 14 is TRIAL_DAYS from lib/pricing. Defaulting to 7 here was how the
   // database ended up with a 7-day trial while the pricing config said 14.
-  async function extendTrial(merchantId: string, days: number = TRIAL_DAYS) {
-    const trialEnd = new Date()
-    trialEnd.setDate(trialEnd.getDate() + days)
-
-    await updateSubscription(merchantId, {
-      status: 'trial',
-      plan_tier: 'free',
-      trial_end: trialEnd.toISOString(),
-      updated_at: new Date().toISOString()
-    })
+  async function extendTrial(workspaceId: string, days: number = TRIAL_DAYS) {
+    await updateSubscription(workspaceId, { tier: 'FREE', trial_days: days, reason: 'admin_trial_extension' })
   }
 
   async function fetchPendingOrders() {
     try {
-      const { data, error } = await supabase.rpc('get_pending_manual_payments')
-      if (error) throw error
-      setPendingOrders(data || [])
+      const res = await fetchWithAuth('/api/v1/admin/payment-requests')
+      if (!res.ok) return
+      const { requests } = await res.json()
+      setPendingOrders(requests || [])
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') {
         console.error('Failed to load pending payments:', err)
@@ -182,20 +138,17 @@ export default function AdminSubscriptionsPage() {
     }
   }
 
-  async function confirmManualPayment(orderId: string) {
+  async function confirmManualPayment(requestId: string) {
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) throw new Error('Not signed in')
-
-      const res = await fetch(getApiUrl('/payments/manual/manual-confirm'), {
+      const res = await fetchWithAuth(`/api/v1/admin/payment-requests/${requestId}/decide`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-        body: JSON.stringify({ order_id: orderId })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision: 'approve' }),
       })
+      if (!res.ok) throw new Error(await res.text())
       const data = await res.json()
-      if (data.error) throw new Error(data.error)
 
-      toast.success('Payment confirmed & subscription activated')
+      toast.success(data.message || 'Payment confirmed & subscription activated')
       await fetchPendingOrders()
       await fetchMerchants()
     } catch (err) {
@@ -209,10 +162,10 @@ export default function AdminSubscriptionsPage() {
   const filteredMerchants = merchants.filter(m =>
     m.owner_name?.toLowerCase().includes(search.toLowerCase()) ||
     m.shop_name?.toLowerCase().includes(search.toLowerCase()) ||
-    m.email?.toLowerCase().includes(search.toLowerCase())
+    m.owner_email?.toLowerCase().includes(search.toLowerCase())
   )
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string | null) => {
     const colors: Record<string, string> = {
       trial: 'bg-primary/10 text-primary border border-primary/20',
       active: 'bg-primary/10 text-primary border border-primary/20',
@@ -220,8 +173,8 @@ export default function AdminSubscriptionsPage() {
       suspended: 'bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20'
     }
     return (
-      <Badge variant="outline" className={`${colors[status] || 'bg-muted text-muted-foreground border border-border'} font-bold uppercase tracking-wider text-[10px]`}>
-        {status}
+      <Badge variant="outline" className={`${colors[status || ''] || 'bg-muted text-muted-foreground border border-border'} font-bold uppercase tracking-wider text-[10px]`}>
+        {status || 'trial'}
       </Badge>
     )
   }
@@ -290,32 +243,32 @@ export default function AdminSubscriptionsPage() {
                 </thead>
                 <tbody>
                   {pendingOrders.map((o) => (
-                    <tr key={o.order_id} className="border-b border-border hover:bg-accent">
+                    <tr key={o.id} className="border-b border-border hover:bg-accent">
                       <td className="p-4">
                         <div>
-                          <p className="text-sm font-bold text-foreground">{o.owner_name}</p>
-                          <p className="text-xs text-muted-foreground">{o.shop_name}</p>
+                          <p className="text-sm font-bold text-foreground">{o.business?.name || '—'}</p>
+                          <p className="text-xs text-muted-foreground">{o.workspace_id.slice(0, 8)}</p>
                         </div>
                       </td>
                       <td className="p-4">
                         <Badge variant="outline" className="font-bold uppercase tracking-wider text-[10px]">
-                          {o.period === 'manual_annual' ? 'Annual' : 'Monthly'}
+                          {o.billing_cycle === 'annual' ? 'Annual' : 'Monthly'}
                         </Badge>
                       </td>
                       <td className="p-4 text-xs text-foreground font-mono font-bold">
-                        ₹{o.amount.toLocaleString('en-IN')}
+                        ₹{Number(o.amount).toLocaleString('en-IN')}
                       </td>
                       <td className="p-4 text-xs text-foreground font-mono break-all">
                         {o.utr || <span className="text-muted-foreground">—</span>}
                       </td>
                       <td className="p-4 text-xs text-muted-foreground">
-                        {o.requested_at ? format(new Date(o.requested_at), 'dd MMM yyyy hh:mm a') : '-'}
+                        {o.created_at ? format(new Date(o.created_at), 'dd MMM yyyy hh:mm a') : '-'}
                       </td>
                       <td className="p-4">
                         <Button
                           size="sm"
                           className="h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-                          onClick={() => confirmManualPayment(o.order_id)}
+                          onClick={() => confirmManualPayment(o.id)}
                         >
                           <CheckCircle className="h-3 w-3 mr-1 text-primary-foreground" />
                           Confirm Paid
@@ -345,12 +298,12 @@ export default function AdminSubscriptionsPage() {
               </thead>
               <tbody>
                 {filteredMerchants.map((m) => (
-                  <tr key={m.merchant_id} className="border-b border-border hover:bg-accent">
+                  <tr key={m.workspace_id} className="border-b border-border hover:bg-accent">
                     <td className="p-4">
                       <div>
-                        <p className="text-sm font-bold text-foreground">{m.owner_name}</p>
+                        <p className="text-sm font-bold text-foreground">{m.owner_name || m.shop_name}</p>
                         <p className="text-xs text-muted-foreground">{m.shop_name}</p>
-                        <p className="text-[10px] text-muted-foreground">{m.email}</p>
+                        <p className="text-[10px] text-muted-foreground">{m.owner_email}</p>
                       </div>
                     </td>
                     <td className="p-4">{getStatusBadge(m.status)}</td>
@@ -358,36 +311,26 @@ export default function AdminSubscriptionsPage() {
                       {m.trial_end ? format(new Date(m.trial_end), 'dd MMM yyyy') : '-'}
                     </td>
                     <td className="p-4 text-xs text-muted-foreground">
-                      {m.current_period_end ? format(new Date(m.current_period_end), 'dd MMM yyyy') : '-'}
+                      {m.period_end ? format(new Date(m.period_end), 'dd MMM yyyy') : '-'}
                     </td>
                     <td className="p-4">
                       <div className="flex gap-2">
-                        {(m.status === 'trial' || m.status === 'overdue' || m.status === 'suspended') && (
-                          <>
-                            <Button
-                              size="sm"
-                              className="h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-                              onClick={() => activateSubscription(m.merchant_id, 12)}
-                            >
-                              <CheckCircle className="h-3 w-3 mr-1 text-primary-foreground" />
-                              Activate Annual
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-xs"
-                              onClick={() => activateSubscription(m.merchant_id, 1)}
-                            >
-                              Activate Monthly
-                            </Button>
-                          </>
+                        {m.tier !== 'PAID' && (
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
+                            onClick={() => activateSubscription(m.workspace_id)}
+                          >
+                            <CheckCircle className="h-3 w-3 mr-1 text-primary-foreground" />
+                            Activate Paid
+                          </Button>
                         )}
-                        {m.status !== 'trial' && (
+                        {m.tier !== 'FREE' && (
                           <Button
                             size="sm"
                             variant="outline"
                             className="h-7 text-xs"
-                            onClick={() => extendTrial(m.merchant_id)}
+                            onClick={() => extendTrial(m.workspace_id)}
                           >
                             <Calendar className="h-3 w-3 mr-1" />
                             Extend Trial

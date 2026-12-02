@@ -269,7 +269,7 @@ export default function Home() {
                     n: "02",
                     icon: Package,
                     t: "Live inventory with variants",
-                    d: "Prices, stock levels and running quantities on every item. Jewellery variants (karat, weight, making) and batch tracking built in. Selling an invoice updates the shelf count straight away.",
+                    d: "Prices, stock levels and running quantities on every item. Jewellery variants (karat, weight, making) and batch tracking built in. Set a reorder level and the dashboard flags what needs buying.",
                   },
                   {
                     n: "03",
@@ -287,7 +287,7 @@ export default function Home() {
                     n: "05",
                     icon: Shield,
                     t: "e-Invoice & e-Way Bill (Beta)",
-                    d: "Generate IRN, cancel IRN, generate e-Way Bill — all from the invoice screen. Beta while we validate the live GST API round trip with real invoices.",
+                    d: "Record the e-invoice request and the e-way bill reference from the invoice screen. Beta until the live GST portal round trip hands back the IRN.",
                   },
                   {
                     n: "06",
@@ -342,7 +342,7 @@ export default function Home() {
                   <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border">
                     {[
                       ["GST rates", "0–28%"],
-                      ["e-Invoice IRN", "Beta"],
+                      ["e-Invoice", "Beta"],
                       ["TDS sections", "194C–194J"],
                       ["Excel export", "Yes"],
                     ].map(([label, value]) => (
@@ -498,7 +498,7 @@ export default function Home() {
                 ],
                 [
                   "Which GST and TDS is covered?",
-                  "GST slabs 0–28% with per-rate tax summary, CGST/SGST within your state and IGST to another. TDS sections 194C, 194H, 194I and 194J. e-Invoice IRN and e-Way Bill are in Beta.",
+                  "GST slabs 0–28% with per-rate tax summary, CGST/SGST within your state and IGST to another. TDS sections 194C, 194H, 194I and 194J. e-Invoice and e-Way Bill are in Beta.",
                 ],
                 [
                   "What devices does it work on?",

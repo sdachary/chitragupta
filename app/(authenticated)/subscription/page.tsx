@@ -1,11 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { getApiUrl } from '@/lib/utils'
 import { useSubscription } from '@/lib/subscription-context'
 import { PRICING, TRIAL_DAYS, TRIAL_INVOICE_LIMIT, formatInr, annualMonthlyEquivalent, annualSavingMonths } from '@/lib/pricing'
-import { getMerchantId } from '@/lib/merchant-id'
+import { api } from '@/lib/api-client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Loader2, AlertCircle, CheckCircle, Clock, CreditCard } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,30 +25,16 @@ export default function SubscriptionPage() {
   const bankIfsc = process.env.NEXT_PUBLIC_PAYMENT_BANK_IFSC
   const paymentDetailsConfigured = Boolean(upiId && bankAccount && bankIfsc)
 
-  // ---------------------------------------------------------------------------
-  // ONLINE PAYMENTS ARE ENABLED (2026-11-08)
-  //
-  // Razorpay checkout is enabled for monthly and annual subscriptions.
-  // The amount is derived from PRICING in lib/pricing.ts (single source of truth).
-  // The API's payments route validates the plan and creates the order server-side.
-  // ---------------------------------------------------------------------------
-
-  const razorpayKeysSet = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID)
-
-  async function loadRazorpayScript(): Promise<boolean> {
-    if (window.Razorpay) return true
-    return new Promise((resolve) => {
-      const script = document.createElement('script')
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js'
-      script.onload = () => resolve(true)
-      script.onerror = () => resolve(false)
-      document.body.appendChild(script)
-    })
-  }
-
   const [period, setPeriod] = useState<'monthly' | 'annual'>('monthly')
   const [utr, setUtr] = useState('')
 
+  // Payments are manual UPI/bank, request-then-approve: the UTR is the
+  // receipt and a super-admin approves it against the bank statement. The
+  // tier flips on approval, never on submit (owner decision 2026-10-06).
+  //
+  // The Razorpay checkout this page used to call (/payments/create-order,
+  // /payments/verify) was retired with the bepara API — those routes do not
+  // exist, so the button could only 404.
   async function handleManualNotify() {
     if (!utr.trim()) {
       toast.error('Enter the UTR / bank transaction id first.')
@@ -58,110 +42,16 @@ export default function SubscriptionPage() {
     }
     setPaying(true)
     try {
-      const session = (await createClient().auth.getSession()).data.session
-      if (!session) throw new Error('Not signed in')
-      const res = await fetch(getApiUrl('/payments/manual/manual-notify'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-        body: JSON.stringify({ period, utr: utr.trim() })
+      const res = await api.post<{ message?: string }>('/subscription/upgrade', {
+        tier: 'PAID',
+        billing_cycle: period,
+        payment_ref: utr.trim(),
       })
-      const data = await res.json()
-      if (data.error) throw new Error(data.error)
       setUtr('')
-      toast.success('Request submitted. Admin will verify your payment.')
+      toast.success(res?.message || 'Request submitted. Admin will verify your payment.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to submit payment request')
     } finally {
-      setPaying(false)
-    }
-  }
-
-  async function handlePayment() {
-    if (!razorpayKeysSet) {
-      toast.error('Online payments are not configured. Please use manual payment.')
-      return
-    }
-    setPaying(true)
-    try {
-      const scriptLoaded = await loadRazorpayScript()
-      if (!scriptLoaded) {
-        toast.error('Failed to load payment gateway. Please try again.')
-        return
-      }
-
-      const supabase = createClient()
-      const { data: { session } } = await supabase.auth.getSession()
-      // The session user id is the `users.id` uuid (local auth since
-      // 2026-12-01).
-      const merchantId = await getMerchantId()
-      const { data: subData } = await supabase
-        .from('merchant_subscriptions')
-        .select('id')
-        .eq('merchant_id', merchantId ?? '')
-        .single()
-
-      const orderResponse = await fetch(getApiUrl('/payments/create-order'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
-        body: JSON.stringify({
-          subscription_id: subData?.id || '',
-          amount: PRICING.monthlyPrice * 100, // paise
-        })
-      })
-      const order = await orderResponse.json()
-      if (order.error) throw new Error(order.error)
-
-      const razorpay = new window.Razorpay({
-        key: order.key_id!,
-        amount: order.amount,
-        currency: order.currency,
-        name: 'Bepara',
-        description: `Monthly Subscription - ₹${formatInr(PRICING.monthlyPrice)}`,
-        order_id: order.razorpay_order_id,
-        prefill: {
-          name: session?.user.user_metadata?.full_name || '',
-          email: session?.user.email || ''
-        },
-        theme: { color: '#059669' },
-        handler: async function (response) {
-          try {
-            const verifyRes = await fetch(getApiUrl('/payments/verify'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature
-              })
-            })
-            const verify = await verifyRes.json()
-            if (verify.error) throw new Error(verify.error)
-            toast.success('Payment successful! Your subscription is now active.')
-            const subRes = await fetch(getApiUrl('/subscription/check'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
-              // merchant_id is intentionally not sent: the API derives the tenant from the
-              // verified token in authMiddleware, and a client-supplied one would
-              // be ignored at best.
-              body: JSON.stringify({})
-            })
-            const sub = await subRes.json()
-            if (sub.can_access !== undefined) window.location.reload()
-          } catch (err) {
-            if (process.env.NODE_ENV !== 'production') console.error('Payment verification failed:', err)
-            toast.error('Payment verification failed. Please contact support.')
-          }
-        },
-        modal: {
-          ondismiss: function () {
-            setPaying(false)
-          }
-        }
-      })
-
-      razorpay.open()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Payment failed')
       setPaying(false)
     }
   }
@@ -334,31 +224,6 @@ export default function SubscriptionPage() {
                 </div>
               ) : (
                 <>
-                  {period === 'monthly' && razorpayKeysSet && (
-                    <div className="space-y-4 mb-4">
-                      <div className="text-center py-2">
-                        <CreditCard className="h-10 w-10 text-primary mx-auto mb-3" />
-                        <p className="text-sm font-bold text-foreground">
-                          Pay ₹{formatInr(PRICING.monthlyPrice)} via Razorpay
-                        </p>
-                      </div>
-                      <Button
-                        onClick={handlePayment}
-                        disabled={paying || !razorpayKeysSet}
-                        className="w-full h-12 rounded-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-all"
-                      >
-                        {paying ? (
-                          <Loader2 className="h-5 w-5 animate-spin" />
-                        ) : (
-                          <span className="text-lg">Pay ₹{formatInr(PRICING.monthlyPrice)} / month</span>
-                        )}
-                      </Button>
-                      <p className="text-[10px] text-muted-foreground text-center">Secure payment via Razorpay (UPI, Card, NetBanking, Wallets)</p>
-                      <hr className="border-border my-2" />
-                      <p className="text-xs text-muted-foreground text-center">Or pay manually via UPI / Bank Transfer below</p>
-                    </div>
-                  )}
-
                   <div className="py-2">
                     <Clock className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
                     <p className="text-sm font-bold text-foreground">

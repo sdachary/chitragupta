@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
+import { api } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -43,10 +43,42 @@ interface PurchaseTxn {
   created_at: string
 }
 
+// A row of the live ledger (chitragupta.transactions). Money is integer paise.
+interface LiveTxn {
+  id: string
+  type: string
+  description: string | null
+  customer_name: string | null
+  amount: number | null
+  amount_paise: number | null
+  created_at: string
+}
+
+const rupees = (t: LiveTxn) => Number(t.amount_paise ?? Math.round(Number(t.amount || 0) * 100)) / 100
+
+const toSale = (t: LiveTxn): SaleTxn => ({
+  id: t.id,
+  invoice_number: null,
+  customer_name: t.customer_name,
+  total_amount: rupees(t),
+  net_amount: rupees(t),
+  mode: t.type,
+  created_at: t.created_at,
+})
+
+const toPurchase = (t: LiveTxn): PurchaseTxn => ({
+  id: t.id,
+  invoice_number: null,
+  supplier_name: t.customer_name,
+  total_amount: rupees(t),
+  transaction_date: t.created_at.slice(0, 10),
+  transaction_type: t.type,
+  created_at: t.created_at,
+})
+
 export default function PartyDetailClient() {
   const params = useParams()
   const id = params.id as string
-  const supabase = useMemo(() => createClient(), [])
 
   const [party, setParty] = useState<Party | null>(null)
   const [sales, setSales] = useState<SaleTxn[]>([])
@@ -60,12 +92,7 @@ export default function PartyDetailClient() {
   useEffect(() => {
     async function loadData() {
       try {
-        const { data: partyData, error: partyError } = await supabase
-          .from('parties')
-          .select('*')
-          .eq('id', id)
-          .single()
-        if (partyError) throw partyError
+        const { party: partyData } = await api.get<{ party: Party }>(`/parties/${id}`)
         setParty(partyData)
         setEditForm({
           name: partyData.name,
@@ -74,21 +101,17 @@ export default function PartyDetailClient() {
           pan: partyData.pan || '',
         })
 
+        // The live ledger is `transactions` (the old sales_transactions /
+        // purchase_transactions tables have no writer since the fold). The
+        // party link is still by name, like it was before.
+        const { transactions } = await api.get<{ transactions: LiveTxn[] }>('/transactions?limit=200')
+        const mine = (transactions || []).filter((t) => t.customer_name === partyData.name)
+
         if (partyData.type === 'customer') {
-          const { data: salesData } = await supabase
-            .from('sales_transactions')
-            .select('id, invoice_number, customer_name, total_amount, net_amount, mode, created_at')
-            .eq('customer_name', partyData.name)
-            .order('created_at', { ascending: false })
-          setSales(salesData || [])
+          setSales(mine.filter((t) => t.type === 'income').map(toSale))
           setPurchases([])
         } else {
-          const { data: purchaseData } = await supabase
-            .from('purchase_transactions')
-            .select('id, invoice_number, supplier_name, total_amount, transaction_date, transaction_type, created_at')
-            .eq('supplier_name', partyData.name)
-            .order('created_at', { ascending: false })
-          setPurchases(purchaseData || [])
+          setPurchases(mine.filter((t) => t.type === 'expense').map(toPurchase))
           setSales([])
         }
       } catch (error) {
@@ -99,7 +122,7 @@ export default function PartyDetailClient() {
       }
     }
     loadData()
-  }, [id, supabase])
+  }, [id])
 
   const handleSave = async () => {
     if (!editForm.name.trim()) {
@@ -108,19 +131,15 @@ export default function PartyDetailClient() {
     }
     setSaving(true)
     try {
-      const { error } = await supabase
-        .from('parties')
-        .update({
-          name: editForm.name.trim(),
-          phone: editForm.phone || null,
-          gstin: editForm.gstin || null,
-          pan: editForm.pan || null,
-        })
-        .eq('id', id)
-      if (error) throw error
+      const { party: updated } = await api.patch<{ party: Party }>(`/parties/${id}`, {
+        name: editForm.name.trim(),
+        phone: editForm.phone || null,
+        gstin: editForm.gstin || null,
+        pan: editForm.pan || null,
+      })
       toast.success('Party updated')
       setEditing(false)
-      setParty(prev => prev ? { ...prev, name: editForm.name.trim(), phone: editForm.phone || null, gstin: editForm.gstin || null, pan: editForm.pan || null } : prev)
+      setParty(updated)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to update party'
       toast.error(message)

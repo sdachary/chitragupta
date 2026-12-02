@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { cn, getApiUrl } from '@/lib/utils'
+import { api } from '@/lib/api-client'
+import { cn } from '@/lib/utils'
 import { computeInvoiceTotals, lineTotalPaise, resolveSupplyType, toPaise, type SupplyType, type TaxLine } from '@/lib/gst'
 import { batchesForOption, buildStockOptions, pickFefoBatch, todayIso, type StockBatchRow, type StockItemRow, type StockOption, type StockVariantRow } from '@/lib/stock'
 import { useSubscription } from '@/lib/subscription-context'
@@ -35,7 +35,6 @@ export function batchLabel(batch: StockBatchRow): string {
 
 export default function BillingPage() {
   const router = useRouter()
-  const supabase = useMemo(() => createClient(), [])
   const [step, setStep] = useState(0)
   const [selectedParty, setSelectedParty] = useState<Party | null>(null)
   const [parties, setParties] = useState<Party[]>([])
@@ -69,12 +68,8 @@ export default function BillingPage() {
   useEffect(() => {
     async function fetchParties() {
       try {
-        const { data } = await supabase
-          .from('parties')
-          .select('*')
-          .eq('type', 'customer')
-          .order('name')
-        setParties(data || [])
+        const { parties } = await api.get<{ parties: Party[] }>('/parties?type=customer')
+        setParties(parties || [])
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') {
           console.error('Failed to fetch parties:', error)
@@ -82,19 +77,16 @@ export default function BillingPage() {
       }
     }
     fetchParties()
-  }, [supabase])
+  }, [])
 
+  // The seller's GSTIN decides whether a sale is intra-state (CGST + SGST) or
+  // inter-state (IGST). It lives on the workspace's GST config, not on a
+  // merchant_profile row that no longer exists (KAN-125).
   useEffect(() => {
     async function fetchSellerGstin() {
       try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session) return
-        const { data } = await supabase
-          .from('merchant_profile')
-          .select('gstin')
-          .eq('auth_user_id', session.user.id)
-          .single()
-        if (data?.gstin) setSellerGstin(data.gstin)
+        const { profile } = await api.get<{ profile: { gstin?: string | null } }>('/profile')
+        if (profile?.gstin) setSellerGstin(profile.gstin)
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') {
           console.error('Failed to fetch seller GSTIN:', error)
@@ -102,32 +94,23 @@ export default function BillingPage() {
       }
     }
     fetchSellerGstin()
-  }, [supabase])
+  }, [])
 
   // An item with variants contributes only its variants; an item without them
   // contributes itself. Both lists come from the same call as before, so the
   // picker is unchanged for a merchant who never created a variant.
-  //
-  // If stock_variants does not exist yet (migration not applied) the request
-  // fails and we fall back to plain items — an unapplied migration must not
-  // blank out the billing screen.
   useEffect(() => {
     async function fetchStock() {
       try {
-        const { data } = await supabase
-          .from('stock')
-          .select('id, item_name, selling_price, quantity, hsn_code, unit')
-        const stock = (data || []) as StockItemRow[]
-        const { data: variantRows, error: variantError } = await supabase
-          .from('stock_variants')
-          .select('id, stock_id, variant_name, quantity, selling_price')
-        const variants = variantError ? [] : ((variantRows || []) as StockVariantRow[])
-        setAvailableStock(buildStockOptions(stock, variants))
-
-        const { data: batchRows, error: batchError } = await supabase
-          .from('stock_batches')
-          .select('id, stock_id, variant_id, batch_no, quantity, expiry_date')
-        setBatches(batchError ? [] : ((batchRows || []) as StockBatchRow[]))
+        // One call for the items, their variants and their lots — asking per
+        // item would be a round trip per row.
+        const { stock, variants, batches: batchRows } = await api.get<{
+          stock: StockItemRow[]
+          variants: StockVariantRow[]
+          batches: StockBatchRow[]
+        }>('/stock?include=variants,batches')
+        setAvailableStock(buildStockOptions(stock || [], variants || []))
+        setBatches(batchRows || [])
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') {
           console.error('Failed to fetch stock:', error)
@@ -137,7 +120,7 @@ export default function BillingPage() {
       }
     }
     fetchStock()
-  }, [supabase])
+  }, [])
 
   // An empty line, and the line the Estimation reset goes back to. Kept in one
   // place so a new field cannot be forgotten on one of the two paths.
@@ -274,50 +257,49 @@ export default function BillingPage() {
     }
 
     setLoading(true)
-    const { data: { session } } = await supabase.auth.getSession()
 
     try {
-      const response = await fetch(getApiUrl('/billing'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token}`
-        },
-        body: JSON.stringify({
-          customer_name: selectedParty?.name || 'Walk-in Customer',
-          customer_phone: selectedParty?.phone || '',
-          customer_gstin: mode === 'GST Bill' ? customerGstin : undefined,
-          customer_pan: undefined,
-          customer_type: mode === 'GST Bill' ? customerType : undefined,
-          is_intra_state: mode === 'GST Bill' ? isIntraState : undefined,
-          sgst_amount: sgstAmount,
-          cgst_amount: cgstAmount,
-          igst_amount: igstAmount,
-          cess_amount: 0,
-          items,
-          total_amount: subTotal,
-          tax_amount: totalTax,
-          discount_amount: 0,
-          // Rupee-rounded payable, matching what the summary panel shows.
-          net_amount: totals.grandTotalPaise / 100,
-          round_off_amount: totals.roundOffPaise / 100,
-          mode
-        })
-      })
-
-      const result = await response.json()
-      if (result.error) throw new Error(result.error)
-
-      toast.success(`${mode} generated successfully`)
-      if (mode !== 'Estimation') {
-        router.push('/dashboard')
-      } else {
+      // An estimation is a quote, not a sale: it is not written to the ledger.
+      if (mode === 'Estimation') {
+        toast.success('Estimate ready — nothing was recorded.')
         setItems([emptyItem()])
         setSelectedParty(null)
         setCustomerGstin('')
         setCustomerType('B2C')
         setStep(0)
+        return
       }
+
+      const { invoice } = await api.post<{ invoice: { invoice_number: string } }>('/invoices', {
+        customer_name: selectedParty?.name || 'Walk-in Customer',
+        customer_phone: selectedParty?.phone || null,
+        customer_gstin: mode === 'GST Bill' ? customerGstin || null : null,
+        mode,
+        items: items.map((i) => ({
+          item_name: i.item_name,
+          quantity: Number(i.quantity),
+          unit_price: Number(i.unit_price) || 0,
+          gst_rate: mode === 'GST Bill' ? Number(i.gst_rate) || 0 : 0,
+          total_price: Number(i.total_price) || 0,
+          hsn_code: i.hsn_code || null,
+          unit: i.unit || null,
+          variant_id: i.variant_id || null,
+          variant_label: i.variant_label || null,
+          batch_id: i.batch_id || null,
+          batch_label: i.batch_label || null,
+        })),
+        subtotal: subTotal,
+        tax_amount: totalTax,
+        sgst_amount: sgstAmount,
+        cgst_amount: cgstAmount,
+        igst_amount: igstAmount,
+        // Rupee-rounded payable, matching what the summary panel shows.
+        grand_total: totals.grandTotalPaise / 100,
+        place_of_supply: isIntraState ? 'intra-state' : 'inter-state',
+      })
+
+      toast.success(`${mode} ${invoice.invoice_number} created`)
+      router.push('/dashboard')
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'An unexpected error occurred'
       toast.error(message)

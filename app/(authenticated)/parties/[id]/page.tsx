@@ -1,23 +1,10 @@
 import PartyDetailClient from './party-detail'
 
-export async function generateStaticParams() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (supabaseUrl && supabaseAnonKey) {
-    try {
-      const res = await fetch(`${supabaseUrl}/rest/v1/parties?select=id`, {
-        headers: { apikey: supabaseAnonKey },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (Array.isArray(data) && data.length > 0) {
-          return data.map((p: { id: string }) => ({ id: p.id }))
-        }
-      }
-    } catch {
-      // fall through to placeholder
-    }
-  }
+// The party ids are tenant data and cannot be known at build time. This used
+// to list them from PostgREST with the anon key, which has no grant on the
+// chitragupta schema — so it never returned anything and fell through to the
+// placeholder anyway (KAN-125). Every other id is rendered on demand.
+export function generateStaticParams() {
   return [{ id: 'placeholder' }]
 }
 

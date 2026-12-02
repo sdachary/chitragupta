@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { getApiUrl } from '@/lib/utils'
+import { useState, useEffect, useCallback } from 'react'
+import { api } from '@/lib/api-client'
 import { exportExcel } from '@/lib/export'
 import { buildInvoiceHtml } from '@/components/invoice-print'
 import { PageHeader } from '@/components/ui/page-header'
@@ -24,26 +23,74 @@ import { FileText, Loader2, Truck, Printer, ClipboardList, Package, ExternalLink
 import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 
+// The live ledger (chitragupta.transactions) is what every report reads now.
+//
+// The page used to run five PostgREST queries as the `anon` role against
+// sales_transactions / gst_records / tds_records / purchase_transactions —
+// tables that no longer have a writer and that the anon role cannot read at
+// all, so every tab came back empty and every error was swallowed (KAN-125).
+// A sale is a transaction of type 'income', a purchase one of type 'expense'.
+
+interface InvoiceLine {
+  item_name: string
+  quantity: number
+  unit_price: number
+  total_price: number
+  gst_rate?: number
+  hsn_code?: string | null
+  variant_label?: string | null
+  batch_label?: string | null
+}
+
+interface InvoiceDoc {
+  invoice_number: string
+  items: InvoiceLine[]
+  subtotal: number
+  tax_amount: number
+  total: number
+}
+
+interface LiveTxn {
+  id: string
+  type: string
+  description: string | null
+  customer_name: string | null
+  customer_gstin: string | null
+  amount: number | null
+  amount_paise: number | null
+  taxable_value_paise: number | null
+  gst_rate: number | null
+  cgst_amount: number | null
+  sgst_amount: number | null
+  igst_amount: number | null
+  hsn_sac_code: string | null
+  invoice_type: string | null
+  place_of_supply: string | null
+  irn: string | null
+  status: string | null
+  created_at: string
+  invoice?: InvoiceDoc | null
+  einvoice?: { id: string; status: string; irn: string | null } | null
+  ewaybill?: { id: string; ewaybill_number: string; status: string } | null
+}
+
 interface SalesTransaction {
   id: string
   invoice_number: string
   customer_name: string | null
-  customer_gstin?: string | null
-  customer_pan?: string | null
-  customer_phone?: string | null
+  customer_gstin: string | null
   mode: string
-  total_amount?: number
-  tax_amount?: number
-  sgst_amount?: number
-  cgst_amount?: number
-  igst_amount?: number
+  total_amount: number
+  tax_amount: number
+  sgst_amount: number
+  cgst_amount: number
+  igst_amount: number
   net_amount: number
   irn: string | null
-  acknum: string | null
+  irn_requested: boolean
   ewaybill: string | null
   created_at: string
-  transporter_name?: string | null
-  vehicle_number?: string | null
+  items: InvoiceLine[]
 }
 
 interface GSTRecord {
@@ -56,7 +103,6 @@ interface GSTRecord {
   igst: number
   total_gst: number
   created_at: string
-  sales_transactions?: { invoice_number: string } | null
 }
 
 interface TDSRecord {
@@ -70,7 +116,9 @@ interface TDSRecord {
   period_month: number
   period_year: number
   certificate_issued: boolean
-  filed_in_return: boolean
+  // Whether the deduction is already in a filed return is not recorded by the
+  // API, so it stays unknown rather than being reported as "Pending".
+  filed_in_return: boolean | null
   created_at: string
 }
 
@@ -85,6 +133,115 @@ interface PurchaseTransaction {
   transaction_date: string
 }
 
+// Money is integer paise in the ledger; the page shows rupees.
+const rupees = (t: LiveTxn) => Number(t.amount_paise ?? Math.round(Number(t.amount || 0) * 100)) / 100
+const taxOf = (t: LiveTxn) => Number(t.cgst_amount || 0) + Number(t.sgst_amount || 0) + Number(t.igst_amount || 0)
+
+const modeOf = (t: LiveTxn) =>
+  t.invoice_type === 'regular' ? 'GST Bill' : t.invoice_type === 'bill_of_supply' ? 'Bill' : 'Invoice'
+
+const refOf = (t: LiveTxn) => t.invoice?.invoice_number || `#${t.id.slice(0, 8).toUpperCase()}`
+
+function toSale(t: LiveTxn): SalesTransaction {
+  return {
+    id: t.id,
+    invoice_number: refOf(t),
+    customer_name: t.customer_name,
+    customer_gstin: t.customer_gstin,
+    mode: modeOf(t),
+    total_amount: rupees(t),
+    tax_amount: taxOf(t),
+    sgst_amount: Number(t.sgst_amount || 0),
+    cgst_amount: Number(t.cgst_amount || 0),
+    igst_amount: Number(t.igst_amount || 0),
+    net_amount: rupees(t),
+    irn: t.irn,
+    irn_requested: Boolean(t.einvoice),
+    ewaybill: t.ewaybill?.ewaybill_number || null,
+    created_at: t.created_at,
+    items: t.invoice?.items || [],
+  }
+}
+
+// GST is not filed as a separate record any more — it accrues on the ledger.
+// One row per month, from the tax the month's sales carried.
+function gstByMonth(sales: LiveTxn[]): GSTRecord[] {
+  const months = new Map<string, GSTRecord>()
+  for (const t of sales) {
+    const d = new Date(t.created_at)
+    const key = `${d.getFullYear()}-${d.getMonth() + 1}`
+    const row = months.get(key) || {
+      id: key,
+      period_month: d.getMonth() + 1,
+      period_year: d.getFullYear(),
+      taxable_value: 0,
+      sgst: 0,
+      cgst: 0,
+      igst: 0,
+      total_gst: 0,
+      created_at: t.created_at,
+    }
+    row.taxable_value += Number(t.taxable_value_paise ?? 0) / 100
+    row.sgst += Number(t.sgst_amount || 0)
+    row.cgst += Number(t.cgst_amount || 0)
+    row.igst += Number(t.igst_amount || 0)
+    row.total_gst = row.sgst + row.cgst + row.igst
+    if (t.created_at > row.created_at) row.created_at = t.created_at
+    months.set(key, row)
+  }
+  return [...months.values()].sort((a, b) => b.period_year - a.period_year || b.period_month - a.period_month)
+}
+
+// A row of chitragupta.tds_tracking, as the API returns it.
+interface TdsEntry {
+  id: string
+  amount: number | null
+  amount_paise: number | null
+  recipient_name: string | null
+  recipient_tan: string | null
+  tds_rate: number | null
+  tds_amount: number | null
+  tds_amount_paise: number | null
+  certificate_no: string | null
+  filing_period: string | null
+  section_code: string | null
+  created_at: string
+}
+
+function toTds(e: TdsEntry): TDSRecord {
+  const d = new Date(e.created_at)
+  const period = typeof e.filing_period === 'string' ? /^(\d{4})-(\d{1,2})$/.exec(e.filing_period) : null
+  return {
+    id: e.id,
+    section: e.section_code || '—',
+    rate: Number(e.tds_rate || 0),
+    taxable_amount: Number(e.amount_paise ?? Math.round(Number(e.amount || 0) * 100)) / 100,
+    tds_amount: Number(e.tds_amount_paise ?? Math.round(Number(e.tds_amount || 0) * 100)) / 100,
+    deductee_name: e.recipient_name || '—',
+    deductee_pan: e.recipient_tan,
+    period_month: period ? Number(period[2]) : d.getMonth() + 1,
+    period_year: period ? Number(period[1]) : d.getFullYear(),
+    certificate_issued: Boolean(e.certificate_no),
+    filed_in_return: null,
+    created_at: e.created_at,
+  }
+}
+
+function toPurchase(t: LiveTxn): PurchaseTransaction {
+  return {
+    id: t.id,
+    supplier_name: t.customer_name || '—',
+    total_amount: rupees(t),
+    // TDS on a purchase is recorded in tds_tracking, not on the ledger row.
+    tds_section: null,
+    tds_rate: 0,
+    tds_amount: 0,
+    tds_deducted: false,
+    transaction_date: t.created_at,
+  }
+}
+
+
 export default function ReportsPage() {
   const [sales, setSales] = useState<SalesTransaction[]>([])
   const [gstRecords, setGstRecords] = useState<GSTRecord[]>([])
@@ -93,46 +250,39 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true)
   const [ewbDialogOpen, setEwbDialogOpen] = useState(false)
   const [selectedTx, setSelectedTx] = useState<SalesTransaction | null>(null)
-  const [ewbTransporterName, setEwbTransporterName] = useState('')
+  const [ewbFromAddress, setEwbFromAddress] = useState('')
   const [ewbVehicleNumber, setEwbVehicleNumber] = useState('')
   const [ewbVehicleType, setEwbVehicleType] = useState('')
   const [ewbDistance, setEwbDistance] = useState('')
-  const [ewbDocNumber, setEwbDocNumber] = useState('')
-  const [ewbDocDate, setEwbDocDate] = useState('')
+  const [ewbToAddress, setEwbToAddress] = useState('')
   const [ewbGenerating, setEwbGenerating] = useState(false)
   const [irnBusy, setIrnBusy] = useState<string | null>(null)
-  const [irnCancelTx, setIrnCancelTx] = useState<SalesTransaction | null>(null)
   const [irnGenTx, setIrnGenTx] = useState<SalesTransaction | null>(null)
-  const [cnlRsn, setCnlRsn] = useState('2')
-  // The taxpayer's e-invoice portal login. NIC authenticates per GSTIN, so no
-  // server-wide credential exists — collected per use, kept in memory only,
-  // never written anywhere. Shared by the IRN and e-way bill dialogs.
-  const [gspUsername, setGspUsername] = useState('')
-  const [gspPassword, setGspPassword] = useState('')
   // Buyer master data does not exist in Bepara; NIC mandates a buyer address.
   const [buyerAddr1, setBuyerAddr1] = useState('')
   const [buyerLoc, setBuyerLoc] = useState('')
   const [buyerPin, setBuyerPin] = useState('')
   const [profile, setProfile] = useState<Record<string, string> | null>(null)
-  const supabase = useMemo(() => createClient(), [])
 
   useEffect(() => {
     async function fetchReports() {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        const [salesRes, gstRes, tdsRes, purchasesRes, profileRes] = await Promise.all([
-          supabase.from('sales_transactions').select('*', { count: 'exact' }).range(0, 199).order('created_at', { ascending: false }),
-          supabase.from('gst_records').select('*, sales_transactions(invoice_number)', { count: 'exact' }).range(0, 199).order('created_at', { ascending: false }),
-          supabase.from('tds_records').select('*', { count: 'exact' }).range(0, 199).order('created_at', { ascending: false }),
-          supabase.from('purchase_transactions').select('*', { count: 'exact' }).range(0, 199).order('transaction_date', { ascending: false }),
-          user ? supabase.from('merchant_profile').select('shop_name, owner_name, gstin, address').eq('auth_user_id', user.id).single() : Promise.resolve({ data: null }),
+        // include=documents brings the bill, the e-invoice request and the
+        // e-way bill behind each ledger row — the ledger rows carry none of
+        // them. One call, one round trip.
+        const [salesRes, purchasesRes, tdsRes, profileRes] = await Promise.all([
+          api.get<{ transactions: LiveTxn[] }>('/transactions?type=income&limit=200&include=documents'),
+          api.get<{ transactions: LiveTxn[] }>('/transactions?type=expense&limit=200'),
+          api.get<{ tdsEntries: TdsEntry[] }>('/tds'),
+          api.get<{ profile: Record<string, string> }>('/profile'),
         ])
 
-        setSales(salesRes.data || [])
-        setGstRecords(gstRes.data || [])
-        setTdsRecords(tdsRes.data || [])
-        setPurchases(purchasesRes.data || [])
-        setProfile(profileRes.data || null)
+        const saleTxns = salesRes.transactions || []
+        setSales(saleTxns.map(toSale))
+        setGstRecords(gstByMonth(saleTxns))
+        setTdsRecords((tdsRes.tdsEntries || []).map(toTds))
+        setPurchases((purchasesRes.transactions || []).map(toPurchase))
+        setProfile(profileRes.profile || null)
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch reports:', error)
       } finally {
@@ -140,7 +290,7 @@ export default function ReportsPage() {
       }
     }
     fetchReports()
-  }, [supabase])
+  }, [])
 
   // Slow network message: if fetch takes > 8s, show message; keep stale + spinner
   const [slowNetworkWarning, setSlowNetworkWarning] = useState<string | null>(null)
@@ -193,7 +343,7 @@ export default function ReportsPage() {
       'Taxable Value': r.taxable_amount,
       'TDS Amount': r.tds_amount,
       PAN: r.deductee_pan || '',
-      Status: r.filed_in_return ? 'Filed' : 'Pending',
+      Status: r.filed_in_return === null ? 'Recorded' : r.filed_in_return ? 'Filed' : 'Pending',
     })), `tds_${new Date().toISOString().split('T')[0]}`)
     toast.success('TDS records exported')
   }, [tdsRecords])
@@ -217,9 +367,18 @@ export default function ReportsPage() {
       created_at: sale.created_at,
       customer_name: sale.customer_name || 'Walk-in Customer',
       customer_gstin: sale.customer_gstin || undefined,
-      customer_pan: sale.customer_pan || undefined,
       mode: sale.mode,
-      items: [],
+      // The lines live on the invoice document, not on the ledger row.
+      items: sale.items.map((i) => ({
+        item_name: [i.item_name, i.variant_label, i.batch_label ? `Lot ${i.batch_label}` : null]
+          .filter(Boolean)
+          .join(' — '),
+        quantity: Number(i.quantity),
+        unit_price: Number(i.unit_price),
+        total_price: Number(i.total_price),
+        gst_rate: i.gst_rate || undefined,
+        hsn_code: i.hsn_code || undefined,
+      })),
       total_amount: sale.total_amount || 0,
       tax_amount: sale.tax_amount || 0,
       sgst_amount: sale.sgst_amount || 0,
@@ -227,7 +386,6 @@ export default function ReportsPage() {
       igst_amount: sale.igst_amount || 0,
       net_amount: sale.net_amount || 0,
       irn: sale.irn || undefined,
-      acknum: sale.acknum || undefined,
       shop_name: profile?.shop_name || undefined,
       owner_name: profile?.owner_name || undefined,
       address: profile?.address || undefined,
@@ -243,12 +401,11 @@ export default function ReportsPage() {
 
   const openEwbDialog = (tx: SalesTransaction) => {
     setSelectedTx(tx)
-    setEwbTransporterName(tx.transporter_name || '')
-    setEwbVehicleNumber(tx.vehicle_number || '')
+    setEwbFromAddress(profile?.address || '')
+    setEwbVehicleNumber('')
     setEwbVehicleType('')
     setEwbDistance('')
-    setEwbDocNumber('')
-    setEwbDocDate('')
+    setEwbToAddress('')
     setEwbDialogOpen(true)
   }
 
@@ -260,37 +417,24 @@ export default function ReportsPage() {
     }
 
     setEwbGenerating(true)
-    const { data: { session } } = await supabase.auth.getSession()
 
     try {
-      const response = await fetch(getApiUrl('/ewaybill'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token}`
-        },
-        body: JSON.stringify({
-          transaction_id: selectedTx.id,
-          action: 'generate',
-          transporter_name: ewbTransporterName,
+      // The live route: POST /transactions/:txn_id/e-waybill. The old call
+      // went to /ewaybill, which does not exist.
+      const bill = await api.post<{ ewaybill_number: string }>(
+        `/transactions/${selectedTx.id}/e-waybill`,
+        {
           vehicle_number: ewbVehicleNumber,
-          vehicle_type: ewbVehicleType,
+          transport_mode: ewbVehicleType || 'Road',
           distance_km: parseInt(ewbDistance) || 0,
-          transporter_doc_number: ewbDocNumber,
-          transporter_doc_date: ewbDocDate,
-          gsp_username: gspUsername,
-          gsp_password: gspPassword,
-        })
-      })
+          from_address: ewbFromAddress || null,
+          to_address: ewbToAddress || null,
+        },
+      )
 
-      const result = await response.json()
-      if (result.error) throw new Error(result.error)
-
-      toast.success(`E-Way Bill ${result.ewb_no} generated`)
+      toast.success(`E-Way Bill ${bill.ewaybill_number} recorded`)
       setEwbDialogOpen(false)
-      // Refresh sales data (capped, with skeleton on refresh via inline spinner kept)
-      const { data } = await supabase.from('sales_transactions').select('*').range(0, 199).order('created_at', { ascending: false })
-      setSales(data || [])
+      await refreshSales()
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to generate E-Way Bill'
       toast.error(message)
@@ -299,27 +443,26 @@ export default function ReportsPage() {
     }
   }
 
-  // The /einvoice route has existed with no way to reach it from the UI, so an
-  // invoice could show "Pending" forever. Beta like the e-way bill, so the same
-  // honest 503 copy applies — see docs/AUDIT_REPORT.md.
   const refreshSales = useCallback(async () => {
-    const { data } = await supabase.from('sales_transactions').select('*').range(0, 199).order('created_at', { ascending: false })
-    setSales(data || [])
-  }, [supabase])
+    const res = await api.get<{ transactions: LiveTxn[] }>('/transactions?type=income&limit=200&include=documents')
+    setSales((res.transactions || []).map(toSale))
+  }, [])
 
-  const callEinvoice = async (tx: SalesTransaction, action: 'generate_irn' | 'cancel_irn', extra: Record<string, string> = {}) => {
+  // The e-invoice endpoint records the request. It does not issue an IRN:
+  // the GST portal connection is not configured, so there is nothing to
+  // authenticate against and no IRN to hand back. The UI says so rather than
+  // showing a "Pending" that never resolves.
+  const callEinvoice = async (tx: SalesTransaction, extra: Record<string, string> = {}) => {
     setIrnBusy(tx.id)
-    const { data: { session } } = await supabase.auth.getSession()
     try {
-      const response = await fetch(getApiUrl('/einvoice'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ transaction_id: tx.id, action, ...(action === 'cancel_irn' ? { irn: tx.irn } : {}), ...extra }),
+      await api.post(`/transactions/${tx.id}/e-invoice`, {
+        buyer_gstin: tx.customer_gstin || undefined,
+        buyer_name: tx.customer_name || undefined,
+        buyer_address: [buyerAddr1, buyerLoc, buyerPin].filter(Boolean).join(', ') || undefined,
+        total_value: tx.total_amount,
+        ...extra,
       })
-      const result = await response.json()
-      if (result.error) throw new Error(result.error)
-      toast.success(action === 'generate_irn' ? `IRN generated for ${tx.invoice_number}` : `IRN cancelled for ${tx.invoice_number}`)
-      setIrnCancelTx(null)
+      toast.success('E-invoice request saved. No IRN yet — the GST portal connection is not configured.')
       setIrnGenTx(null)
       await refreshSales()
     } catch (error: unknown) {
@@ -402,15 +545,12 @@ export default function ReportsPage() {
               { key: 'einvoice', label: 'E-Invoice', render: (s) => s.mode !== 'GST Bill'
                 ? <span className="text-[10px] text-muted-foreground">—</span>
                 : s.irn
-                  ? <button
-                      type="button"
-                      onClick={() => setIrnCancelTx(s)}
-                      title="Cancel this IRN"
-                      className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-primary/10 border border-primary/20 text-primary hover:bg-rose-500/10 hover:border-rose-500/20 hover:text-rose-600"
-                    >IRN ✓</button>
-                  : <Button variant="ghost" size="sm" disabled={irnBusy === s.id} onClick={() => openIrnDialog(s)} className="h-7 px-2 text-[10px] font-bold text-primary hover:bg-primary/10 rounded-lg">
-                      {irnBusy === s.id ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <FileCheck2 className="h-3 w-3 mr-1" />}Gen
-                    </Button> },
+                  ? <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-primary/10 border border-primary/20 text-primary">IRN ✓</span>
+                  : s.irn_requested
+                    ? <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400">Requested</span>
+                    : <Button variant="ghost" size="sm" disabled={irnBusy === s.id} onClick={() => openIrnDialog(s)} className="h-7 px-2 text-[10px] font-bold text-primary hover:bg-primary/10 rounded-lg">
+                        {irnBusy === s.id ? <Loader2 className="h-3 w-3 mr-1 animate-spin" /> : <FileCheck2 className="h-3 w-3 mr-1" />}Gen
+                      </Button> },
               { key: 'ewaybill', label: 'E-Way Bill', render: (s) => s.ewaybill ? (
                 <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-primary/10 border border-primary/20 text-primary">{s.ewaybill}</span>
               ) : s.mode === 'GST Bill' ? (
@@ -476,7 +616,7 @@ export default function ReportsPage() {
               { key: 'amount', label: 'TDS Amount', align: 'right', render: (t) => <span className="text-xs font-bold text-amber-600 dark:text-amber-400 font-mono tabular-nums">₹{t.tds_amount.toLocaleString()}</span> },
               { key: 'pan', label: 'PAN', render: (t) => <span className="text-[10px] font-mono font-bold text-muted-foreground">{t.deductee_pan || '—'}</span> },
               { key: 'status', label: 'Status', align: 'right', render: (t) => (
-                <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${t.filed_in_return ? 'bg-primary/10 border border-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>{t.filed_in_return ? 'Filed' : 'Pending'}</span>
+                <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${t.filed_in_return ? 'bg-primary/10 border border-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>{t.filed_in_return === null ? 'Recorded' : t.filed_in_return ? 'Filed' : 'Pending'}</span>
               ) },
             ]}
             data={tdsRecords}
@@ -556,27 +696,13 @@ export default function ReportsPage() {
                 <p className="text-xs text-muted-foreground">{irnGenTx.customer_name}</p>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Registers this invoice with the GST portal. Needs your e-invoice portal login
-                (used once for this request, never stored) and the buyer address, which the
+                Records the e-invoice request for this invoice, with the buyer address the GST
                 portal mandates and Bepara does not keep.
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  value={gspUsername}
-                  onChange={(e) => setGspUsername(e.target.value)}
-                  className="h-9 rounded-lg border-border text-xs font-medium"
-                  placeholder="Portal username"
-                  autoComplete="off"
-                />
-                <Input
-                  type="password"
-                  value={gspPassword}
-                  onChange={(e) => setGspPassword(e.target.value)}
-                  className="h-9 rounded-lg border-border text-xs font-medium"
-                  placeholder="Password"
-                  autoComplete="off"
-                />
-              </div>
+              <p className="text-xs text-amber-600 dark:text-amber-400 leading-relaxed">
+                The GST portal connection is not configured, so this records the request — it does
+                not issue an IRN. An IRN appears here once the portal connection is live.
+              </p>
               <Input
                 value={buyerAddr1}
                 onChange={(e) => setBuyerAddr1(e.target.value)}
@@ -600,84 +726,12 @@ export default function ReportsPage() {
                 />
               </div>
               <Button
-                onClick={() => callEinvoice(irnGenTx, 'generate_irn', {
-                  gsp_username: gspUsername, gsp_password: gspPassword,
-                  buyer_addr1: buyerAddr1, buyer_loc: buyerLoc, buyer_pin: buyerPin,
-                })}
+                onClick={() => callEinvoice(irnGenTx)}
                 disabled={irnBusy === irnGenTx.id}
                 className="w-full h-10 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs"
               >
-                {irnBusy === irnGenTx.id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Register with GST portal'}
+                {irnBusy === irnGenTx.id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Record e-invoice request'}
               </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={!!irnCancelTx} onOpenChange={(open) => { if (!open) setIrnCancelTx(null) }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-sm font-bold flex items-center gap-2">
-              <FileCheck2 className="h-4 w-4 text-rose-600" />
-              Cancel IRN
-            </DialogTitle>
-          </DialogHeader>
-          {irnCancelTx && (
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Cancelling the IRN for{' '}
-                <span className="font-bold text-foreground font-mono">{irnCancelTx.invoice_number}</span> cannot be undone.
-                If this invoice is already reported in a GSTR-1 return, issue a credit note instead of cancelling.
-              </p>
-              <div className="bg-muted/50 border border-border rounded-lg p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">IRN</p>
-                <p className="text-xs text-foreground font-mono break-all">{irnCancelTx.irn}</p>
-              </div>
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">E-invoice portal login (used once, never stored)</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    value={gspUsername}
-                    onChange={(e) => setGspUsername(e.target.value)}
-                    className="h-9 rounded-lg border-border text-xs font-medium"
-                    placeholder="Portal username"
-                    autoComplete="off"
-                  />
-                  <Input
-                    type="password"
-                    value={gspPassword}
-                    onChange={(e) => setGspPassword(e.target.value)}
-                    className="h-9 rounded-lg border-border text-xs font-medium"
-                    placeholder="Password"
-                    autoComplete="off"
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Reason (required by GST portal)</p>
-                <select
-                  value={cnlRsn}
-                  onChange={(e) => setCnlRsn(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border bg-muted/20 px-2 text-xs font-medium"
-                >
-                  <option value="1">Duplicate invoice</option>
-                  <option value="2">Data entry mistake</option>
-                  <option value="3">Order cancelled</option>
-                  <option value="4">Other</option>
-                </select>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => setIrnCancelTx(null)} className="h-9">Keep it</Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={irnBusy === irnCancelTx.id}
-                  onClick={() => callEinvoice(irnCancelTx, 'cancel_irn', { gsp_username: gspUsername, gsp_password: gspPassword, cnl_rsn: cnlRsn })}
-                  className="h-9"
-                >
-                  {irnBusy === irnCancelTx.id && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
-                  Cancel IRN
-                </Button>
-              </div>
             </div>
           )}
         </DialogContent>
@@ -722,43 +776,22 @@ export default function ReportsPage() {
                   />
                 </div>
                 <Input
-                  value={ewbTransporterName}
-                  onChange={(e) => setEwbTransporterName(e.target.value)}
+                  value={ewbFromAddress}
+                  onChange={(e) => setEwbFromAddress(e.target.value)}
                   className="h-10 rounded-lg border-border text-sm font-medium"
-                  placeholder="Transporter Name"
+                  placeholder="From address"
                 />
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    value={ewbDocNumber}
-                    onChange={(e) => setEwbDocNumber(e.target.value)}
-                    className="h-10 rounded-lg border-border text-sm font-medium"
-                    placeholder="Doc Number"
-                  />
-                  <Input
-                    type="date"
-                    value={ewbDocDate}
-                    onChange={(e) => setEwbDocDate(e.target.value)}
-                    className="h-10 rounded-lg border-border text-sm font-medium"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    value={gspUsername}
-                    onChange={(e) => setGspUsername(e.target.value)}
-                    className="h-10 rounded-lg border-border text-sm font-medium"
-                    placeholder="Portal username"
-                    autoComplete="off"
-                  />
-                  <Input
-                    type="password"
-                    value={gspPassword}
-                    onChange={(e) => setGspPassword(e.target.value)}
-                    className="h-10 rounded-lg border-border text-sm font-medium"
-                    placeholder="Password"
-                    autoComplete="off"
-                  />
-                </div>
+                <Input
+                  value={ewbToAddress}
+                  onChange={(e) => setEwbToAddress(e.target.value)}
+                  className="h-10 rounded-lg border-border text-sm font-medium"
+                  placeholder="To address"
+                />
               </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Saved against this invoice. The GST portal connection is not configured, so this
+                records the e-way bill here rather than filing it with the GSTN.
+              </p>
               <Button
                 onClick={generateEwayBill}
                 disabled={ewbGenerating || !ewbVehicleNumber}

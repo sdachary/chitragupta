@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "test": "npm run test:unit && npm run test:lib",
     "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest tests/unit/worker",
-    "test:lib": "vitest run lib api --exclude \"lib/pricing.test.ts\" --exclude \"lib/landing-claims.test.ts\"",
+    "test:lib": "vitest run lib api",
     "test:unit:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch tests/unit/worker",
     "test:visual": "playwright test tests/visual",
     "test:e2e": "playwright test",

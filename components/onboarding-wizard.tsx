@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { getMerchantId } from '@/lib/merchant-id'
+import { fetchWithAuth, resolveOrgId } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -28,13 +28,16 @@ export default function OnboardingWizard() {
         const { data: { session } } = await supabase.auth.getSession()
         if (!session) { setLoading(false); return }
 
-        const merchantId = await getMerchantId()
-        if (!merchantId) { setOpen(true); return }
-        const { data: profile } = await supabase
-          .from('merchant_profile')
-          .select('shop_name, owner_name, phone')
-          .eq('id', merchantId)
-          .single()
+        // The profile is the workspace plus the caller's membership row plus
+        // the GST block — `merchant_profile` was left behind in the `bepara`
+        // schema by the 2026-11-29 fold, so reading it 404'd and the wizard
+        // could never see a saved profile (KAN-125).
+        const orgId = await resolveOrgId()
+        if (!orgId) { setOpen(true); return }
+
+        const res = await fetchWithAuth(`/api/v1/organizations/${orgId}/profile`)
+        if (!res.ok) { setOpen(true); return }
+        const { profile } = await res.json()
 
         const profileComplete = Boolean(profile?.shop_name && profile?.owner_name)
         if (!profileComplete) {
@@ -56,16 +59,18 @@ export default function OnboardingWizard() {
 
   const handleNext = async () => {
     if (step === 0) {
-      const supabase = createClient()
-      const { data: { session } } = await supabase.auth.getSession()
-      const merchantId = await getMerchantId()
-      await supabase.from('merchant_profile').upsert({
-        ...(merchantId ? { id: merchantId } : {}),
-        auth_user_id: session?.user.id,
-        shop_name: profile.shop_name,
-        owner_name: profile.owner_name,
-        phone: profile.phone,
-      })
+      const orgId = await resolveOrgId()
+      if (orgId) {
+        await fetchWithAuth(`/api/v1/organizations/${orgId}/profile`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            shop_name: profile.shop_name,
+            owner_name: profile.owner_name,
+            phone: profile.phone,
+          }),
+        })
+      }
     }
     if (step < STEPS.length - 1) setStep(s => s + 1)
     else setOpen(false)

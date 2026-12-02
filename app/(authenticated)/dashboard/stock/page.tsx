@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState, useMemo, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { useEffect, useState, useCallback } from 'react'
+import { api } from '@/lib/api-client'
 import { isLowStock, lowStockCount as countLowStock } from '@/lib/low-stock'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -63,7 +63,6 @@ function BatchManager({
   variant?: StockVariantRow
   onChanged: () => void
 }) {
-  const supabase = useMemo(() => createClient(), [])
   const [open, setOpen] = useState(false)
   const [batches, setBatches] = useState<StockBatchRow[]>([])
   const [batchNo, setBatchNo] = useState('')
@@ -74,13 +73,15 @@ function BatchManager({
   const scope = variant ? `variant ${variant.variant_name}` : 'the item itself'
 
   const load = useCallback(async () => {
-    let query = supabase.from('stock_batches').select('*').eq('stock_id', stockItem.id)
-    if (variant) query = query.eq('variant_id', variant.id)
-    else query = query.is('variant_id', null)
-    const { data, error } = await query.order('expiry_date', { nullsFirst: false })
-    // Table missing = migration not applied yet. Say nothing, show no lots.
-    setBatches(error ? [] : ((data || []) as StockBatchRow[]))
-  }, [supabase, stockItem.id, variant])
+    try {
+      const { batches: rows } = await api.get<{ batches: StockBatchRow[] }>(`/stock/${stockItem.id}/batches`)
+      // The item's own lots are the ones with no variant; a variant's lots
+      // are shown in the variant manager.
+      setBatches((rows || []).filter((b) => (variant ? b.variant_id === variant.id : !b.variant_id)))
+    } catch {
+      setBatches([])
+    }
+  }, [stockItem.id, variant])
 
   const addBatch = async () => {
     if (!batchNo.trim()) {
@@ -89,8 +90,7 @@ function BatchManager({
     }
     setBusy(true)
     try {
-      const { error } = await supabase.from('stock_batches').insert({
-        stock_id: stockItem.id,
+      await api.post(`/stock/${stockItem.id}/batches`, {
         variant_id: variant?.id ?? null,
         batch_no: batchNo.trim(),
         quantity: parseFloat(quantity) || 0,
@@ -98,7 +98,6 @@ function BatchManager({
         expiry_date: isoDate(expiry),
         purchase_price: cost ? parseFloat(cost) : null,
       })
-      if (error) throw error
       setBatchNo('')
       setQuantity('')
       setExpiry('')
@@ -115,8 +114,7 @@ function BatchManager({
   const deleteBatch = async (batch: StockBatchRow) => {
     setBusy(true)
     try {
-      const { error } = await supabase.from('stock_batches').delete().eq('id', batch.id)
-      if (error) throw error
+      await api.delete(`/stock/${stockItem.id}/batches/${batch.id}`)
       await load()
       onChanged()
     } catch (err: unknown) {
@@ -250,7 +248,6 @@ function BatchManager({
  * resolving through the plain pre-variants path.
  */
 function VariantManager({ item, onChanged }: { item: StockItem; onChanged: () => void }) {
-  const supabase = useMemo(() => createClient(), [])
   const [open, setOpen] = useState(false)
   const [variants, setVariants] = useState<StockVariantRow[]>([])
   const [name, setName] = useState('')
@@ -260,14 +257,13 @@ function VariantManager({ item, onChanged }: { item: StockItem; onChanged: () =>
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('stock_variants')
-      .select('*')
-      .eq('stock_id', item.id)
-      .order('variant_name')
-    // Table missing = migration not applied yet. Say so, do not crash the page.
-    setVariants(error ? [] : ((data || []) as StockVariantRow[]))
-  }, [supabase, item.id])
+    try {
+      const { variants: rows } = await api.get<{ variants: StockVariantRow[] }>(`/stock/${item.id}/variants`)
+      setVariants(rows || [])
+    } catch {
+      setVariants([])
+    }
+  }, [item.id])
 
   // Load on open rather than in an effect: the dialog is the only thing that
   // needs this data, and this avoids a setState-in-effect render cycle.
@@ -285,14 +281,12 @@ function VariantManager({ item, onChanged }: { item: StockItem; onChanged: () =>
     try {
       // selling_price is exact decimal rupees, not paise, to match
       // stock.selling_price. Never round-trip it through a float.
-      const { error } = await supabase.from('stock_variants').insert({
-        stock_id: item.id,
+      await api.post(`/stock/${item.id}/variants`, {
         variant_name: name.trim(),
         quantity: parseFloat(quantity) || 0,
         selling_price: parseFloat(price) || 0,
         min_stock_level: parseFloat(minLevel) || 0,
       })
-      if (error) throw error
       setName('')
       setQuantity('')
       // The variant starts at the parent item's price, which is the common case and
@@ -311,8 +305,7 @@ function VariantManager({ item, onChanged }: { item: StockItem; onChanged: () =>
   const deleteVariant = async (variant: StockVariantRow) => {
     setBusy(true)
     try {
-      const { error } = await supabase.from('stock_variants').delete().eq('id', variant.id)
-      if (error) throw error
+      await api.delete(`/stock/${item.id}/variants/${variant.id}`)
       await load()
       onChanged()
     } catch (err: unknown) {
@@ -453,15 +446,13 @@ function VariantManager({ item, onChanged }: { item: StockItem; onChanged: () =>
 }
 
 function DeleteStockButton({ item }: { item: StockItem }) {
-  const supabase = useMemo(() => createClient(), [])
   const [open, setOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   const handleDelete = async () => {
     setDeleting(true)
     try {
-      const { error } = await supabase.from('stock').delete().eq('id', item.id)
-      if (error) throw error
+      await api.delete(`/stock/${item.id}`)
       toast.success(`${item.item_name} deleted`)
       setOpen(false)
       window.location.reload()
@@ -509,7 +500,6 @@ export default function StockPage() {
   const [editItem, setEditItem] = useState<StockItem | null>(null)
   const [saving, setSaving] = useState(false)
   const [scanning, setScanning] = useState(false)
-  const supabase = useMemo(() => createClient(), [])
 
   const [form, setForm] = useState({
     item_name: '',
@@ -523,12 +513,9 @@ export default function StockPage() {
   })
 
   const refreshStock = useCallback(async () => {
-    const { data } = await supabase
-      .from('stock')
-      .select('*')
-      .order('item_name')
-    setStock(data || [])
-  }, [supabase])
+    const { stock: rows } = await api.get<{ stock: StockItem[] }>('/stock')
+    setStock(rows || [])
+  }, [])
 
   useEffect(() => {
     async function fetchStock() {
@@ -596,12 +583,10 @@ export default function StockPage() {
       }
 
       if (editItem) {
-        const { error } = await supabase.from('stock').update(payload).eq('id', editItem.id)
-        if (error) throw error
+        await api.patch(`/stock/${editItem.id}`, payload)
         toast.success(`${form.item_name} updated`)
       } else {
-        const { error } = await supabase.from('stock').insert(payload)
-        if (error) throw error
+        await api.post('/stock', payload)
         toast.success(`${form.item_name} added to stock`)
       }
 

@@ -8,6 +8,23 @@ import { calculateSettlementsHandler, getPartnerSummaryHandler, getProfitLossHan
 import { createCustomReportHandler } from '../compliance/handlers/custom-reports.js';
 import { getSubscriptionHandler, upgradeSubscriptionHandler, listPaymentRequestsHandler, decidePaymentRequestHandler, getSubscriptionInvoiceHandler } from './handlers/subscription.js';
 import { getCapabilitiesHandler, updateCapabilitiesHandler } from './handlers/capabilities.js';
+import { getDashboardHandler } from './handlers/dashboard.js';
+import { getProfileHandler, updateProfileHandler } from './handlers/profile.js';
+import { listPartiesHandler, getPartyHandler, createPartyHandler, updatePartyHandler, deletePartyHandler } from './handlers/parties.js';
+import {
+  listStockHandler,
+  createStockHandler,
+  updateStockHandler,
+  deleteStockHandler,
+  listStockBatchesHandler,
+  createStockBatchHandler,
+  deleteStockBatchHandler,
+  listStockVariantsHandler,
+  createStockVariantHandler,
+  deleteStockVariantHandler,
+} from './handlers/stock.js';
+import { listAdminSubscriptionsHandler, updateAdminSubscriptionHandler } from './handlers/admin-subscriptions.js';
+import { createInvoiceHandler } from './handlers/invoices.js';
 
 export function registerBusinessRoutes(app) {
   app.get('/api/v1/organizations', authMiddleware, getOrganizationsHandler);
@@ -49,4 +66,33 @@ export function registerBusinessRoutes(app) {
   app.get('/api/v1/organizations/:org_id/sync-check', authMiddleware, organizationContextMiddleware, syncCheckHandler);
   app.get('/api/v1/organizations/:org_id/capabilities', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getCapabilitiesHandler);
   app.put('/api/v1/organizations/:org_id/capabilities', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), updateCapabilitiesHandler);
+
+  // The dashboard, the shop profile and the two tables the browser used to
+  // write straight to PostgREST as the anon role (KAN-125).
+  app.get('/api/v1/organizations/:org_id/dashboard', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getDashboardHandler);
+  app.get('/api/v1/organizations/:org_id/profile', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getProfileHandler);
+  app.put('/api/v1/organizations/:org_id/profile', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), updateProfileHandler);
+
+  // A bill is an invoice document plus a ledger entry, written together.
+  app.post('/api/v1/organizations/:org_id/invoices', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), createInvoiceHandler);
+
+  app.get('/api/v1/organizations/:org_id/parties', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listPartiesHandler);
+  app.get('/api/v1/organizations/:org_id/parties/:partyId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getPartyHandler);
+  app.post('/api/v1/organizations/:org_id/parties', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createPartyHandler);
+  app.patch('/api/v1/organizations/:org_id/parties/:partyId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), updatePartyHandler);
+  app.delete('/api/v1/organizations/:org_id/parties/:partyId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deletePartyHandler);
+
+  app.get('/api/v1/organizations/:org_id/stock', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listStockHandler);
+  app.post('/api/v1/organizations/:org_id/stock', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createStockHandler);
+  app.patch('/api/v1/organizations/:org_id/stock/:stockId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), updateStockHandler);
+  app.delete('/api/v1/organizations/:org_id/stock/:stockId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deleteStockHandler);
+  app.get('/api/v1/organizations/:org_id/stock/:stockId/batches', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listStockBatchesHandler);
+  app.post('/api/v1/organizations/:org_id/stock/:stockId/batches', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createStockBatchHandler);
+  app.delete('/api/v1/organizations/:org_id/stock/:stockId/batches/:batchId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deleteStockBatchHandler);
+  app.get('/api/v1/organizations/:org_id/stock/:stockId/variants', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listStockVariantsHandler);
+  app.post('/api/v1/organizations/:org_id/stock/:stockId/variants', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createStockVariantHandler);
+  app.delete('/api/v1/organizations/:org_id/stock/:stockId/variants/:variantId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deleteStockVariantHandler);
+
+  app.get('/api/v1/admin/subscriptions', authMiddleware, listAdminSubscriptionsHandler);
+  app.patch('/api/v1/admin/subscriptions/:workspaceId', authMiddleware, updateAdminSubscriptionHandler);
 }

@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { getApiUrl } from '@/lib/utils'
+import { useState, useEffect } from 'react'
+import { api, fetchWithAuth } from '@/lib/api-client'
 import { exportExcel, exportJSON } from '@/lib/export'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -19,8 +18,24 @@ import {
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/ui/page-header'
 
+interface LiveTxn {
+  id: string
+  description: string | null
+  customer_name: string | null
+  customer_gstin: string | null
+  amount: number | null
+  amount_paise: number | null
+  cgst_amount: number | null
+  sgst_amount: number | null
+  igst_amount: number | null
+  invoice_type: string | null
+  irn: string | null
+  created_at: string
+}
+
+const rupees = (t: LiveTxn) => Number(t.amount_paise ?? Math.round(Number(t.amount || 0) * 100)) / 100
+
 export default function BackupPage() {
-  const supabase = useMemo(() => createClient(), [])
   const [exporting, setExporting] = useState(false)
   const [, setProfile] = useState<Record<string, unknown> | null>(null)
   const [salesData, setSalesData] = useState<Record<string, unknown>[]>([])
@@ -29,31 +44,38 @@ export default function BackupPage() {
   const [purchaseData, setPurchaseData] = useState<Record<string, unknown>[]>([])
   const [loading, setLoading] = useState(true)
 
+  // The preview reads the same API the rest of the app does. It used to read
+  // PostgREST as the anon role, so every count was zero (KAN-125).
   useEffect(() => {
     async function fetchPreview() {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
-
-        const [
-          { data: profile },
-          { data: sales },
-          { data: stock },
-          { data: parties },
-          { data: purchases },
-        ] = await Promise.all([
-          supabase.from('merchant_profile').select('shop_name, owner_name, email, gstin').eq('auth_user_id', user.id).single(),
-          supabase.from('sales_transactions').select('id, invoice_number, mode, net_amount, created_at').order('created_at', { ascending: false }).range(0, 199),
-          supabase.from('stock').select('*').range(0, 199),
-          supabase.from('parties').select('*').range(0, 199),
-          supabase.from('purchase_transactions').select('*').order('transaction_date', { ascending: false }).range(0, 199),
+        const [profileRes, salesRes, stockRes, partiesRes, purchasesRes] = await Promise.all([
+          api.get<{ profile: Record<string, unknown> }>('/profile'),
+          api.get<{ transactions: LiveTxn[] }>('/transactions?type=income&limit=200'),
+          api.get<{ stock: Record<string, unknown>[] }>('/stock'),
+          api.get<{ parties: Record<string, unknown>[] }>('/parties'),
+          api.get<{ transactions: LiveTxn[] }>('/transactions?type=expense&limit=200'),
         ])
 
-        setProfile(profile)
-        setSalesData(sales || [])
-        setStockData(stock || [])
-        setPartiesData(parties || [])
-        setPurchaseData(purchases || [])
+        setProfile(profileRes.profile || null)
+        setSalesData((salesRes.transactions || []).map((t) => ({
+          Date: new Date(t.created_at).toLocaleDateString('en-IN'),
+          Invoice: t.id.slice(0, 8).toUpperCase(),
+          Customer: t.customer_name || 'Walk-in',
+          Mode: t.invoice_type || '',
+          Amount: rupees(t),
+          'Tax Amount': Number(t.cgst_amount || 0) + Number(t.sgst_amount || 0) + Number(t.igst_amount || 0),
+          GSTIN: t.customer_gstin || '',
+          IRN: t.irn || '',
+        })))
+        setStockData(stockRes.stock || [])
+        setPartiesData(partiesRes.parties || [])
+        setPurchaseData((purchasesRes.transactions || []).map((t) => ({
+          Date: new Date(t.created_at).toLocaleDateString('en-IN'),
+          Supplier: t.customer_name || '',
+          Amount: rupees(t),
+          Description: t.description || '',
+        })))
       } catch (err) {
         if (process.env.NODE_ENV !== 'production') console.error('Failed to load preview:', err)
       } finally {
@@ -61,27 +83,18 @@ export default function BackupPage() {
       }
     }
     fetchPreview()
-  }, [supabase])
+  }, [])
 
   async function exportFullBackup() {
     setExporting(true)
-    const { data: { session } } = await supabase.auth.getSession()
 
     try {
-      const response = await fetch(getApiUrl('/export'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session?.access_token}`,
-        },
-        body: JSON.stringify({ format: 'json' }),
-      })
+      // The live export route. The old POST /export does not exist.
+      const res = await fetchWithAuth('/api/v1/users/me/export')
+      if (!res.ok) throw new Error(await res.text())
+      const data = await res.json()
 
-      const result = await response.json()
-      if (result.error) throw new Error(result.error)
-      if (!result.data) throw new Error('No data returned')
-
-      exportJSON(result.data, `chitragupta_backup_${new Date().toISOString().split('T')[0]}`)
+      exportJSON(data, `chitragupta_backup_${new Date().toISOString().split('T')[0]}`)
       toast.success('Full backup downloaded')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Backup failed'
@@ -101,18 +114,17 @@ export default function BackupPage() {
   }
 
   async function exportSales() {
-    const { data } = await supabase.from('sales_transactions').select('*').order('created_at', { ascending: false }).range(0, 199)
-    if (!data?.length) { toast.error('No sales data'); return }
-    exportExcel(data.map((r: { created_at: string; invoice_number: string; customer_name?: string | null; mode?: string; net_amount?: number; tax_amount?: number; customer_gstin?: string | null; irn?: string | null; ewaybill?: string | null }) => ({
-      Date: new Date(r.created_at).toLocaleDateString('en-IN'),
-      Invoice: r.invoice_number,
-      Customer: r.customer_name || 'Walk-in',
-      Mode: r.mode,
-      Amount: r.net_amount,
-      'Tax Amount': r.tax_amount,
-      GSTIN: r.customer_gstin || '',
-      IRN: r.irn || '',
-      'E-Way Bill': r.ewaybill || '',
+    const { transactions } = await api.get<{ transactions: LiveTxn[] }>('/transactions?type=income&limit=200')
+    if (!transactions?.length) { toast.error('No sales data'); return }
+    exportExcel(transactions.map((t) => ({
+      Date: new Date(t.created_at).toLocaleDateString('en-IN'),
+      Invoice: t.id.slice(0, 8).toUpperCase(),
+      Customer: t.customer_name || 'Walk-in',
+      Mode: t.invoice_type || '',
+      Amount: rupees(t),
+      'Tax Amount': Number(t.cgst_amount || 0) + Number(t.sgst_amount || 0) + Number(t.igst_amount || 0),
+      GSTIN: t.customer_gstin || '',
+      IRN: t.irn || '',
     })), `sales_${new Date().toISOString().split('T')[0]}`)
     toast.success('Sales exported')
   }

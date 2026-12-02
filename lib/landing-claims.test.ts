@@ -12,9 +12,13 @@ import { TRIAL_DAYS, PRICING } from './pricing'
 const page = readFileSync(resolve(__dirname, '../app/page.tsx'), 'utf8')
 
 describe('landing-page claims map to code', () => {
-  it('does not claim batch numbers', () => {
-    expect(page).not.toMatch(/batch number/i)
-    expect(page).not.toMatch(/\bbatch\b/i)
+  it('claims batch tracking only because the API has batches', () => {
+    // The page used to be forbidden from mentioning batches at all, because no
+    // batch existed. They do now: stock_batches and its handlers (KAN-125).
+    // The claim is allowed only while the code is behind it.
+    expect(page).toMatch(/batch tracking/i)
+    const stockHandler = readFileSync(resolve(__dirname, '../api/business/handlers/stock.js'), 'utf8')
+    expect(stockHandler).toContain('stock_batches')
   })
 
   it('does not claim product variants', () => {
@@ -76,8 +80,18 @@ describe('landing-page claims map to code', () => {
     expect(page).not.toMatch(/₹\s?\d{3,}/)
   })
 
-  it('marks e-Invoice and e-Way Bill as Beta', () => {
-    expect(page).toMatch(/e-Invoice and e-Way Bill \(Beta\)/)
+  it('marks e-Invoice and e-Way Bill as Beta, without promising an IRN', () => {
+    expect(page).toMatch(/e-Invoice (&|and) e-Way Bill \(Beta\)/)
+    // The API records the request; there is no GST portal client yet, so the
+    // page must not say it generates or cancels an IRN (KAN-125).
+    expect(page).not.toMatch(/Generate IRN/i)
+    expect(page).not.toMatch(/cancel IRN/i)
+  })
+
+  it('does not claim a sale moves the stock', () => {
+    // Nothing decrements stock on a sale — there is no stock-movement engine
+    // in the API — so the page must not say it does.
+    expect(page).not.toMatch(/updates the shelf count/i)
   })
 
   it('offers a demo CTA by email', () => {

@@ -57,6 +57,62 @@ export const OrganizationUpdateSchema = z.object({
   shop_enabled: z.boolean().optional()
 });
 
+// The shop profile: the workspace name, the caller's own membership row and
+// the GST block. `merchant_profile` was left behind in the `bepara` schema by
+// the 2026-11-29 fold, so these three live tables are the profile now.
+export const ProfileSchema = z.object({
+  shop_name: z.string().min(1, 'Shop name is required').max(160).optional(),
+  owner_name: z.string().min(1, 'Owner name is required').max(160).optional(),
+  email: z.string().email('Invalid email format').optional(),
+  phone: z.string().max(20).optional(),
+  gstin: z.string().max(20).optional(),
+  business_name: z.string().max(160).optional(),
+  address: z.string().max(400).optional(),
+  state_code: z.string().max(4).optional(),
+});
+
+export const PartySchema = z.object({
+  name: z.string().min(1, 'Party name is required').max(160),
+  phone: z.string().max(20).nullable().optional(),
+  gstin: z.string().max(20).nullable().optional(),
+  pan: z.string().max(20).nullable().optional(),
+  type: z.enum(['customer', 'supplier']),
+});
+
+export const StockSchema = z.object({
+  item_name: z.string().min(1, 'Item name is required').max(160),
+  category: z.string().max(80).nullable().optional(),
+  unit: z.string().max(20).nullable().optional(),
+  hsn_code: z.string().max(20).nullable().optional(),
+  quantity: z.number().min(0, 'Quantity cannot be negative').optional(),
+  min_stock_level: z.number().min(0, 'Reorder level cannot be negative').optional(),
+  last_purchase_price: z.number().min(0).nullable().optional(),
+  selling_price: z.number().min(0).nullable().optional(),
+});
+
+export const StockBatchSchema = z.object({
+  batch_no: z.string().min(1, 'Batch number is required').max(80),
+  expiry_date: z.string().nullable().optional(),
+  quantity: z.number().min(0, 'Quantity cannot be negative'),
+  purchase_price: z.number().min(0).nullable().optional(),
+  variant_id: z.string().uuid().nullable().optional(),
+});
+
+export const StockVariantSchema = z.object({
+  variant_name: z.string().min(1, 'Variant name is required').max(80),
+  sku: z.string().max(80).nullable().optional(),
+  selling_price: z.number().min(0).nullable().optional(),
+  quantity: z.number().min(0).optional(),
+  min_stock_level: z.number().min(0).optional(),
+});
+
+export const AdminSubscriptionSchema = z.object({
+  tier: z.enum(['FREE', 'PAID']).optional(),
+  status: z.enum(['active', 'suspended', 'past_due', 'canceled']).optional(),
+  trial_days: z.number().int().min(0).max(365).optional(),
+  reason: z.string().max(200).optional(),
+});
+
 export const BaseTransactionSchema = z.object({
   amount: z.number().positive('Amount must be positive').optional(),
   type: z.enum(['income', 'expense', 'investment', 'withdrawal', 'settlement']),

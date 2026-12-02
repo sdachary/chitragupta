@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
+import { api, fetchWithAuth } from '@/lib/api-client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,40 +13,37 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PageHeader } from '@/components/ui/page-header'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { getApiUrl } from '@/lib/utils'
 
+// The consent features are the ones the API accepts (api/dpdp/handlers/consent.js):
+// profile_storage, financial_tracking, partner_data, ai_processing, email_updates,
+// marketing. The names the browser used before — invoice_data, customer_data —
+// were never written to the database, so a toggle on them did nothing.
 const CONSENT_OPTIONS = [
   { feature: 'profile_storage', label: 'Store my business profile', desc: 'Name, address, GSTIN and contact details used for invoicing' },
-  { feature: 'invoice_data', label: 'Generate and store invoices', desc: 'Invoice, GST and tax filing data processed on your behalf' },
-  { feature: 'customer_data', label: 'Store customer details', desc: 'Buyer names and phone numbers from your invoices' },
+  { feature: 'financial_tracking', label: 'Generate and store invoices', desc: 'Invoice, GST and tax filing data processed on your behalf' },
+  { feature: 'partner_data', label: 'Store customer details', desc: 'Buyer names and phone numbers from your invoices' },
   { feature: 'email_updates', label: 'Send product updates and offers', desc: 'Marketing emails about new features and subscriptions' },
 ]
 
-interface MerchantProfile {
-  id?: string
+// The profile is the workspace, the caller's membership row and the workspace's
+// GST config — there is no merchant_profile row any more (KAN-125).
+interface Profile {
   shop_name: string
   owner_name: string
-  address: string | null
-  city: string | null
-  pincode: string | null
-  gstin: string | null
-  phone: string | null
-  alt_phone: string | null
+  address: string
+  gstin: string
+  phone: string
   email: string
-  created_at?: string
 }
 
 export default function SettingsPage() {
-  const [profile, setProfile] = useState<MerchantProfile>({
+  const [profile, setProfile] = useState<Profile>({
     shop_name: '',
     owner_name: '',
     address: '',
-    city: '',
-    pincode: '',
     gstin: '',
     phone: '',
-    alt_phone: '',
-    email: ''
+    email: '',
   })
   const [loading, setLoading] = useState(false)
   const [fetchLoading, setFetchLoading] = useState(true)
@@ -55,26 +52,25 @@ export default function SettingsPage() {
   const [exporting, setExporting] = useState(false)
   const [deletion, setDeletion] = useState<{
     status: string
-    purge_after?: string
-    requested_at?: string
-    cancelled_at?: string
+    scheduled_for?: string
+    created_at?: string
   } | null>(null)
   const [deletionLoading, setDeletionLoading] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-  const supabase = useMemo(() => createClient(), [])
 
   useEffect(() => {
     async function fetchProfile() {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          const { data } = await supabase
-            .from('merchant_profile')
-            .select('*')
-            .eq('auth_user_id', user.id)
-            .single()
-
-          if (data) setProfile(data)
+        const { profile: p } = await api.get<{ profile: Record<string, string | null> }>('/profile')
+        if (p) {
+          setProfile({
+            shop_name: p.shop_name || '',
+            owner_name: p.owner_name || '',
+            address: p.address || '',
+            gstin: p.gstin || '',
+            phone: p.phone || '',
+            email: p.email || '',
+          })
         }
       } catch (error) {
         if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch profile:', error)
@@ -83,45 +79,37 @@ export default function SettingsPage() {
       }
     }
     fetchProfile()
-  }, [supabase])
+  }, [])
 
   useEffect(() => {
     async function fetchConsents() {
       try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session) return
-        const { data } = await supabase
-          .from('consent_records')
-          .select('feature, granted')
-          .eq('user_id', session.user.id)
-        if (data) {
-          const map: Record<string, boolean> = {}
-          for (const row of data) map[row.feature] = row.granted
-          setConsents(map)
+        const res = await fetchWithAuth('/api/v1/dpdp/consent')
+        if (!res.ok) return
+        const data = await res.json()
+        const map: Record<string, boolean> = {}
+        for (const [feature, row] of Object.entries(data.consents || {})) {
+          map[feature] = Boolean((row as { granted?: boolean }).granted)
         }
+        setConsents(map)
       } catch (e) {
         if (process.env.NODE_ENV !== 'production') console.warn('[settings] Failed to load consents:', e)
       }
     }
     fetchConsents()
-  }, [supabase])
+  }, [])
 
   async function toggleConsent(feature: string, granted: boolean) {
     setSavingConsent(feature)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-      const { error } = await supabase
-        .from('consent_records')
-        .update({ granted, updated_at: new Date().toISOString() })
-        .eq('user_id', session.user.id)
-        .eq('feature', feature)
-      if (error) {
-        toast.error(error.message)
-      } else {
-        setConsents(c => ({ ...c, [feature]: granted }))
-        toast.success(granted ? 'Consent re-granted' : 'Consent withdrawn')
-      }
+      const res = await fetchWithAuth('/api/v1/dpdp/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feature, granted }),
+      })
+      if (!res.ok) throw new Error(await res.text())
+      setConsents(c => ({ ...c, [feature]: granted }))
+      toast.success(granted ? 'Consent re-granted' : 'Consent withdrawn')
     } catch (e) {
       if (process.env.NODE_ENV !== 'production') console.warn('[settings] Consent update failed:', e)
       toast.error('Failed to update consent')
@@ -133,23 +121,11 @@ export default function SettingsPage() {
   async function handleExport() {
     setExporting(true)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) {
-        toast.error('Not signed in')
-        return
-      }
-      const res = await fetch(getApiUrl('/export'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ format: 'json' }),
-      })
+      const res = await fetchWithAuth('/api/v1/users/me/export')
+      if (!res.ok) throw new Error(await res.text())
       const body = await res.json()
-      if (!res.ok || !body.success) throw new Error(body.error || 'Export failed')
 
-      const blob = new Blob([JSON.stringify(body.data, null, 2)], { type: 'application/json' })
+      const blob = new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -167,14 +143,10 @@ export default function SettingsPage() {
 
   async function fetchDeletionStatus() {
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-      const res = await fetch(getApiUrl('/account/deletion-status'), {
-        headers: { 'Authorization': `Bearer ${session.access_token}` },
-      })
+      const res = await fetchWithAuth('/api/v1/dpdp/deletion-status')
       if (!res.ok) return
       const data = await res.json()
-      setDeletion(data.status === 'none' ? null : data)
+      setDeletion(data.deletion || null)
     } catch (e) {
       if (process.env.NODE_ENV !== 'production') console.warn('[settings] deletion status fetch failed:', e)
     }
@@ -183,17 +155,13 @@ export default function SettingsPage() {
   async function handleRequestDeletion() {
     setDeletionLoading(true)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-      const res = await fetch(getApiUrl('/account/request-deletion'), {
+      const res = await fetchWithAuth('/api/v1/dpdp/erasure', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ export_data: true }),
       })
       const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to schedule deletion')
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to schedule deletion')
       setConfirmDeleteOpen(false)
       toast.success(data.message || 'Deletion scheduled')
       await fetchDeletionStatus()
@@ -208,17 +176,13 @@ export default function SettingsPage() {
   async function handleCancelDeletion() {
     setDeletionLoading(true)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-      const res = await fetch(getApiUrl('/account/cancel-deletion'), {
+      const res = await fetchWithAuth('/api/v1/dpdp/cancel-deletion-auth', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
       })
       const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to cancel')
+      if (!res.ok || !data.success) throw new Error(data.error || data.message || 'Failed to cancel')
       toast.success('Deletion cancelled. Your account is safe.')
       await fetchDeletionStatus()
     } catch (e) {
@@ -230,22 +194,18 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
-    const loadDeletionStatus = async () => {
+    async function loadDeletionStatus() {
       try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session) return
-        const res = await fetch(getApiUrl('/account/deletion-status'), {
-          headers: { 'Authorization': `Bearer ${session.access_token}` },
-        })
+        const res = await fetchWithAuth('/api/v1/dpdp/deletion-status')
         if (!res.ok) return
         const data = await res.json()
-        setDeletion(data.status === 'none' ? null : data)
+        setDeletion(data.deletion || null)
       } catch (e) {
         if (process.env.NODE_ENV !== 'production') console.warn('[settings] deletion status fetch failed:', e)
       }
     }
     loadDeletionStatus()
-  }, [supabase])
+  }, [])
 
   async function handleSave() {
     if (!profile.shop_name || !profile.owner_name) {
@@ -254,20 +214,22 @@ export default function SettingsPage() {
     }
 
     setLoading(true)
-    const { data: { user } } = await supabase.auth.getUser()
-
-    const { error } = await supabase
-      .from('merchant_profile')
-      .update(profile)
-      .eq('auth_user_id', user?.id)
-
-    if (error) {
-      toast.error(error.message)
-    } else {
+    try {
+      await api.put('/profile', {
+        shop_name: profile.shop_name,
+        owner_name: profile.owner_name,
+        address: profile.address,
+        gstin: profile.gstin,
+        phone: profile.phone,
+        email: profile.email,
+      })
       toast.success('Profile updated successfully')
       window.dispatchEvent(new CustomEvent('profile-updated'))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to update profile')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   if (fetchLoading) {
@@ -323,41 +285,18 @@ export default function SettingsPage() {
                 <div className="relative">
                   <MapPin className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
-                    value={profile.address || ''}
+                    value={profile.address}
                     onChange={(e) => setProfile({...profile, address: e.target.value})}
                     className="h-9 pl-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
-                    placeholder="Full business location"
+                    placeholder="Street, city, PIN"
                   />
                 </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">City</Label>
-                  <Input
-                    value={profile.city || ''}
-                    onChange={(e) => setProfile({...profile, city: e.target.value})}
-                    className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
-                    placeholder="e.g. Bengaluru"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">PIN code</Label>
-                  <Input
-                    value={profile.pincode || ''}
-                    onChange={(e) => setProfile({...profile, pincode: e.target.value})}
-                    className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
-                    placeholder="6-digit PIN"
-                    inputMode="numeric"
-                    maxLength={6}
-                  />
-                </div>
-              </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">GSTIN Number</Label>
                   <Input
-                    value={profile.gstin || ''}
+                    value={profile.gstin}
                     onChange={(e) => setProfile({...profile, gstin: e.target.value})}
                     className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-bold uppercase font-mono"
                     placeholder="Tax Identifier"
@@ -369,23 +308,35 @@ export default function SettingsPage() {
                     <Phone className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
                       type="tel"
-                      value={profile.phone || ''}
+                      value={profile.phone}
                       onChange={(e) => setProfile({...profile, phone: e.target.value})}
                       className="h-9 pl-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
                       placeholder="Primary contact"
                     />
                   </div>
                 </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Alternate Phone</Label>
+                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">GSTIN Number</Label>
+                  <Input
+                    value={profile.gstin}
+                    onChange={(e) => setProfile({...profile, gstin: e.target.value})}
+                    className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-bold uppercase font-mono"
+                    placeholder="Tax Identifier"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Business Phone</Label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
                       type="tel"
-                      value={profile.alt_phone || ''}
-                      onChange={(e) => setProfile({...profile, alt_phone: e.target.value})}
+                      value={profile.phone}
+                      onChange={(e) => setProfile({...profile, phone: e.target.value})}
                       className="h-9 pl-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
-                      placeholder="Optional alternate contact"
+                      placeholder="Primary contact"
                     />
                   </div>
                 </div>
@@ -489,8 +440,8 @@ export default function SettingsPage() {
                         <p className="text-[11px] text-muted-foreground leading-relaxed">
                           Your account and data will be permanently deleted after the 48-hour
                           cooling-off period
-                          {deletion.purge_after
-                            ? ` on ${new Date(deletion.purge_after).toLocaleDateString('en-IN')} ${new Date(deletion.purge_after).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                          {deletion.scheduled_for
+                            ? ` on ${new Date(deletion.scheduled_for).toLocaleDateString('en-IN')} ${new Date(deletion.scheduled_for).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
                             : ''}
                           . You can cancel until then.
                         </p>

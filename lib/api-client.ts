@@ -41,8 +41,8 @@ export async function fetchWithAuthJson<T = unknown>(path: string, options: Requ
   return res.json()
 }
 
-function buildOrgPath(path: string): string {
-  const orgId = getOrgId()
+async function buildOrgPath(path: string): Promise<string> {
+  const orgId = await resolveOrgId()
   if (!orgId) {
     throw new Error('No organization selected. Call setOrgId() first.')
   }
@@ -51,12 +51,12 @@ function buildOrgPath(path: string): string {
 
 export const api = {
   get: async <T = unknown>(path: string): Promise<T> => {
-    const res = await fetchWithAuth(buildOrgPath(path), { method: 'GET' })
+    const res = await fetchWithAuth(await buildOrgPath(path), { method: 'GET' })
     if (!res.ok) throw new Error(await res.text())
     return res.json()
   },
   post: async <T = unknown>(path: string, body?: unknown): Promise<T> => {
-    const res = await fetchWithAuth(buildOrgPath(path), {
+    const res = await fetchWithAuth(await buildOrgPath(path), {
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
     })
@@ -64,7 +64,7 @@ export const api = {
     return res.json()
   },
   patch: async <T = unknown>(path: string, body?: unknown): Promise<T> => {
-    const res = await fetchWithAuth(buildOrgPath(path), {
+    const res = await fetchWithAuth(await buildOrgPath(path), {
       method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
     })
@@ -72,7 +72,7 @@ export const api = {
     return res.json()
   },
   put: async <T = unknown>(path: string, body?: unknown): Promise<T> => {
-    const res = await fetchWithAuth(buildOrgPath(path), {
+    const res = await fetchWithAuth(await buildOrgPath(path), {
       method: 'PUT',
       body: body ? JSON.stringify(body) : undefined,
     })
@@ -80,7 +80,7 @@ export const api = {
     return res.json()
   },
   delete: async (path: string) => {
-    const res = await fetchWithAuth(buildOrgPath(path), { method: 'DELETE' })
+    const res = await fetchWithAuth(await buildOrgPath(path), { method: 'DELETE' })
     if (!res.ok) throw new Error(await res.text())
     return res.json()
   },
@@ -108,4 +108,11 @@ export async function selectFirstWorkspace(): Promise<string | null> {
     return workspaces[0].id
   }
   return null
+}
+
+// The selected workspace, or the user's first one when nothing is picked yet.
+// Every API path is scoped by this id — the browser has no database grant of
+// its own (KAN-125).
+export async function resolveOrgId(): Promise<string | null> {
+  return getOrgId() || (await selectFirstWorkspace())
 }
