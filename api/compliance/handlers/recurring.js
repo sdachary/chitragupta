@@ -74,72 +74,11 @@ export async function deleteRecurringTransactionHandler(c) {
   return c.json({ success: true });
 }
 
-export async function getScheduledReportsHandler(c) {
-  const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('scheduled_reports').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
-  if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-  return c.json({ scheduled: data || [] });
-}
-
-export async function createScheduledReportHandler(c) {
-  try {
-    const orgId = c.get('organizationId');
-    const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-
-    const { data, error } = await db.from('scheduled_reports').insert({
-      workspace_id: orgId,
-      report_type: body.report_type,
-      frequency: body.frequency,
-      format: body.format || 'json',
-      email_to: body.email_to || [],
-      is_active: body.is_active !== false,
-    }).select().single();
-
-    if (error) throw error;
-    try { await logAudit(c, 'create', 'scheduled_report', data.id, null, data); } catch { /* best-effort audit */ }
-    return c.json({ scheduled: data }, 201);
-  } catch (e) {
-    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
-  }
-}
-
-export async function updateScheduledReportHandler(c) {
-  const orgId = c.get('organizationId');
-  const reportId = c.req.param('reportId');
-  const body = await c.req.json();
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data, error } = await db.from('scheduled_reports').update({ is_active: body.is_active }).eq('id', reportId).eq('workspace_id', orgId).select().single();
-  if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-  try { await logAudit(c, 'update', 'scheduled_report', reportId, null, { is_active: body.is_active }); } catch { /* best-effort audit */ }
-  return c.json({ scheduled: data });
-}
-
-export async function deleteScheduledReportHandler(c) {
-  const orgId = c.get('organizationId');
-  const reportId = c.req.param('reportId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { error } = await db.from('scheduled_reports').delete().eq('id', reportId).eq('workspace_id', orgId);
-  if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-  try { await logAudit(c, 'delete', 'scheduled_report', reportId, null, null); } catch { /* best-effort audit */ }
-  return c.json({ success: true });
-}
-
-export async function getReportHistoryHandler(c) {
-  const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  try {
-    const { data, error } = await db.from('report_history').select('*').eq('workspace_id', orgId).order('generated_at', { ascending: false }).limit(50);
-    if (error) {
-      if (error.code === '42P01' || error.message?.includes('does not exist')) return c.json({ history: [] });
-      return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
-    }
-    return c.json({ history: data || [] });
-  } catch {
-    return c.json({ history: [] });
-  }
-}
+// The scheduled-report handlers that used to live here are gone: they were a
+// second implementation of the same routes, with a data model the table does
+// not have (`frequency`, `format`, `email_to`), and because this module is
+// registered before api/approvals they shadowed the working one (KAN-129).
+// The scheduled-report routes are in api/approvals/routes.js.
 
 export async function generateReportHandler(c) {
   try {

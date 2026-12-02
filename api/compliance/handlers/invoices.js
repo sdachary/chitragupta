@@ -65,3 +65,59 @@ export async function getInvoiceJsonHandler(c) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }
 }
+
+// The compliance page lists the shop's e-invoices and e-way bills. Neither
+// route existed (KAN-129): the page called paths that were never registered,
+// so it showed nothing at all.
+export async function listEinvoicesHandler(c) {
+  try {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const status = c.req.query('status');
+
+    let query = db.from('einvoices').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
+    if (status && status !== 'all') query = query.eq('status', status);
+
+    const { data, error } = await query;
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
+    return c.json({ einvoices: data || [] });
+  } catch (e) {
+    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+  }
+}
+
+export async function listEWaybillsHandler(c) {
+  try {
+    const orgId = c.get('organizationId');
+    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const status = c.req.query('status');
+
+    let query = db.from('ewaybills').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
+    if (status && status !== 'all') query = query.eq('status', status);
+
+    const { data, error } = await query;
+    if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
+
+    // An e-way bill carries no invoice number of its own — the bill it
+    // belongs to has. The number lives on `invoices` (the ledger row has no
+    // number), so resolve it the way the ledger does.
+    const { data: invoices } = await db
+      .from('invoices')
+      .select('invoice_number, transaction_ids')
+      .eq('workspace_id', orgId);
+
+    const numberBy = new Map();
+    for (const inv of invoices || []) {
+      for (const txnId of inv.transaction_ids || []) numberBy.set(txnId, inv.invoice_number);
+    }
+
+    return c.json({
+      ewaybills: (data || []).map((wb) => ({
+        ...wb,
+        invoice_number: numberBy.get(wb.transaction_id) || null,
+      })),
+    });
+  } catch (e) {
+    return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
+  }
+}

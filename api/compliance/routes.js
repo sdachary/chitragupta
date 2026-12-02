@@ -13,7 +13,7 @@ import {
   updateOrgGstConfigHandler,
   getHsnSacCodesHandler,
 } from './handlers/gst.js';
-import { generateInvoiceHandler, getInvoiceJsonHandler } from './handlers/invoices.js';
+import { generateInvoiceHandler, getInvoiceJsonHandler, listEinvoicesHandler, listEWaybillsHandler } from './handlers/invoices.js';
 import { createTdsEntryHandler, getTdsEntriesHandler } from './handlers/tds.js';
 import { getForm26QHandler } from './handlers/form26q.js';
 import {
@@ -37,11 +37,6 @@ import {
   createRecurringTransactionHandler,
   updateRecurringTransactionHandler,
   deleteRecurringTransactionHandler,
-  getScheduledReportsHandler,
-  createScheduledReportHandler,
-  updateScheduledReportHandler,
-  deleteScheduledReportHandler,
-  getReportHistoryHandler,
   generateReportHandler,
   cronGenerateReportsHandler,
 } from './handlers/recurring.js';
@@ -61,6 +56,11 @@ export function registerComplianceRoutes(app) {
 
   app.post('/api/v1/organizations/:org_id/invoices/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), generateInvoiceHandler);
   app.get('/api/v1/organizations/:org_id/invoices/:id/json', authMiddleware, organizationContextMiddleware, getInvoiceJsonHandler);
+
+  // The compliance page's two lists. They were never registered, so the page
+  // showed nothing (KAN-129).
+  app.get('/api/v1/organizations/:org_id/einvoices', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listEinvoicesHandler);
+  app.get('/api/v1/organizations/:org_id/ewaybills', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listEWaybillsHandler);
 
   app.post('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), createTdsEntryHandler);
   app.get('/api/v1/organizations/:org_id/tds', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getTdsEntriesHandler);
@@ -87,11 +87,15 @@ export function registerComplianceRoutes(app) {
   app.post('/api/v1/organizations/:org_id/recurring-transactions', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, async (c, next) => { const limitErr = await subscriptionLimitCheck(c, 'transactions'); if (limitErr) return limitErr; await next(); }, rbacMiddleware('canManageTransactions'), createRecurringTransactionHandler);
   app.patch('/api/v1/organizations/:org_id/recurring-transactions/:id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), updateRecurringTransactionHandler);
   app.delete('/api/v1/organizations/:org_id/recurring-transactions/:id', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deleteRecurringTransactionHandler);
-  app.get('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getScheduledReportsHandler);
-  app.post('/api/v1/organizations/:org_id/scheduled-reports', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), createScheduledReportHandler);
-  app.patch('/api/v1/organizations/:org_id/scheduled-reports/:reportId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), updateScheduledReportHandler);
-  app.delete('/api/v1/organizations/:org_id/scheduled-reports/:reportId', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageSettings'), deleteScheduledReportHandler);
-  app.get('/api/v1/organizations/:org_id/reports/history', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getReportHistoryHandler);
+
+  // The scheduled-report routes live in api/approvals/routes.js — one
+  // implementation, one set of paths. This module used to register a second
+  // copy of them with a different data model (`frequency`, `format`,
+  // `email_to` — columns the table does not have). Because this module was
+  // registered first, its copy shadowed the working one: the page read
+  // `{ scheduled }` instead of `{ reports }` and creating a schedule failed
+  // on a column that does not exist (KAN-129).
+
   app.post('/api/v1/organizations/:org_id/reports/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, generateReportHandler);
 
   app.post('/api/v1/cron/generate-reports', cronGenerateReportsHandler);

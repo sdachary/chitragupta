@@ -73,7 +73,10 @@ export default function ScheduledReportsPage() {
 
   const fetchReports = useCallback(async () => {
     try {
-      const data = await api.get<{ reports: ScheduledReport[] }>('/reports/scheduled')
+      // The routes are /scheduled-reports (not /reports/scheduled) — the page
+      // called a path that was never registered, so it showed nothing
+      // (KAN-129).
+      const data = await api.get<{ reports: ScheduledReport[] }>('/scheduled-reports')
       setReports(data.reports || [])
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') console.error('Failed to fetch scheduled reports:', err)
@@ -86,7 +89,7 @@ export default function ScheduledReportsPage() {
   const fetchHistory = useCallback(async (reportId?: string) => {
     setHistoryLoading(true)
     try {
-      const path = reportId ? `/reports/scheduled/${reportId}/history` : '/reports/history'
+      const path = reportId ? `/scheduled-reports/${reportId}/history` : '/report-history'
       const data = await api.get<{ history: ReportHistory[] }>(path)
       setHistory(data.history || [])
       setSelectedReportId(reportId || null)
@@ -123,10 +126,10 @@ export default function ScheduledReportsPage() {
     setSubmitting(true)
     try {
       if (editingReport) {
-        await api.put(`/reports/scheduled/${editingReport.id}`, formData)
+        await api.put(`/scheduled-reports/${editingReport.id}`, formData)
         toast.success('Scheduled report updated')
       } else {
-        await api.post('/reports/scheduled', formData)
+        await api.post('/scheduled-reports', formData)
         toast.success('Scheduled report created')
       }
       resetForm()
@@ -153,7 +156,7 @@ export default function ScheduledReportsPage() {
   const handleDelete = async (reportId: string) => {
     if (!confirm('Are you sure you want to delete this scheduled report?')) return
     try {
-      await api.delete(`/reports/scheduled/${reportId}`)
+      await api.delete(`/scheduled-reports/${reportId}`)
       toast.success('Scheduled report deleted')
       fetchReports()
     } catch (err) {

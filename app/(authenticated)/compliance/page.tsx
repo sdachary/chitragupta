@@ -26,7 +26,7 @@ interface EInvoice {
 interface EWaybill {
   id: string
   transaction_id: string
-  invoice_number: string
+  invoice_number: string | null
   ewaybill_number: string | null
   generated_date: string | null
   valid_until: string | null
@@ -116,8 +116,14 @@ export default function CompliancePage() {
   const handleEinvoiceAction = async (id: string, action: 'cancel' | 'regenerate') => {
     setActionLoading(id)
     try {
-      // These endpoints would need to be implemented
-      toast.info(`${action} functionality coming soon`)
+      // Cancelling an IRN means telling the GST portal, and regenerating one
+      // means asking it for a fresh IRN. Neither is possible without that
+      // connection (KAN-131), so say so instead of pretending.
+      toast.info(
+        action === 'cancel'
+          ? 'Cancelling an IRN needs the GST portal, which is not connected yet.'
+          : 'Regenerating an IRN needs the GST portal, which is not connected yet.'
+      )
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') console.error(`Failed to ${action} e-invoice:`, err)
       toast.error(`Failed to ${action}`)
@@ -129,7 +135,11 @@ export default function CompliancePage() {
   const handleEwaybillAction = async (id: string, action: 'cancel' | 'regenerate') => {
     setActionLoading(id)
     try {
-      toast.info(`${action} functionality coming soon`)
+      toast.info(
+        action === 'cancel'
+          ? 'Cancelling an e-way bill needs the GST portal, which is not connected yet.'
+          : 'Regenerating an e-way bill needs the GST portal, which is not connected yet.'
+      )
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') console.error(`Failed to ${action} e-waybill:`, err)
       toast.error(`Failed to ${action}`)
@@ -330,7 +340,7 @@ export default function CompliancePage() {
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="font-medium truncate">Invoice: {wb.invoice_number}</h4>
+                            <h4 className="font-medium truncate">Invoice: {wb.invoice_number || '&mdash;'}</h4>
                             <span className={`px-2 py-0.5 rounded text-xs font-medium ${getEwaybillStatusColor(wb.status)}`}>
                               {getEwaybillStatusIcon(wb.status)}
                               {wb.status.charAt(0).toUpperCase() + wb.status.slice(1)}
