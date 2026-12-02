@@ -1,14 +1,18 @@
 import { errorResponse } from '../utils/errors.js';
-import { verifyLocalToken } from '../utils/auth-local.js';
+import { getSession } from '../utils/auth-local.js';
+
+const COOKIE_NAME = 'chitragupta_token';
 
 export function extractToken(c) {
-  // 1. Authorization: Bearer <token> (legacy)
+  // 1. Authorization: Bearer <token>
   const authHeader = c.req.header('Authorization');
-  if (authHeader?.startsWith('Bearer ')) return authHeader.split(' ')[1];
+  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7).trim();
 
-  // 2. chitragupta_token cookie (set by backend on login/signup)
-  const chitraguptaCookie = c.req.header('Cookie')?.split(';').find(c => c.trim().startsWith('chitragupta_token='))?.split('=')[1];
-  if (chitraguptaCookie) return chitraguptaCookie.split('.')[0];
+  // 2. chitragupta_token cookie (set by backend on login/signup).
+  //    The whole value is the session token — it is opaque base64url and must
+  //    not be truncated (KAN-123).
+  const cookie = c.req.header('Cookie')?.split(';').map(s => s.trim()).find(s => s.startsWith(`${COOKIE_NAME}=`));
+  if (cookie) return cookie.slice(COOKIE_NAME.length + 1);
 
   // 3. Better-Auth session cookie removed 2026-12-01 (BA decommissioned)
   // Only chitragupta_token cookie is supported now
@@ -21,33 +25,22 @@ export const authMiddleware = async (c, next) => {
   if (!token) return errorResponse(c, 'UNAUTHORIZED', { message: 'Authorization token required' });
 
   try {
-    // Use local JWT verification instead of Better-Auth /verify endpoint
-    const payload = await verifyLocalToken(token);
-    if (!payload) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
+    // Sessions are opaque tokens stored hashed in chitragupta.sessions.
+    const session = await getSession(c.env, token);
+    if (!session) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid or expired token' });
 
-    const authUserId = payload.sub;
+    const userId = session.userId;
 
     // Fetch user from local DB
     const { getSupabaseAdmin, getSupabase } = await import('../utils/supabase.js');
     const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-    const { data: userData } = await db.from('users').select('id, name, role, email, email_verified').eq('id', authUserId).maybeSingle();
+    const { data: userData, error: userError } = await db.from('users').select('id, name, role, email, email_verified').eq('id', userId).maybeSingle();
 
-    if (!userData) {
-      // Fallback: try by email from token payload
-      const email = payload.email;
-      if (email) {
-        const { data: byEmail } = await db.from('users').select('id, name, role, email, email_verified').eq('email', email).maybeSingle();
-        if (byEmail) {
-          if (!byEmail.auth_user_id) {
-            await db.from('users').update({ auth_user_id: authUserId }).eq('id', byEmail.id);
-          }
-          const { data: members } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', byEmail.id);
-          c.set('user', { userId: byEmail.id, authUserId, email, name: byEmail.name, role: byEmail.role, organizationId: null, organizations: members?.map(m => ({ id: m.workspace_id, role: m.role })) || [] });
-          return await next();
-        }
-      }
-      return errorResponse(c, 'UNAUTHORIZED', { message: 'User not found' });
+    if (userError) {
+      console.error('[authMiddleware] user lookup failed:', userError.message);
+      return errorResponse(c, 'INTERNAL_ERROR', { message: 'User lookup failed' });
     }
+    if (!userData) return errorResponse(c, 'UNAUTHORIZED', { message: 'User not found' });
 
     const { data: memberData } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', userData.id);
     const email = userData.email || '';
@@ -61,7 +54,7 @@ export const authMiddleware = async (c, next) => {
 
     c.set('user', {
       userId: userData.id,
-      authUserId,
+      authUserId: userData.id,
       email,
       name: userData.name,
       role: userData.role,

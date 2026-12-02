@@ -24,7 +24,7 @@ We take security seriously. If you discover a security vulnerability, please rep
 ## Security Practices
 
 ### Authentication & Authorization
-- **Local auth** (`api/utils/auth-local.js`) — session/JWT validated by Hono middleware; no shared Better-Auth origin since 2026-12-01
+- **Local auth** (`api/utils/auth-local.js`) — opaque session tokens stored hashed in `chitragupta.sessions`, validated by Hono middleware; sign-out revokes the row; no shared Better-Auth origin since 2026-12-01
 - **TOTP 2FA** — RFC 6238 compliant, SHA-1, 30s window, 6 digits (Settings → 2FA)
 - **Phone OTP** — 6-digit SMS codes, 10-min expiry, 3-attempt limit, rate-limited (Settings → Phone)
 - **Row-Level Security (RLS)** — Every table org-scoped, enforced at Postgres level

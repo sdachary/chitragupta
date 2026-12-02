@@ -1571,6 +1571,8 @@ CREATE TABLE chitragupta.users (
     auth_user_id text,
     date_of_birth date,
     is_admin boolean DEFAULT false NOT NULL,
+    email_verified boolean DEFAULT false NOT NULL,
+    email_verified_at timestamp with time zone,
     CONSTRAINT users_adult_only CHECK (((date_of_birth IS NULL) OR (date_of_birth <= (CURRENT_DATE - '18 years'::interval)))),
     CONSTRAINT users_role_check CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'member'::text])))
 );

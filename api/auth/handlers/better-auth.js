@@ -6,9 +6,9 @@ import {
   createSession,
   getSession,
   deleteSession,
-  verifyLocalToken,
   getUserByAuthId,
   getUserByEmail,
+  getUserById,
   getUserMemberships,
   verifyAuth as localVerifyAuth,
   handleAuth as localHandleAuth,
@@ -16,6 +16,7 @@ import {
   hashPassword,
   issueMagicLink,
   verifyMagicLink,
+  pgQuery,
 } from '../../utils/auth-local.js';
 
 const APP = 'chitragupta';
@@ -53,17 +54,25 @@ export async function localSignIn(env, email, password) {
 }
 
 export async function localRefresh(env, token) {
-  const payload = await verifyLocalToken(token);
-  if (!payload) return { ok: false, status: 401, data: { message: 'Invalid or expired session' } };
+  const session = await getSession(env, token);
+  if (!session) return { ok: false, status: 401, data: { message: 'Invalid or expired session' } };
   
-  const user = await getUserById(env, payload.sub);
+  const user = await getUserById(env, session.userId);
   if (!user.ok || !user.data) return { ok: false, status: 401, data: { message: 'User not found' } };
   
   const { data: memberData } = await getUserMemberships(env, user.data.id);
   if (!memberData || memberData.length === 0) return { ok: false, status: 401, data: { message: 'No organization access' } };
   
   const newToken = await createSession(env, user.data.id);
-  return { ok: true, status: 200, data: { token: newToken, session: { token: newToken } } };
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      token: newToken,
+      session: { token: newToken },
+      user: { id: user.data.id, email: user.data.email, name: user.data.name, app: 'chitragupta' },
+    },
+  };
 }
 
 export async function localForgetPassword(env, email) {
@@ -85,13 +94,6 @@ export async function localSession(env, token) {
   
   const user = await getUserById(env, session.userId);
   return { ok: true, status: 200, data: { valid: true, user: user.data, app: 'chitragupta' } };
-}
-
-// Supabase queries using service role
-async function pgQuery(app, table, options = {}) {
-  // This is a placeholder - in real implementation, we'd need env
-  // For now, the actual implementation is in auth-local.js
-  return { ok: false, status: 500, data: { message: 'Use auth-local.js directly' } };
 }
 
 // Better-Auth compatibility shims were removed 2026-12-01: no callers remain.

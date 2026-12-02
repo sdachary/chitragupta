@@ -1,10 +1,15 @@
 // Local auth module for chitragupta — replaces Better-Auth service (decommissioned 2026-12-01).
-// Uses Supabase (PostgREST) for user storage, JWT for sessions.
+// Uses Supabase (PostgREST) for user storage and DB-backed sessions.
 // Cloudflare Workers compatible — uses Web Crypto API only.
+//
+// A session is an opaque random token stored hashed in chitragupta.sessions:
+// sign-out revokes it and there is no signing secret to rotate or leak. The JWT
+// path that used to live here (createLocalToken/verifyLocalToken, secret
+// hardcoded in source) was never wired up — login issued an opaque token that
+// the JWT verifier rejected, so every authenticated request 401'd (KAN-123).
 
 const APP = 'chitragupta';
-const JWT_SECRET = 'change-me-in-production'; // Should come from env in production
-const JWT_EXPIRY = 7 * 86400; // 7 days
+const SESSION_EXPIRY = 7 * 86400; // 7 days
 const COOKIE_NAME = 'chitragupta_token';
 
 const enc = new TextEncoder();
@@ -22,14 +27,6 @@ function base64url(input) {
     str = btoa(JSON.stringify(input));
   }
   return str.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64urlDecode(input) {
-  const padded = input + '='.repeat((4 - (input.length % 4)) % 4);
-  const s = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
 }
 
 export async function hash(value) {
@@ -68,61 +65,11 @@ export function newToken(bytes = 32) {
   return base64url(s);
 }
 
-export async function createLocalToken(payload) {
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const now = Math.floor(Date.now() / 1000);
-  const fullPayload = { ...payload, exp: now + JWT_EXPIRY, iat: now };
-  
-  const encodedHeader = base64url(JSON.stringify(header));
-  const encodedPayload = base64url(JSON.stringify(fullPayload));
-  const data = `${encodedHeader}.${encodedPayload}`;
-  
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    await crypto.subtle.importKey('raw', enc.encode(JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
-    enc.encode(data)
-  );
-  const encodedSignature = base64url(signature);
-  
-  return `${data}.${encodedSignature}`;
-}
-
-export async function verifyLocalToken(token) {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    
-    const [encodedHeader, encodedPayload, encodedSignature] = parts;
-    const data = `${encodedHeader}.${encodedPayload}`;
-    
-    const expectedSignature = await crypto.subtle.sign(
-      'HMAC',
-      await crypto.subtle.importKey('raw', enc.encode(JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
-      enc.encode(data)
-    );
-    const expectedEncoded = base64url(expectedSignature);
-    
-    if (encodedSignature.length !== expectedEncoded.length) return null;
-    let diff = 0;
-    for (let i = 0; i < encodedSignature.length; i++) {
-      diff |= encodedSignature.charCodeAt(i) ^ expectedEncoded.charCodeAt(i);
-    }
-    if (diff !== 0) return null;
-    
-    const payload = JSON.parse(new TextDecoder().decode(base64urlDecode(encodedPayload)));
-    if (payload.exp < Math.floor(Date.now() / 1000)) return null;
-    
-    return payload;
-  } catch {
-    return null;
-  }
-}
-
 export function cookieName() {
   return COOKIE_NAME;
 }
 
-export function setSessionCookie(headers, token, maxAgeSeconds = JWT_EXPIRY) {
+export function setSessionCookie(headers, token, maxAgeSeconds = SESSION_EXPIRY) {
   headers.append('Set-Cookie', `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`);
 }
 
@@ -231,14 +178,16 @@ export async function createUser(env, { email, name, password, dateOfBirth }) {
 export async function createSession(env, userId) {
   const token = newToken();
   const created = nowIso();
-  const expires = new Date(Date.now() + JWT_EXPIRY * 1000).toISOString();
-  
-  await pgQuery(env, 'sessions', {
+  const expires = new Date(Date.now() + SESSION_EXPIRY * 1000).toISOString();
+
+  // No `id`: sessions.id is a uuid with a gen_random_uuid() default. Posting a
+  // base64 string there failed with 22P02 and left the table empty (KAN-123).
+  const res = await pgQuery(env, 'sessions', {
     method: 'POST',
-    body: { id: newToken(16), user_id: userId, token_hash: await hash(token), created_at: created, expires_at: expires },
-    single: true
+    body: { user_id: userId, token_hash: await hash(token), created_at: created, expires_at: expires },
   });
-  
+  if (!res.ok) throw new Error(`Failed to create session: ${res.status}`);
+
   return token;
 }
 
@@ -264,13 +213,14 @@ export async function issueMagicLink(env, email, purpose = 'verify', ttlMs = 10 
   const token = newToken();
   const created = nowIso();
   const expires = new Date(Date.now() + ttlMs).toISOString();
-  
-  await pgQuery(env, 'magic_links', {
+
+  // magic_links.id is a uuid as well — same 22P02 failure as sessions (KAN-123).
+  const res = await pgQuery(env, 'magic_links', {
     method: 'POST',
-    body: { id: newToken(16), email, purpose, token_hash: await hash(token), created_at: created, expires_at: expires },
-    single: true
+    body: { email, purpose, token_hash: await hash(token), created_at: created, expires_at: expires },
   });
-  
+  if (!res.ok) throw new Error(`Failed to issue magic link: ${res.status}`);
+
   return token;
 }
 
@@ -285,40 +235,29 @@ export async function verifyMagicLink(env, token, purpose = 'verify') {
   const claimed = await pgQuery(env, 'magic_links', {
     method: 'PATCH',
     body: { used_at: nowIso() },
-    params: { 'id': `eq.${row.data.id}` }
+    params: { 'id': `eq.${row.data.id}` },
+    single: true
   });
-  if (!claimed.ok || claimed.data === 0) return null;
+  // `single` makes PostgREST answer 406 when the update matched no row, so a
+  // lost race (two requests claiming the same link) fails closed.
+  if (!claimed.ok) return null;
   
   return row.data.email;
 }
 
 export async function verifyAuth(request, env) {
-  // Try Authorization header first
+  // Authorization header first, then the session cookie.
   const auth = request.headers.get('Authorization');
-  if (auth?.startsWith('Bearer ')) {
-    const token = auth.slice(7);
-    const payload = await verifyLocalToken(token);
-    if (payload) {
-      const user = await getUserById(env, payload.sub);
-      if (user.ok && user.data) {
-        return { id: user.data.id, sub: user.data.id, email: user.data.email, name: user.data.name };
-      }
-    }
-  }
-  
-  // Fallback to cookie
-  const cookieToken = readSessionCookie(request);
-  if (cookieToken) {
-    const payload = await verifyLocalToken(cookieToken);
-    if (payload) {
-      const user = await getUserById(env, payload.sub);
-      if (user.ok && user.data) {
-        return { id: user.data.id, sub: user.data.id, email: user.data.email, name: user.data.name };
-      }
-    }
-  }
-  
-  return null;
+  const token = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : readSessionCookie(request);
+  if (!token) return null;
+
+  const session = await getSession(env, token);
+  if (!session) return null;
+
+  const user = await getUserById(env, session.userId);
+  if (!user.ok || !user.data) return null;
+
+  return { id: user.data.id, sub: user.data.id, email: user.data.email, name: user.data.name };
 }
 
 export async function handleAuth(request, env) {
@@ -485,10 +424,10 @@ export async function handleAuth(request, env) {
       const { refreshToken } = body;
       if (!refreshToken) return j({ message: 'Refresh token required', code: 'INVALID_INPUT' }, 400);
       
-      const payload = await verifyLocalToken(refreshToken);
-      if (!payload) return j({ message: 'Invalid or expired session', code: 'UNAUTHORIZED' }, 401);
+      const session = await getSession(env, refreshToken);
+      if (!session) return j({ message: 'Invalid or expired session', code: 'UNAUTHORIZED' }, 401);
       
-      const user = await getUserById(env, payload.sub);
+      const user = await getUserById(env, session.userId);
       if (!user.ok || !user.data) return j({ message: 'User not found', code: 'UNAUTHORIZED' }, 401);
       
       const { data: memberData } = await pgQuery(env, 'workspace_members', { params: { 'user_id': `eq.${user.data.id}` } });

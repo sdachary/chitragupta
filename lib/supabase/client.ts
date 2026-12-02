@@ -82,48 +82,33 @@ function createLazyClient() {
   // Local auth methods - replace Better-Auth client
   const localAuth = {
     getUser: async () => {
-      const token = getLocalToken()
-      if (!token) return { data: { user: null }, error: null }
-      
       try {
-        const res = await fetch(`${window.location.origin}/api/auth/verify`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
+        const res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
         if (!res.ok) return { data: { user: null }, error: { message: 'Invalid token' } }
         const data = await res.json()
         if (!data.valid) return { data: { user: null }, error: { message: 'Invalid token' } }
-        syncToken({ access_token: token })
+        syncToken({ access_token: getLocalToken() })
         return { data: { user: localToSupabaseUser(data.user) }, error: null }
       } catch (error) {
         return { data: { user: null }, error: { message: String(error) } }
       }
     },
     getSession: async () => {
-      const token = getLocalToken()
-      if (!token) return { data: { session: null }, error: null }
-      
       try {
-        const res = await fetch(`${window.location.origin}/api/auth/verify`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
+        const res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
         if (!res.ok) return { data: { session: null }, error: { message: 'Invalid token' } }
         const data = await res.json()
         if (!data.valid) return { data: { session: null }, error: { message: 'Invalid token' } }
-        syncToken({ access_token: token })
-        return { data: { session: localToSupabaseSession({ access_token: token, user: data.user }) }, error: null }
+        syncToken({ access_token: getLocalToken() })
+        return { data: { session: localToSupabaseSession({ access_token: getLocalToken(), user: data.user }) }, error: null }
       } catch (error) {
         return { data: { session: null }, error: { message: String(error) } }
       }
     },
     signOut: async () => {
       try {
-        const token = getLocalToken()
-        if (token) {
-          await fetch(`${window.location.origin}/api/auth/sign-out`, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
-          })
-        }
+        // Always tell the server — the session lives in an HttpOnly cookie.
+        await fetch(`${window.location.origin}/api/auth/sign-out`, { method: 'POST' })
       } catch {}
       cachedToken = null
       // Clear cookie
@@ -190,18 +175,11 @@ function createLazyClient() {
     onAuthStateChange: (callback: (event: string) => void) => {
       // Simple polling-based auth state change (no real-time)
       const checkAuth = async () => {
-        const token = getLocalToken()
-        if (token) {
-          try {
-            const res = await fetch(`${window.location.origin}/api/auth/verify`, {
-              headers: { 'Authorization': `Bearer ${token}` }
-            })
-            const data = await res.json()
-            callback(data.valid ? 'SIGNED_IN' : 'SIGNED_OUT')
-          } catch {
-            callback('SIGNED_OUT')
-          }
-        } else {
+        try {
+          const res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+          const data = await res.json()
+          callback(data.valid ? 'SIGNED_IN' : 'SIGNED_OUT')
+        } catch {
           callback('SIGNED_OUT')
         }
       }
@@ -223,6 +201,14 @@ function createLazyClient() {
     
     // Try Authorization header (for API calls)
     return null
+  }
+
+  // The session cookie is HttpOnly, so document.cookie cannot see it — the
+  // browser sends it on same-origin requests and the server resolves it.
+  // A Bearer header is added when the token happens to be readable.
+  function authHeaders(): Record<string, string> {
+    const token = getLocalToken()
+    return token ? { Authorization: `Bearer ${token}` } : {}
   }
 
   // Proxy that lazily initializes the real client

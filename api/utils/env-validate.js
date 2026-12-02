@@ -8,7 +8,6 @@ import { z } from 'zod'
  *   SUPABASE_ANON_KEY               - Anonymous key for client operations
  *   SUPABASE_SERVICE_ROLE_KEY       - Admin key for server ops (bypasses RLS)
  *   SUPABASE_SCHEMA                 - Database schema (default: 'public')
- *   JWT_SECRET                      - Optional JWT secret (not used in runtime, kept for compatibility)
  *   ENVIRONMENT                     - 'development' | 'staging' | 'production'
  *   ALLOWED_ORIGINS                 - Comma-separated list of allowed origins
  *   RESEND_API_KEY                  - Transactional email (Resend). No-op when missing.
@@ -27,7 +26,6 @@ const EnvSchema = z.object({
   SUPABASE_ANON_KEY: z.string().min(1, 'SUPABASE_ANON_KEY is required'),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   SUPABASE_SCHEMA: z.string().default('chitragupta'),
-  JWT_SECRET: z.string().optional(),
   ENVIRONMENT: z.enum(['development', 'staging', 'production']).default('production'),
   ALLOWED_ORIGINS: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),

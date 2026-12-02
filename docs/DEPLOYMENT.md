@@ -139,6 +139,6 @@ The OpenAPI spec is at `/openapi.json`.
 |-------|----------|
 | Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
 | 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set |
-| Auth fails (401) | Check the local auth handlers in `api/auth/routes.js` and the session secret — the shared Better-Auth origin is retired |
+| Auth fails (401) | Check `chitragupta.sessions` for the token hash and `api/auth/routes.js` — sessions are DB-backed, there is no signing secret; the shared Better-Auth origin is retired |
 | KV errors | Verify KV namespace bindings in the Pages dashboard |
 | Schema errors | Run migrations (`supabase db push`) |

@@ -1,5 +1,6 @@
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
+import { setSessionCookie } from '../../utils/auth-local.js';
 import { localRefresh } from './better-auth.js';
 import { lookupUserByAuthId, getUserMemberships } from './user-lookup.js';
 
@@ -23,6 +24,12 @@ export async function refreshHandler(c) {
     if (!memberData || memberData.length === 0) return errorResponse(c, 'UNAUTHORIZED', { message: 'No organization access' });
 
     const newToken = baData.token || baData.session?.token || refreshToken;
+
+    // The refreshed token replaces the session cookie — the old cookie is
+    // HttpOnly, so only the server can swap it.
+    const headers = new Headers();
+    setSessionCookie(headers, newToken);
+    c.header('Set-Cookie', headers.get('Set-Cookie'));
 
     return c.json({
       token: newToken,

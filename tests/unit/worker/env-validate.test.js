@@ -60,13 +60,11 @@ describe('Environment Validation', () => {
       SUPABASE_URL: 'https://example.supabase.co',
       SUPABASE_ANON_KEY: 'key-123',
       SUPABASE_SERVICE_ROLE_KEY: 'svc-role-key',
-      JWT_SECRET: 'jwt-secret',
       ENVIRONMENT: 'staging',
       ALLOWED_ORIGINS: 'https://app.example.com',
     }
     const result = validateEnv(env)
     expect(result.SUPABASE_SERVICE_ROLE_KEY).toBe('svc-role-key')
-    expect(result.JWT_SECRET).toBe('jwt-secret')
     expect(result.ALLOWED_ORIGINS).toBe('https://app.example.com')
   })
 })

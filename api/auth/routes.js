@@ -11,7 +11,9 @@ export function registerAuthRoutes(app) {
   app.post('/api/auth/recover', recoverHandler);
   app.post('/api/auth/reset-password', resetConfirmHandler);
   app.get('/api/auth/user', getAuthUserHandler);
+  app.get('/api/auth/verify', getAuthUserHandler);
   app.post('/api/auth/logout', logoutHandler);
+  app.post('/api/auth/sign-out', logoutHandler);
   app.post('/api/v1/auth/switch-org', authMiddleware, switchOrgHandler);
   app.get('/api/v1/auth/orgs', authMiddleware, listAuthOrgsHandler);
   app.post('/api/v1/auth/invite', authMiddleware, rbacMiddleware('canInviteMembers'), async (c, next) => {
