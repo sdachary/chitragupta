@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
+import { generateComplianceReport, runScheduledReports } from '../../worker/scheduled-reports.js';
 
 const RecurringTransactionSchema = z.object({
   type: z.enum(['income', 'expense', 'investment', 'withdrawal']),
@@ -162,60 +163,8 @@ export async function cronGenerateReportsHandler(c) {
     return errorResponse(c, 'UNAUTHORIZED', { message: 'Unauthorized' });
   }
 
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
-  const { data: schedules } = await db.from('scheduled_reports').select('*').eq('is_active', true);
-
-  const results = [];
-  const { sendEmail } = await import('../../utils/email.js');
-  for (const schedule of (schedules || [])) {
-    const now = new Date();
-    const period = now.toISOString().slice(0, 7);
-    const report = await generateComplianceReport(c.env, schedule.workspace_id, schedule.report_type, period, schedule.id);
-    for (const email of schedule.email_to || []) {
-      sendEmail(c.env, {
-        to: email,
-        subject: `Report: ${schedule.report_type}`,
-        html: `<p>Your scheduled report "${schedule.report_type}" is ready.</p><p>View it in your dashboard.</p>`
-      });
-    }
-    results.push({ schedule_id: schedule.id, success: !!report });
-  }
+  // The same code path the cron Worker runs (KAN-132) — one copy of the logic.
+  const results = await runScheduledReports(c.env);
 
   return c.json({ generated: results.length });
-}
-
-async function generateComplianceReport(env, orgId, reportType, period, scheduledReportId = null) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
-  const [year, month] = period.split('-').map(Number);
-  const startDate = new Date(year, month - 1, 1).toISOString().slice(0, 10);
-  const endDate = new Date(year, month, 0).toISOString().slice(0, 10);
-
-  let data = {};
-
-  if (reportType === 'gstr1' || reportType === 'gstr3b') {
-    const { data: txns } = await db.from('transactions').select('*, service:service_id(name)').eq('workspace_id', orgId).eq('type', 'income').gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-    data = { period, transactions: txns || [], totalRevenue: (txns || []).reduce((sum, t) => sum + Number(t.amount || 0), 0), totalTax: (txns || []).reduce((sum, t) => sum + Number(t.cgst_amount || 0) + Number(t.sgst_amount || 0) + Number(t.igst_amount || 0), 0) };
-  } else if (reportType === 'tds_summary') {
-    const { data: tds } = await db.from('tds_tracking').select('*').eq('workspace_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-    data = { period, tds_entries: tds || [], totalTds: (tds || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0) };
-  } else if (reportType === 'profit_loss') {
-    const { data: txns } = await db.from('transactions').select('type, amount, revenue_amount, cost_amount').eq('workspace_id', orgId).gte('created_at', startDate).lte('created_at', endDate + 'T23:59:59');
-    const income = (txns || []).filter(t => t.type === 'income').reduce((sum, t) => sum + Number(t.revenue_amount || t.amount || 0), 0);
-    const expenses = (txns || []).filter(t => t.type === 'expense').reduce((sum, t) => sum + Number(t.cost_amount || t.amount || 0), 0);
-    data = { period, revenue: income, expenses, profit: income - expenses };
-  }
-
-  if (scheduledReportId) {
-    await Promise.resolve(db.from('scheduled_reports').update({ last_generated_at: new Date().toISOString() }).eq('id', scheduledReportId)).catch(() => {});
-  }
-
-  await Promise.resolve(db.from('report_history').insert({
-    workspace_id: orgId,
-    scheduled_report_id: scheduledReportId,
-    report_type: reportType,
-    period,
-    data,
-  })).catch(() => {});
-
-  return data;
 }

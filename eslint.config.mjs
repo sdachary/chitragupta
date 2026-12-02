@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "dist/**",
     ".wrangler/**",
+    "workers/cron/dist/**",
     "next-env.d.ts",
     "api/**",
     "src/**",

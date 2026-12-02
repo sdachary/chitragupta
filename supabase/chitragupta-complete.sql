@@ -4332,6 +4332,20 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.commission_rules TO servi
 
 
 --
+-- Name: TABLE consent_records; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.consent_records TO service_role;
+
+
+--
+-- Name: TABLE consent_versions; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.consent_versions TO service_role;
+
+
+--
 -- Name: TABLE csv_imports; Type: ACL; Schema: chitragupta; Owner: -
 --
 
@@ -4357,6 +4371,13 @@ GRANT ALL ON TABLE chitragupta.customers TO service_role;
 --
 
 GRANT ALL ON TABLE chitragupta.daily_sales_summary TO service_role;
+
+
+--
+-- Name: TABLE deletion_requests; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.deletion_requests TO service_role;
 
 
 --
@@ -4386,6 +4407,13 @@ GRANT ALL ON TABLE chitragupta.ewaybill_records TO service_role;
 --
 
 GRANT ALL ON TABLE chitragupta.ewaybills TO service_role;
+
+
+--
+-- Name: TABLE grievances; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.grievances TO service_role;
 
 
 --
@@ -4464,10 +4492,24 @@ GRANT ALL ON TABLE chitragupta.payment_logs TO service_role;
 
 
 --
+-- Name: TABLE payment_requests; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.payment_requests TO service_role;
+
+
+--
 -- Name: TABLE payouts; Type: ACL; Schema: chitragupta; Owner: -
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.payouts TO service_role;
+
+
+--
+-- Name: TABLE pii_audit_log; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.pii_audit_log TO service_role;
 
 
 --

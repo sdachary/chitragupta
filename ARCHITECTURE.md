@@ -28,6 +28,7 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
 - **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
+- **Cloudflare Workers**: `chitragupta-cron` (`workers/cron/`) — the background jobs (DPDP erasure, recurring transactions, settlements, scheduled reports, session GC). Pages cannot have Cron Triggers, so the runner is a separate Worker; it calls the same `api/worker/` modules the API uses.
 - **Auth storage**: Supabase (`chitragupta` schema); local sessions replace the retired Better-Auth origin
 
 ## Repo Structure
@@ -43,6 +44,7 @@ chitragupta/
 │   ├── middleware/         # auth, org context, rate limits
 │   ├── utils/              # shared utilities (supabase, errors, schemas, etc.)
 │   └── worker/             # scheduled jobs, auth proxy
+├── workers/cron/           # chitragupta-cron — the Cron-Triggered Worker
 ├── app/                    # Next.js App Router pages
 │   ├── (authenticated)/    # dashboard, billing, purchase, parties, etc.
 │   └── auth/               # login, signup, callbacks

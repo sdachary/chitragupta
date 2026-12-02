@@ -78,6 +78,42 @@ The preview environment points at the **dev** database
 
 ---
 
+## The cron Worker (`chitragupta-cron`)
+
+Cloudflare Pages projects cannot have Cron Triggers — wrangler rejects a
+Pages config that carries `[triggers] crons` ("Configuration file for Pages
+projects does not support \"triggers\""), so the `scheduled()` export in
+`public/_worker.js` is never dispatched. The background jobs (DPDP erasure
+processing, recurring transactions, partnership settlements, scheduled
+compliance reports, session GC) therefore run in a separate Worker:
+`workers/cron/`.
+
+```bash
+# Build and deploy
+npm run deploy:cron
+
+# Secrets — never in wrangler.toml. The values live in sops
+# (Work/.secrets/sops/chitragupta.env).
+wrangler secret put SUPABASE_SERVICE_ROLE_KEY --config workers/cron/wrangler.toml
+wrangler secret put RESEND_API_KEY          --config workers/cron/wrangler.toml
+wrangler secret put CRON_SECRET             --config workers/cron/wrangler.toml
+```
+
+The schedule is `0 2 * * *` (02:00 UTC = 07:30 IST). To run the jobs now —
+a deletion request a merchant is waiting on, a report before a meeting:
+
+```bash
+curl -X POST https://chitragupta-cron.<account>.workers.dev/run \
+  -H "X-Cron-Secret: $CRON_SECRET"
+```
+
+The job logic is not copied: the Worker calls `api/worker/scheduled-jobs.js`,
+the same modules the API uses. The Pages API keeps its own cron-protected
+route (`POST /api/v1/cron/generate-reports`) for report generation, and both
+use the same `CRON_SECRET`.
+
+---
+
 ## Database Migrations
 
 Migrations live in `supabase/migrations/` and are applied by hand, in order,
