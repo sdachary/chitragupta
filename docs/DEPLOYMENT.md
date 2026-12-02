@@ -107,6 +107,11 @@ curl -X POST https://chitragupta-cron.<account>.workers.dev/run \
   -H "X-Cron-Secret: $CRON_SECRET"
 ```
 
+There is no CI job for it yet — a Worker deploy needs a Cloudflare API token
+with Workers Scripts permission in the GitLab CI variables, and there is none.
+Deploy it by hand (`npm run deploy:cron`) until that token exists. The Pages
+project itself keeps deploying from GitLab `main` as before.
+
 The job logic is not copied: the Worker calls `api/worker/scheduled-jobs.js`,
 the same modules the API uses. The Pages API keeps its own cron-protected
 route (`POST /api/v1/cron/generate-reports`) for report generation, and both
