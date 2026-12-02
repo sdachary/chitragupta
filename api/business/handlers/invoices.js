@@ -117,12 +117,19 @@ export async function createInvoiceHandler(c) {
         tax_amount_paise: taxPaise,
         total: body.grand_total,
         total_paise: totalPaise,
-        status: 'issued',
+        // The table's own CHECK allows draft, sent, paid and overdue. A bill
+        // handed to the customer is 'sent' — nothing has been paid yet.
+        status: 'sent',
         transaction_ids: [txn.id],
       })
       .select()
       .single();
-    if (invErr) throw invErr;
+    if (invErr) {
+      // A bill is two rows that have to agree. If the document failed, the
+      // ledger entry must not stay behind — it would be a sale with no invoice.
+      await db.from('transactions').delete().eq('id', txn.id);
+      throw invErr;
+    }
 
     await logAudit(c, 'create', 'invoice', invoice.id, null, {
       invoice_number: invoiceNumber,

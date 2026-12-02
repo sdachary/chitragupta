@@ -98,7 +98,11 @@ export async function fetchUserWorkspaces(): Promise<Array<{ id: string; name: s
   })
   if (!res.ok) return []
   const data = await res.json()
-  return data.organizations?.map((o: { id: string; name: string; role: string }) => ({ id: o.id, name: o.name, role: o.role })) || []
+  // The live route (api/auth/routes.js) answers with a bare array of
+  // workspaces; the business route answers with { organizations: [...] }.
+  // Both shapes are in the codebase, so both are read here.
+  const list = Array.isArray(data) ? data : (data.organizations || [])
+  return list.map((o: { id: string; name: string; role: string }) => ({ id: o.id, name: o.name, role: o.role })) || []
 }
 
 export async function selectFirstWorkspace(): Promise<string | null> {

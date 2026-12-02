@@ -45,3 +45,8 @@ COMMENT ON COLUMN chitragupta.parties.pan IS 'PAN of the party';
 COMMENT ON COLUMN chitragupta.stock.hsn_code IS 'HSN code the item is filed under on the GST portal';
 COMMENT ON COLUMN chitragupta.ewaybills.vehicle_number IS 'Vehicle the consignment moves in';
 COMMENT ON COLUMN chitragupta.ewaybills.distance_km IS 'Distance covered, in kilometres';
+
+-- The API reads and writes these tables through PostgREST, which caches the
+-- schema. Without this notification it keeps answering "Could not find the
+-- 'gstin' column of 'parties' in the schema cache" until it is restarted.
+NOTIFY pgrst, 'reload schema';
