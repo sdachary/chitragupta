@@ -28,7 +28,8 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
 - **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
-- **Cloudflare Workers**: `chitragupta-cron` (`workers/cron/`) — the background jobs (DPDP erasure, recurring transactions, settlements, scheduled reports, session GC). Pages cannot have Cron Triggers, so the runner is a separate Worker; it calls the same `api/worker/` modules the API uses.
+- **Cloudflare Workers**: `chitragupta-cron` (`workers/cron/`) — the background jobs (DPDP erasure, retention purge, recurring transactions, settlements, scheduled reports, session GC). Pages cannot have Cron Triggers, so the runner is a separate Worker; it calls the same `api/worker/` modules the API uses.
+- **The erasure lives in the database** (`chitragupta.process_deletion_request`): one transaction, the person's own rows everywhere, and the books of the shops they *own* retained under a statutory hold (`chitragupta.retention_holds`, service_role-only) because GST and income-tax law require a business to keep them — 8 years, then `chitragupta.purge_expired_retentions` deletes them.
 - **Auth storage**: Supabase (`chitragupta` schema); local sessions replace the retired Better-Auth origin
 
 ## Repo Structure

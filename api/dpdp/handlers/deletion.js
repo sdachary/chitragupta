@@ -51,6 +51,11 @@ export async function requestDeletionHandler(c) {
       cancel_token: cancelToken,
       scheduled_for: scheduledFor.toISOString(),
       message: 'Deletion will proceed after 48 hours. Use the cancel token to abort.',
+      // The law asks for two different things here, so say both. The person's
+      // data is erased; the shop's books are kept because tax law requires
+      // a business to keep them, without the person's name, email or phone,
+      // and are deleted when the retention period ends (KAN-135).
+      notice: 'Your personal data is erased after the 48-hour cooling-off period. Records that tax law requires a business to keep — invoices, transactions and GST records — are retained without your name, email or phone for 8 years, then deleted.',
     });
   } catch (e) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });

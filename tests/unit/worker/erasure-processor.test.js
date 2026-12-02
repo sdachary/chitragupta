@@ -11,7 +11,7 @@
 // it calls the function (it deletes no rows itself), a failed call leaves the
 // request retryable, and a query error is not mistaken for "nothing to do".
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
-import { processDeletionRequests } from '../../../api/worker/scheduled-deletions.js';
+import { processDeletionRequests, purgeExpiredRetentions } from '../../../api/worker/scheduled-deletions.js';
 
 const env = { SUPABASE_URL: 'https://pgrst.example', SUPABASE_SERVICE_ROLE_KEY: 'sk-test', SUPABASE_SCHEMA: 'chitragupta' };
 
@@ -99,6 +99,30 @@ describe('deletion request processor (KAN-135)', () => {
     spy.mockRestore();
 
     expect(rpcCalls().length).toBe(0);
+    expect(errors.join(' ')).toContain('permission denied');
+  });
+});
+
+// The erasure keeps a shop's books because the law requires a business to
+// keep them (GST Act s.36, Income-tax Act s.38(1)(a) — 8 years). It cannot
+// keep them forever: the daily cron purges what the law no longer requires.
+describe('retention purge (KAN-135)', () => {
+  it('calls the purge function, which owns the deletion', async () => {
+    await purgeExpiredRetentions(env);
+
+    const calls = requests.filter((r) => r.url.includes('/rpc/purge_expired_retentions'));
+    expect(calls.length).toBe(1);
+    expect(deletes().length).toBe(0);
+  });
+
+  it('logs a failed purge instead of swallowing it', async () => {
+    globalThis.fetch = jest.fn(async () => errorJson('42501', 'permission denied for function purge_expired_retentions'));
+
+    const errors = [];
+    const spy = jest.spyOn(console, 'error').mockImplementation((...a) => errors.push(a.join(' ')));
+    await purgeExpiredRetentions(env);
+    spy.mockRestore();
+
     expect(errors.join(' ')).toContain('permission denied');
   });
 });

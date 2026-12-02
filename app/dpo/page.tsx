@@ -107,7 +107,7 @@ export default function DpoPage() {
             {[
               { num: 1, title: 'Right to Access', desc: 'Request a copy of all personal data we hold about you.' },
               { num: 2, title: 'Right to Correction', desc: 'Request correction of inaccurate or incomplete data. We respond within 15 days.' },
-              { num: 3, title: 'Right to Erasure', desc: 'Request deletion of your data. We export (optional), wait 48h, then permanently delete.' },
+              { num: 3, title: 'Right to Erasure', desc: 'Request deletion of your data. We export (optional), wait 48h, then erase your personal data. Records tax law requires a business to keep — invoices, transactions and GST records — are retained without your name, email or phone for 8 years, then deleted.' },
               { num: 4, title: 'Right to Grievance Redressal', desc: 'File a grievance below. Escalate to Data Protection Board of India if unsatisfied.' },
               { num: 5, title: 'Right to Withdraw Consent', desc: 'Withdraw consent for any feature in Settings > Privacy. Processing stops within 24 hours.' },
             ].map((right) => (

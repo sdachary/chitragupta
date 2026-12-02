@@ -198,9 +198,13 @@ export default function PrivacyPage() {
               7. Data Retention
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              We retain your data for as long as your account is active. After account deletion,
-              data is purged within 30 days unless required for legal or compliance purposes
-              (e.g., GST audit requirements mandate 8-year retention of invoice data).
+              We retain your data for as long as your account is active. After you request
+              deletion, your personal data — profile, credentials, sessions, consents,
+              grievances and memberships — is erased after the 48-hour cooling-off period.
+              Records that law requires a business to keep are kept, but without your name,
+              email or phone: invoices, transactions and GST records are retained for 8 years
+              (the Income-tax Act s.38 period, which also covers the 72 months the GST Act
+              requires) and are then deleted automatically.
             </p>
           </div>
 

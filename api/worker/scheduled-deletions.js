@@ -48,3 +48,24 @@ export async function processDeletionRequests(env) {
     console.error('[deletion] processing failed:', err.message);
   }
 }
+
+// The other half of the erasure promise: the books of a shop whose statutory
+// retention period has ended (8 years — GST Act s.36 and Income-tax Act
+// s.38(1)(a)) are deleted for good.
+//
+// The erasure keeps a shop's invoices, transactions and GST records because
+// the law requires a business to keep them, with the person's identity
+// removed. It cannot keep them forever, so this runs daily and sweeps what
+// the law no longer requires.
+export async function purgeExpiredRetentions(env) {
+  const db = getSupabaseAdmin(env) || getSupabase(env);
+
+  const { data, error } = await db.rpc('purge_expired_retentions');
+  if (error) {
+    console.error('[retention] purge failed:', error.message);
+    return;
+  }
+  if (data?.purged) {
+    console.log(`[retention] purged ${data.purged} shop(s) past their retention period:`, JSON.stringify(data));
+  }
+}

@@ -470,8 +470,10 @@ export default function SettingsPage() {
                       Delete account and data
                     </Button>
                     <p className="text-[11px] text-muted-foreground mt-1.5">
-                      Permanent erasure of your profile and data after a 48-hour cooling-off period.
-                      You can cancel any time before then.
+                      Permanent erasure of your profile and personal data after a 48-hour
+                      cooling-off period. You can cancel any time before then. Records that tax
+                      law requires a business to keep — invoices, transactions and GST records —
+                      are retained without your name, email or phone for 8 years, then deleted.
                     </p>
                   </>
                 )}

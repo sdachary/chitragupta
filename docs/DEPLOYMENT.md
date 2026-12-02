@@ -117,6 +117,13 @@ the same modules the API uses. The Pages API keeps its own cron-protected
 route (`POST /api/v1/cron/generate-reports`) for report generation, and both
 use the same `CRON_SECRET`.
 
+One of those jobs is the retention purge: an erasure keeps a shop's invoices,
+transactions and GST records for 8 years (GST Act s.36, Income-tax Act
+s.38(1)(a)), without the person's identity, and the daily run deletes them
+once the hold expires. The hold is `chitragupta.retention_holds` — a
+service_role-only table, because the browser's database role can still write
+`workspaces` directly and must not be able to forge a retention date.
+
 ---
 
 ## Database Migrations
