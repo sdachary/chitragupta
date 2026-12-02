@@ -1316,7 +1316,9 @@ CREATE TABLE chitragupta.sessions (
     user_id uuid NOT NULL,
     token_hash text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    expires_at timestamp with time zone NOT NULL
+    expires_at timestamp with time zone NOT NULL,
+    refresh_token_hash text,
+    refresh_expires_at timestamp with time zone
 );
 
 
@@ -3154,6 +3156,20 @@ CREATE UNIQUE INDEX seller_config_singleton ON chitragupta.seller_config USING b
 --
 
 CREATE INDEX sessions_expires_at_idx ON chitragupta.sessions USING btree (expires_at);
+
+
+--
+-- Name: sessions_refresh_expires_at_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX sessions_refresh_expires_at_idx ON chitragupta.sessions USING btree (refresh_expires_at);
+
+
+--
+-- Name: sessions_refresh_token_hash_idx; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE UNIQUE INDEX sessions_refresh_token_hash_idx ON chitragupta.sessions USING btree (refresh_token_hash) WHERE (refresh_token_hash IS NOT NULL);
 
 
 --

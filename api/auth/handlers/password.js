@@ -2,8 +2,11 @@ import { z } from 'zod';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { ForgotPasswordSchema } from '../../utils/schemas.js';
 import { isHoneypotSubmission } from '../../utils/honeypot.js';
-import { localForgetPassword, localSignOut } from './better-auth.js';
+import { resetPasswordWithToken } from '../../utils/auth-local.js';
+import { localForgetPassword } from './local-auth.js';
 
+// POST /api/auth/recover { email } — mails a password-reset link. The answer
+// is the same whether or not the account exists.
 export async function recoverHandler(c) {
   try {
     const raw = await c.req.json();
@@ -22,26 +25,19 @@ export async function recoverHandler(c) {
 }
 
 // POST /api/auth/reset-password { newPassword, token } — completes the reset
-// started by recoverHandler. Uses local auth now.
+// started by recoverHandler. The token is single-use: redeeming it consumes it.
 export async function resetConfirmHandler(c) {
   try {
     const { newPassword, token } = await c.req.json();
     if (!newPassword || !token) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'New password and token are required.' });
     }
-    // Local auth reset: delegate to the same handler the /api/auth router uses.
-    const { handleAuth } = await import('../../utils/auth-local.js');
-    const request = new Request('https://chitragupta.vayalabs.in/api/auth/reset-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword, token }),
-    });
-    const res = await handleAuth(request, c.env);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return errorResponse(c, 'INVALID_INPUT', { message: data.message || 'Invalid or expired reset link.' });
+
+    const result = await resetPasswordWithToken(c.env, token, newPassword);
+    if (!result.ok) {
+      return errorResponse(c, result.status === 400 ? 'INVALID_INPUT' : 'INTERNAL_ERROR', { message: result.message });
     }
-    return c.json({ success: true, message: 'Password updated.' });
+    return c.json({ success: true, message: result.message });
   } catch (e) {
     return errorResponse(c, 'INTERNAL_ERROR', { message: e.message });
   }

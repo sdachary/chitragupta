@@ -27,5 +27,5 @@ Last activity: 2026-05-28 — Bug fixes deployed (May 2026 batch)
 
 ## Recent Decisions
 
-- **D-05**: Prefer crypto.subtle over jose for EdDSA — native, no dependency
+- **D-05**: Prefer crypto.subtle over jose for EdDSA — native, no dependency *(superseded 2026-12-01: local DB-backed sessions replaced the EdDSA JWT design)*
 - **D-06**: All graph data stored per-repo in `.code-review-graph/`

@@ -1,7 +1,9 @@
 import { errorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { extractToken } from '../../middleware/auth.js';
-import { localSession, localSignOut } from './better-auth.js';
+import { readRefreshCookie } from '../../utils/auth-local.js';
+import { localSession, localSignOut } from './local-auth.js';
+import { clearAuthCookies } from '../cookies.js';
 
 export async function getAuthUserHandler(c) {
   // Bearer header or the chitragupta_token cookie. The cookie is HttpOnly, so
@@ -17,9 +19,12 @@ export async function getAuthUserHandler(c) {
 export async function logoutHandler(c) {
   try {
     const token = extractToken(c);
-    if (token) await localSignOut(c.env, token).catch(() => {});
-    // The session cookie is HttpOnly — only the server can clear it.
-    c.header('Set-Cookie', 'chitragupta_token=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+    const refreshToken = readRefreshCookie(c.req.header('Cookie') || '');
+    if (token || refreshToken) {
+      await localSignOut(c.env, token, refreshToken).catch(() => {});
+    }
+    // The session cookies are HttpOnly — only the server can clear them.
+    clearAuthCookies(c);
     await logAudit(c, 'logout', 'user', c.get('user')?.userId || 'unknown').catch(() => {});
     return c.json({ success: true });
   } catch {

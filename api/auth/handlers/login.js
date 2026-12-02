@@ -4,7 +4,8 @@ import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { LoginSchema } from '../../utils/schemas.js';
 import {
   localSignIn,
-} from './better-auth.js';
+} from './local-auth.js';
+import { setAuthCookies } from '../cookies.js';
 import {
   lookupUserByAuthId,
   getUserMemberships,
@@ -53,11 +54,11 @@ export async function loginHandler(c) {
     const organizations = memberData.map(m => ({ id: m.workspace_id, role: m.role }));
     const defaultOrg = organizations[0];
     const token = baData.token || baData.session?.token || null;
+    const refreshToken = baData.refreshToken || null;
 
     await auditLogin(db, userData.id, defaultOrg.id, c);
 
-    const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
-    c.header('Set-Cookie', `chitragupta_token=${token}; ${cookieOpts}`);
+    setAuthCookies(c, token, refreshToken);
 
     return c.json({
       userId: userData.id,
@@ -66,7 +67,7 @@ export async function loginHandler(c) {
       organizations,
       role: defaultOrg.role,
       token,
-      refreshToken: token,
+      refreshToken,
       user: baData.user,
     });
   } catch (e) {

@@ -1,4 +1,5 @@
 import { signupHandler, loginHandler, refreshHandler, recoverHandler, resetConfirmHandler, getAuthUserHandler, logoutHandler, ensureAuthUserHandler } from './handlers/auth.js';
+import { verifyEmailHandler, sendVerificationHandler } from './handlers/verification.js';
 import { switchOrgHandler, listAuthOrgsHandler, inviteMemberHandler, acceptInviteHandler, listOrganizationsHandler, updateOrganizationHandler, deleteOrganizationHandler } from './handlers/org-auth.js';
 import { authMiddleware, rbacMiddleware } from '../middleware/auth.js';
 import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
@@ -10,6 +11,8 @@ export function registerAuthRoutes(app) {
   app.post('/api/auth/refresh', refreshHandler);
   app.post('/api/auth/recover', recoverHandler);
   app.post('/api/auth/reset-password', resetConfirmHandler);
+  app.post('/api/auth/verify-email', verifyEmailHandler);
+  app.post('/api/auth/send-verification', authMiddleware, sendVerificationHandler);
   app.get('/api/auth/user', getAuthUserHandler);
   app.get('/api/auth/verify', getAuthUserHandler);
   app.post('/api/auth/logout', logoutHandler);

@@ -1,5 +1,6 @@
 // Signup pure helpers — extracted from signupHandler for testability.
 import { errorResponse } from '../../utils/errors.js';
+import { setAuthCookies } from '../cookies.js';
 
 export async function associateUserWithAuth(db, existingUser, authUserId) {
   if (!existingUser) return null;
@@ -65,11 +66,9 @@ export async function createBusinessAndMember(db, businessName, userId, fullName
   return { organizationId, role, organizations };
 }
 
-export function setAuthCookie(c, token) {
-  if (token) {
-    const cookieOpts = `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 86400}`;
-    // Local token: use short token (before first .) for cookie, same as BA did
-    const shortToken = token.split('.')[0];
-    c.header('Set-Cookie', `chitragupta_token=${shortToken}; ${cookieOpts}`);
-  }
+export function setAuthCookie(c, token, refreshToken) {
+  // The token is opaque base64url — it must be written whole. Truncating it
+  // at the first '.' (a leftover from the JWT days) issued a cookie the
+  // middleware could not resolve (KAN-123).
+  setAuthCookies(c, token, refreshToken);
 }

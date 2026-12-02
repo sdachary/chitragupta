@@ -13,8 +13,7 @@ import { z } from 'zod'
  *   RESEND_API_KEY                  - Transactional email (Resend). No-op when missing.
  *   ADMIN_EMAILS                    - Comma-separated list of admin email addresses
  *   CRON_SECRET                     - Secret for cron webhook validation (X-Cron-Secret header)
- *   ORADB_URL                       - Better-Auth/oradb fallback URL
- * 
+ *
  * Browser-exposed (NEXT_PUBLIC_ prefixed, same values as above):
  *   NEXT_PUBLIC_APP_NAME
  *   NEXT_PUBLIC_CHITRAGUPTA_API_URL
@@ -31,7 +30,6 @@ const EnvSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   ADMIN_EMAILS: z.string().optional(),
   CRON_SECRET: z.string().optional(),
-  ORADB_URL: z.string().optional(),
 
   // Browser-exposed vars — must have same values as non-prefixed counterparts
   NEXT_PUBLIC_APP_NAME: z.string().default('chitragupta'),

@@ -1,8 +1,8 @@
 # Chitragupta Design Contract
 
 _The source of truth for how Chitragupta looks and speaks. Follow it in every pass.
-Live values live in `src/css/design-tokens.css` and `src/css/components.css` — update those first,
-then this doc if the identity changes._
+Live values live in `app/globals.css` — update that first, then this doc if the
+identity changes._
 
 ## 1. Concept: "Orange Ledger"
 

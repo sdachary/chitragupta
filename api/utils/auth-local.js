@@ -7,10 +7,19 @@
 // path that used to live here (createLocalToken/verifyLocalToken, secret
 // hardcoded in source) was never wired up — login issued an opaque token that
 // the JWT verifier rejected, so every authenticated request 401'd (KAN-123).
+//
+// Each session carries two tokens: the access token (7 days, the `chitragupta_token`
+// cookie) and the refresh token (30 days, the `chitragupta_refresh` cookie). Only
+// their SHA-256 hashes are stored. Refreshing rotates both, so a refresh token
+// is good for exactly one use (KAN-124).
+
+import { sendEmail } from './email.js';
 
 const APP = 'chitragupta';
-const SESSION_EXPIRY = 7 * 86400; // 7 days
+const SESSION_EXPIRY = 7 * 86400; // access token: 7 days
+const REFRESH_EXPIRY = 30 * 86400; // refresh token: 30 days
 const COOKIE_NAME = 'chitragupta_token';
+const REFRESH_COOKIE_NAME = 'chitragupta_refresh';
 
 const enc = new TextEncoder();
 const nowIso = () => new Date().toISOString();
@@ -69,19 +78,51 @@ export function cookieName() {
   return COOKIE_NAME;
 }
 
+export function refreshCookieName() {
+  return REFRESH_COOKIE_NAME;
+}
+
+export function sessionCookie(token, maxAgeSeconds = SESSION_EXPIRY) {
+  return `${COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+export function refreshCookie(token, maxAgeSeconds = REFRESH_EXPIRY) {
+  return `${REFRESH_COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+export function clearedCookies() {
+  return [
+    `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
+    `${REFRESH_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
+  ];
+}
+
 export function setSessionCookie(headers, token, maxAgeSeconds = SESSION_EXPIRY) {
-  headers.append('Set-Cookie', `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`);
+  headers.append('Set-Cookie', sessionCookie(token, maxAgeSeconds));
+}
+
+export function setRefreshCookie(headers, token, maxAgeSeconds = REFRESH_EXPIRY) {
+  headers.append('Set-Cookie', refreshCookie(token, maxAgeSeconds));
 }
 
 export function clearSessionCookie(headers) {
-  headers.append('Set-Cookie', `${cookieName()}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
+  for (const cookie of clearedCookies()) headers.append('Set-Cookie', cookie);
 }
 
 export function readSessionCookie(request) {
-  const raw = request.headers.get('Cookie') || '';
-  const name = `${cookieName()}=`;
-  const found = raw.split(';').map((x) => x.trim()).find((x) => x.startsWith(name));
-  return found ? found.slice(name.length) : null;
+  return readCookie(request, cookieName());
+}
+
+export function readRefreshCookie(request) {
+  return readCookie(request, refreshCookieName());
+}
+
+function readCookie(request, name) {
+  // Accepts a Request or a raw Cookie header string.
+  const raw = typeof request === 'string' ? request : (request?.headers?.get('Cookie') || '');
+  const prefix = `${name}=`;
+  const found = raw.split(';').map((x) => x.trim()).find((x) => x.startsWith(prefix));
+  return found ? found.slice(prefix.length) : null;
 }
 
 // Supabase queries using service role
@@ -177,18 +218,31 @@ export async function createUser(env, { email, name, password, dateOfBirth }) {
 
 export async function createSession(env, userId) {
   const token = newToken();
+  const refreshToken = newToken();
   const created = nowIso();
   const expires = new Date(Date.now() + SESSION_EXPIRY * 1000).toISOString();
+  const refreshExpires = new Date(Date.now() + REFRESH_EXPIRY * 1000).toISOString();
 
   // No `id`: sessions.id is a uuid with a gen_random_uuid() default. Posting a
   // base64 string there failed with 22P02 and left the table empty (KAN-123).
   const res = await pgQuery(env, 'sessions', {
     method: 'POST',
-    body: { user_id: userId, token_hash: await hash(token), created_at: created, expires_at: expires },
+    body: {
+      user_id: userId,
+      token_hash: await hash(token),
+      refresh_token_hash: await hash(refreshToken),
+      created_at: created,
+      expires_at: expires,
+      refresh_expires_at: refreshExpires,
+    },
   });
   if (!res.ok) throw new Error(`Failed to create session: ${res.status}`);
 
-  return token;
+  // Opportunistic GC: a small deployment may never run the scheduled job, and
+  // expired sessions must not pile up (KAN-124).
+  await gcExpiredSessions(env);
+
+  return { token, refreshToken };
 }
 
 export async function getSession(env, token) {
@@ -207,6 +261,51 @@ export async function deleteSession(env, token) {
     method: 'DELETE',
     params: { 'token_hash': `eq.${await hash(token)}` }
   });
+}
+
+export async function deleteSessionByRefreshToken(env, refreshToken) {
+  if (!refreshToken) return;
+  await pgQuery(env, 'sessions', {
+    method: 'DELETE',
+    params: { 'refresh_token_hash': `eq.${await hash(refreshToken)}` }
+  });
+}
+
+// Rotates a refresh token: the old session row is deleted and a new one is
+// minted, so a refresh token is good for exactly one use (KAN-124).
+export async function rotateSession(env, refreshToken) {
+  if (!refreshToken) return null;
+  const tokenHash = await hash(refreshToken);
+  const row = await pgQuery(env, 'sessions', {
+    params: {
+      'refresh_token_hash': `eq.${tokenHash}`,
+      'refresh_expires_at': `gt.${nowIso()}`,
+      'limit': '1',
+    },
+    single: true
+  });
+  if (!row.ok || !row.data) return null;
+
+  // Delete first: a replayed refresh token finds no row and is refused.
+  await deleteSessionByRefreshToken(env, refreshToken);
+  const session = await createSession(env, row.data.user_id);
+  return { ...session, userId: row.data.user_id };
+}
+
+// Session GC (KAN-124): expired access sessions and expired refresh windows
+// are removed. Called when a session is created and from the scheduled jobs.
+export async function gcExpiredSessions(env) {
+  const now = nowIso();
+  try {
+    await pgQuery(env, 'sessions', {
+      method: 'DELETE',
+      params: {
+        or: `(expires_at.lt.${now},refresh_expires_at.lt.${now})`,
+      },
+    });
+  } catch (e) {
+    console.error('[gcExpiredSessions]', e?.message || e);
+  }
 }
 
 export async function issueMagicLink(env, email, purpose = 'verify', ttlMs = 10 * 60 * 1000) {
@@ -260,305 +359,88 @@ export async function verifyAuth(request, env) {
   return { id: user.data.id, sub: user.data.id, email: user.data.email, name: user.data.name };
 }
 
-export async function handleAuth(request, env) {
-  const url = new URL(request.url);
-  const path = url.pathname.replace('/api/auth', '');
-  const method = request.method;
-  const origin = env.APP_URL || 'https://chitragupta.vayalabs.in';
-  
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Credentials': 'true',
-    Vary: 'Origin',
-  };
-  
-  function j(body, status = 200, extra = {}) {
-    return new Response(JSON.stringify(body), {
-      status,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extra }
-    });
+// ---------------------------------------------------------------------------
+// Email delivery (KAN-124)
+//
+// The magic-link tokens were issued but never sent: a sign-up or a password
+// reset produced a token nobody received. Resend is configured in production
+// (RESEND_API_KEY); without it the mail is skipped and logged, not sent.
+// ---------------------------------------------------------------------------
+
+// The greeting is the only untrusted value in the HTML body, so strip the
+// characters that could open a tag or an entity.
+function plainText(value) {
+  return String(value ?? '').replace(/[<>&"']/g, '').trim();
+}
+
+export function appUrl(env) {
+  return env.APP_URL || 'https://chitragupta.vayalabs.in';
+}
+
+export async function sendVerificationEmail(env, user) {
+  const token = await issueMagicLink(env, user.email, 'verify');
+  const link = `${appUrl(env)}/auth/verify-email?token=${encodeURIComponent(token)}`;
+  const greeting = plainText(user.name) ? `Hi ${plainText(user.name)},` : 'Hi,';
+  return sendEmail(env, {
+    to: user.email,
+    subject: 'Verify your Chitragupta email address',
+    html: `<p>${greeting}</p>
+<p>Welcome to Chitragupta. Confirm this email address to finish setting up your account:</p>
+<p><a href="${link}">Verify my email</a></p>
+<p>The link expires in 10 minutes. If you did not create an account, ignore this email.</p>`,
+    text: `Welcome to Chitragupta. Verify your email address: ${link} (expires in 10 minutes).`,
+  });
+}
+
+export async function sendPasswordResetEmail(env, email, name) {
+  const token = await issueMagicLink(env, email, 'reset');
+  const link = `${appUrl(env)}/auth/reset-password?token=${encodeURIComponent(token)}`;
+  const greeting = plainText(name) ? `Hi ${plainText(name)},` : 'Hi,';
+  return sendEmail(env, {
+    to: email,
+    subject: 'Reset your Chitragupta password',
+    html: `<p>${greeting}</p>
+<p>Use the link below to choose a new password:</p>
+<p><a href="${link}">Reset my password</a></p>
+<p>The link expires in 10 minutes. If you did not ask for this, ignore this email.</p>`,
+    text: `Reset your Chitragupta password: ${link} (expires in 10 minutes).`,
+  });
+}
+
+// Redeems a verification token: marks the address verified so the
+// ADMIN_EMAILS allow-list (which counts only verified addresses) can match.
+export async function redeemVerificationToken(env, token) {
+  if (!token) return false;
+  const email = await verifyMagicLink(env, token, 'verify');
+  if (!email) return false;
+
+  const user = await getUserByEmail(env, email);
+  if (!user.ok || !user.data) return false;
+
+  const res = await pgQuery(env, 'users', {
+    method: 'PATCH',
+    body: { email_verified: true, email_verified_at: nowIso(), updated_at: nowIso() },
+    params: { 'id': `eq.${user.data.id}` },
+  });
+  return res.ok;
+}
+
+// Completes a password reset: the token is single-use (verifyMagicLink claims
+// it), the new hash replaces the old one.
+export async function resetPasswordWithToken(env, token, newPassword) {
+  const email = await verifyMagicLink(env, token, 'reset');
+  const user = email ? await getUserByEmail(env, email) : null;
+  if (!user || !user.ok || !user.data) {
+    return { ok: false, status: 400, message: 'Invalid or expired reset token' };
   }
-  
-  if (method === 'OPTIONS') {
-    return new Response(null, {
-      status: 204,
-      headers: { ...corsHeaders, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' }
-    });
-  }
-  
-  try {
-    // Sign up
-    if (path === '/sign-up' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      if (body.website) return j({ user: null, session: null }); // honeypot
-      if (!body.email || !body.password || !body.fullName) {
-        return j({ message: 'email, password and fullName are required', code: 'VALIDATION_ERROR' }, 400);
-      }
-      
-      // Date of birth check (18+)
-      if (body.dateOfBirth) {
-        const d = new Date(`${body.dateOfBirth}T00:00:00`);
-        if (Number.isNaN(d.getTime())) {
-          return j({ message: 'Invalid date of birth', code: 'VALIDATION_ERROR' }, 400);
-        }
-        const cutoff = new Date();
-        cutoff.setFullYear(cutoff.getFullYear() - 18);
-        if (d > cutoff) {
-          return j({ message: 'You must be 18 or older to create an account.', code: 'VALIDATION_ERROR' }, 400);
-        }
-      }
-      
-      const db = env; // Use env directly for pgQuery
-      
-      // Check if user exists
-      const existing = await getUserByEmail(env, body.email);
-      if (existing.ok && existing.data) {
-        const { data: memberData } = await pgQuery(env, 'workspace_members', { params: { 'user_id': `eq.${existing.data.id}`, 'limit': '1' } });
-        if (memberData && memberData.length > 0) {
-          return j({ message: 'Email already registered. Please login.', code: 'DUPLICATE_ENTRY' }, 409);
-        }
-      }
-      
-      const result = await createUser(env, { email: body.email, name: body.fullName, password: body.password, dateOfBirth: body.dateOfBirth });
-      if (!result) return j({ message: 'Email already registered. Please login.', code: 'CONFLICT' }, 409);
-      
-      // Handle invite code or business creation
-      let organizationId;
-      let role = 'MEMBER';
-      let organizations = [];
-      
-      if (body.inviteCode) {
-        const { data: invite } = await pgQuery(env, 'workspace_invites', { params: { 'code': `eq.${body.inviteCode}`, 'limit': '1' }, single: true });
-        if (!invite) return j({ message: 'Invalid invite code', code: 'INVALID_INPUT' }, 400);
-        if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
-          return j({ message: 'Invite code expired', code: 'INVALID_INPUT' }, 400);
-        }
-        
-        organizationId = invite.workspace_id;
-        await pgQuery(env, 'workspace_members', {
-          method: 'POST',
-          body: { workspace_id: organizationId, user_id: result.id, member_name: body.fullName, role: invite.role || 'MEMBER', ownership_percentage: invite.role === 'OWNER' ? 100 : 0 }
-        });
-        await pgQuery(env, 'workspace_invites', { method: 'DELETE', params: { 'id': `eq.${invite.id}` } });
-        
-        const { data: allOrgs } = await pgQuery(env, 'workspace_members', { params: { 'user_id': `eq.${result.id}` } });
-        organizations = allOrgs.map(o => ({ id: o.workspace_id, role: o.role }));
-        role = invite.role || 'MEMBER';
-      } else if (body.businessName) {
-        const { data: businessData, error: businessError } = await pgQuery(env, 'workspaces', {
-          method: 'POST',
-          body: { name: body.businessName, owner_id: result.id, status: 'active', subscription_tier: 'FREE' },
-          single: true
-        });
-        if (businessError) throw businessError;
-        
-        organizationId = businessData.id;
-        await pgQuery(env, 'workspace_members', {
-          method: 'POST',
-          body: { workspace_id: businessData.id, user_id: result.id, member_name: body.fullName, role: 'OWNER', ownership_percentage: 100 }
-        });
-        
-        organizations = [{ id: businessData.id, role: 'OWNER' }];
-        role = 'OWNER';
-      } else {
-        return j({ message: 'Business name or invite code required', code: 'INVALID_INPUT' }, 400);
-      }
-      
-      const token = await createSession(env, result.id);
-      const headers = new Headers();
-      setSessionCookie(headers, token);
-      
-      return j({ userId: result.id, organizationId, organizations, role, token, refreshToken: token }, 201, { 'Set-Cookie': headers.get('Set-Cookie') });
-    }
-    
-    // Sign in
-    if (path === '/sign-in' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      if (!body.email || !body.password) {
-        return j({ message: 'Email and password required', code: 'VALIDATION_ERROR' }, 400);
-      }
-      
-      const user = await getUserByEmail(env, body.email);
-      if (!user.ok || !user.data) {
-        return j({ message: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
-      }
-      
-      const cred = await pgQuery(env, 'user_credentials', { params: { 'user_id': `eq.${user.data.id}`, 'limit': '1' }, single: true });
-      if (!cred.ok || !cred.data || !(await verifyPassword(cred.data, body.password))) {
-        return j({ message: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
-      }
-      
-      const { data: memberData } = await pgQuery(env, 'workspace_members', { params: { 'user_id': `eq.${user.data.id}` } });
-      if (!memberData || memberData.length === 0) {
-        return j({ message: 'User has no organization access', code: 'UNAUTHORIZED' }, 401);
-      }
-      
-      const organizations = memberData.map(m => ({ id: m.workspace_id, role: m.role }));
-      const defaultOrg = organizations[0];
-      
-      const token = await createSession(env, user.data.id);
-      const headers = new Headers();
-      setSessionCookie(headers, token);
-      
-      // Audit login
-      await pgQuery(env, 'audit_logs', {
-        method: 'POST',
-        body: { workspace_id: defaultOrg.id, user_id: user.data.id, action: 'login', entity_type: 'user', entity_id: user.data.id, ip_address: request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For'), user_agent: request.headers.get('User-Agent') }
-      }).catch(() => {});
-      
-      return j({
-        userId: user.data.id,
-        authUserId: user.data.id,
-        organizationId: defaultOrg.id,
-        organizations,
-        role: defaultOrg.role,
-        token,
-        refreshToken: token,
-        user: { id: user.data.id, email: user.data.email, name: user.data.name, app: APP }
-      }, 200, { 'Set-Cookie': headers.get('Set-Cookie') });
-    }
-    
-    // Refresh
-    if (path === '/refresh' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const { refreshToken } = body;
-      if (!refreshToken) return j({ message: 'Refresh token required', code: 'INVALID_INPUT' }, 400);
-      
-      const session = await getSession(env, refreshToken);
-      if (!session) return j({ message: 'Invalid or expired session', code: 'UNAUTHORIZED' }, 401);
-      
-      const user = await getUserById(env, session.userId);
-      if (!user.ok || !user.data) return j({ message: 'User not found', code: 'UNAUTHORIZED' }, 401);
-      
-      const { data: memberData } = await pgQuery(env, 'workspace_members', { params: { 'user_id': `eq.${user.data.id}` } });
-      if (!memberData || memberData.length === 0) return j({ message: 'No organization access', code: 'UNAUTHORIZED' }, 401);
-      
-      const newToken = await createSession(env, user.data.id);
-      
-      return j({
-        token: newToken,
-        refreshToken: newToken,
-        userId: user.data.id,
-        organizationId: memberData[0].workspace_id,
-      });
-    }
-    
-    // Session
-    if (path === '/verify' && method === 'GET') {
-      const cookieToken = readSessionCookie(request);
-      const session = await getSession(env, cookieToken);
-      if (!session) return j({ valid: false, user: null, app: APP });
-      
-      const user = await getUserById(env, session.userId);
-      return j({ valid: true, user: user.data, app: APP });
-    }
-    
-    // Sign out
-    if (path === '/sign-out' && method === 'POST') {
-      await deleteSession(env, readSessionCookie(request));
-      const headers = new Headers();
-      clearSessionCookie(headers);
-      return j({ success: true }, 200, { 'Set-Cookie': headers.get('Set-Cookie') });
-    }
-    
-    // Forgot password
-    if (path === '/forget-password' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      if (body.website) return j({ success: true, message: 'Recovery email sent if account exists' }); // honeypot
-      const user = await getUserByEmail(env, body.email || '');
-      if (user.ok && user.data) {
-        const token = await issueMagicLink(env, user.data.email, 'reset');
-        // TODO: Send reset email
-      }
-      return j({ success: true, message: 'Recovery email sent if account exists' });
-    }
-    
-    // Reset password
-    if (path === '/reset-password' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      if (!body.token || !body.newPassword) return j({ message: 'token and newPassword required', code: 'INVALID_INPUT' }, 400);
-      
-      const email = await verifyMagicLink(env, body.token, 'reset');
-      const user = email ? await getUserByEmail(env, email) : null;
-      if (!user || !user.ok || !user.data) return j({ message: 'Invalid or expired reset token', code: 'INVALID_TOKEN' }, 400);
-      
-      const pw = await hashPassword(body.newPassword);
-      await pgQuery(env, 'user_credentials', {
-        method: 'PATCH',
-        body: { password_hash: pw.hash, salt: pw.salt, iterations: pw.iterations, updated_at: nowIso() },
-        params: { 'user_id': `eq.${user.data.id}` }
-      });
-      
-      return j({ success: true, message: 'Password updated.' });
-    }
-    
-    // Magic link request
-    if (path === '/magic-link/request' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const user = await getUserByEmail(env, body.email || '');
-      if (user.ok && user.data) {
-        const token = await issueMagicLink(env, user.data.email, 'login');
-        // TODO: Send magic link email
-      }
-      return j({ status: true });
-    }
-    
-    // Magic link verify
-    if (path === '/magic-link/verify' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const token = body?.token;
-      const email = token ? await verifyMagicLink(env, token, 'login') : null;
-      const user = email ? await getUserByEmail(env, email) : null;
-      if (!user.ok || !user.data) return j({ status: false, message: 'Invalid or expired token' }, 400);
-      
-      const sessionToken = await createSession(env, user.data.id);
-      const h = new Headers();
-      setSessionCookie(h, sessionToken);
-      return j({ status: true, user: user.data }, 200, { 'Set-Cookie': h.get('Set-Cookie') });
-    }
-    
-    // GET must never consume a single-use token
-    if (path === '/magic-link/verify' && method === 'GET') {
-      return j({ error: 'USE_POST', message: 'Magic link verification requires POST. GET is refused so link prefetch cannot consume the token.' }, 405);
-    }
-    
-    // Verify email
-    if (path === '/verify-email' && method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const email = body?.token ? await verifyMagicLink(env, body.token, 'verify') : null;
-      if (!email) return j({ status: false, message: 'Invalid or expired token' }, 400);
-      
-      const user = await getUserByEmail(env, email);
-      if (user.ok && user.data) {
-        await pgQuery(env, 'users', {
-          method: 'PATCH',
-          body: { email_verified: true, email_verified_at: nowIso(), updated_at: nowIso() },
-          params: { 'id': `eq.${user.data.id}` }
-        });
-      }
-      
-      return j({ status: true });
-    }
-    
-    if (path === '/verify-email' && method === 'GET') {
-      return j({ error: 'USE_POST', message: 'Email verification requires POST. GET is refused so link prefetch cannot consume the token.' }, 405);
-    }
-    
-    // Send verification
-    if (path === '/send-verification' && method === 'POST') {
-      const session = await getSession(env, readSessionCookie(request));
-      const user = session ? await getUserById(env, session.userId) : null;
-      if (!user.ok || !user.data) return j({ error: 'UNAUTHORIZED' }, 401);
-      
-      const vt = await issueMagicLink(env, user.data.email, 'verify');
-      // TODO: Send verification email
-      
-      return j({ status: true });
-    }
-    
-    return j({ error: 'NOT_FOUND', path }, 404);
-  } catch (err) {
-    console.error('[auth-local]', err);
-    return j({ error: 'INTERNAL_ERROR', message: err.message }, 500);
-  }
+
+  const pw = await hashPassword(newPassword);
+  const res = await pgQuery(env, 'user_credentials', {
+    method: 'PATCH',
+    body: { password_hash: pw.hash, salt: pw.salt, iterations: pw.iterations, updated_at: nowIso() },
+    params: { 'user_id': `eq.${user.data.id}` },
+  });
+  if (!res.ok) return { ok: false, status: 500, message: 'Failed to update the password' };
+
+  return { ok: true, status: 200, message: 'Password updated.' };
 }

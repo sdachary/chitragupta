@@ -38,6 +38,25 @@ function syncToken(localSession: LocalSession | null | undefined) {
   cachedToken = localSessionToken(localSession)
 }
 
+// The refresh token lives in the HttpOnly chitragupta_refresh cookie, so the
+// browser posts it automatically. The server rotates the pair and swaps both
+// cookies (KAN-124).
+async function refreshSession(): Promise<boolean> {
+  try {
+    const res = await fetch(`${window.location.origin}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    if (!res.ok) return false
+    const data = await res.json()
+    if (data?.token) syncToken({ access_token: data.token })
+    return Boolean(data?.token)
+  } catch {
+    return false
+  }
+}
+
 // Lazy Supabase client - only creates real client on first access
 function createLazyClient() {
   let realClient: ReturnType<typeof createBrowserClient> | null = null
@@ -83,7 +102,12 @@ function createLazyClient() {
   const localAuth = {
     getUser: async () => {
       try {
-        const res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+        let res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+        // The access session expired but the refresh token is still valid:
+        // rotate it silently and retry once.
+        if (res.status === 401 && (await refreshSession())) {
+          res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+        }
         if (!res.ok) return { data: { user: null }, error: { message: 'Invalid token' } }
         const data = await res.json()
         if (!data.valid) return { data: { user: null }, error: { message: 'Invalid token' } }
@@ -95,7 +119,10 @@ function createLazyClient() {
     },
     getSession: async () => {
       try {
-        const res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+        let res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+        if (res.status === 401 && (await refreshSession())) {
+          res = await fetch(`${window.location.origin}/api/auth/verify`, { headers: authHeaders() })
+        }
         if (!res.ok) return { data: { session: null }, error: { message: 'Invalid token' } }
         const data = await res.json()
         if (!data.valid) return { data: { session: null }, error: { message: 'Invalid token' } }
@@ -154,13 +181,15 @@ function createLazyClient() {
     },
     resetPasswordForEmail: async (email: string, opts?: { redirectTo?: string }) => {
       try {
-        const res = await fetch(`${window.location.origin}/api/auth/forget-password`, {
+        // The route is /api/auth/recover — /api/auth/forget-password does not exist.
+        const res = await fetch(`${window.location.origin}/api/auth/recover`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, redirectTo: opts?.redirectTo })
         })
-        const data = await res.json()
-        return { error: data.message ? { message: data.message } : null }
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) return { error: { message: data.message || data.error?.message || 'Failed to send the reset email' } }
+        return { error: null }
       } catch (error) {
         return { error: { message: String(error) } }
       }

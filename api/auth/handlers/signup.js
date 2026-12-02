@@ -5,7 +5,8 @@ import { SignupSchema } from '../../utils/schemas.js';
 import {
   localSignUp,
   isAdultDob,
-} from './better-auth.js';
+} from './local-auth.js';
+import { sendVerificationEmail } from '../../utils/auth-local.js';
 import {
   associateUserWithAuth,
   createUserRecord,
@@ -81,9 +82,15 @@ export async function signupHandler(c) {
     }
 
     const token = baRes.data?.token || null;
-    const refreshToken = baRes.data?.token || null;
+    const refreshToken = baRes.data?.refreshToken || null;
 
-    setAuthCookie(c, token);
+    setAuthCookie(c, token, refreshToken);
+
+    // Send the verification mail — the token used to be issued and never
+    // delivered, so nobody could ever confirm an address (KAN-124).
+    await sendVerificationEmail(c.env, { email, name: fullName }).catch((e) => {
+      console.error('[signup] verification email failed:', e?.message || e);
+    });
 
     return c.json({
       userId: existingUser.id,
@@ -92,6 +99,7 @@ export async function signupHandler(c) {
       role,
       token,
       refreshToken,
+      verificationEmailSent: true,
     }, 201);
   } catch (e) {
     if (e instanceof z.ZodError) return validationErrorResponse(c, e.issues);

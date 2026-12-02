@@ -3,14 +3,18 @@ import { createClient } from '@/lib/supabase/client'
 /**
  * Bepara's tenant key.
  *
- * The session user id is a Better Auth nanoid — 32 characters of text. Every
- * tenant column in the database is a uuid. They are not interchangeable: there
- * is no text = uuid operator in Postgres, so filtering `.eq('merchant_id',
- * session.user.id)` compares a uuid column to text and matches nothing. That
- * silently returns an empty dashboard rather than raising an error.
+ * The session user id is `users.id` — a uuid. The Better-Auth nanoid it used
+ * to be (a 32-character text id) is gone since 2026-12-01: local auth issues
+ * the same uuid as `users.id`, and `auth_user_id` holds that uuid, so the RLS
+ * policies on merchant_profile match the session user.
  *
- * `auth_user_id` holds the nanoid and is what the RLS policies on
- * merchant_profile match, so a merchant can always read their own row.
+ * KNOWN GAP (KAN-125): the 2026-11-29 fold moved the tenant key to
+ * `workspace_id` in the chitragupta schema and left `merchant_profile` behind
+ * in the `bepara` schema. The browser client is pinned to the `chitragupta`
+ * schema, so this lookup 404s, and the anon role has no grant on the
+ * consolidated tables either — the dashboard, onboarding wizard and
+ * subscription page read nothing. Fixing that needs a service-role API, not a
+ * different filter.
  */
 export async function getMerchantId(): Promise<string | null> {
   const supabase = createClient()

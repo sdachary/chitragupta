@@ -58,7 +58,9 @@ find $BACKUP_DIR -name "*.sql" -mtime +7 -delete
 
 ## 2. KV Data Backup
 
-KV namespaces store EdDSA public keys and cached reports.
+KV namespaces store cached reports and rate-limit counters. The retired
+`AUTH_KEYS` namespace held Better-Auth EdDSA public keys — sessions are
+DB-backed now, so it holds nothing that matters.
 
 ### AUTH_KEYS (Authentication Keys)
 ```bash

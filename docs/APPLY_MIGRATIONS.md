@@ -18,7 +18,7 @@ Backup taken immediately before: `oradb:/var/backups/postgres/pre-tiermig-202610
 | --- | --- | --- |
 | Bepara `trial_end` default | `(now() + '7 days')` | `(now() + '14 days')` |
 | Bepara invoice cap window | calendar month | trial window during a trial |
-| Bepara tenant keys | 14 columns of `text` | `uuid`, with `auth_user_id` holding the Better Auth nanoid |
+| Bepara tenant keys | 14 columns of `text` | `uuid`, with `auth_user_id` holding the local user id (same uuid as `users.id`) |
 | Bepara policies on RLS tables | 45 | 53 |
 | Bepara admin RPCs reachable by `PUBLIC` | 3 | 0 |
 | Chitragupta `businesses.trial_end` | column absent | present, 5 orgs populated |

@@ -87,7 +87,7 @@ npm run check   # lint + test + build
 - **Frontend**: Next.js 16 (App Router, React 18, TypeScript)
 - **Backend**: Hono on Cloudflare Pages Functions (Edge runtime)
 - **Database**: Supabase Postgres (`chitragupta` schema, RLS enforced)
-- **Auth**: Better-Auth (shared origin `api.vayalabs.in` → cookies → Hono middleware)
+- **Auth**: Local DB-backed sessions (`chitragupta.sessions` → HttpOnly cookies → Hono middleware)
 - **Deploy**: Cloudflare Pages (auto on push), Functions advanced mode
 
 ## 📖 Documentation
@@ -107,7 +107,7 @@ npm run check   # lint + test + build
 ## 🔐 Security & Compliance
 
 - **TLS 1.3** everywhere, **AES-256** at rest (hosted DB)
-- **Better-Auth** with PKCE, EdDSA JWT (Ed25519), rotating keys
+- **Opaque session tokens** stored hashed in `chitragupta.sessions` — revocable, rotated refresh tokens, no signing secret
 - **RLS** on every table — org-scoped data isolation
 - **Rate limiting** on auth/API endpoints
 - **CSP headers**, no hardcoded secrets client-side
