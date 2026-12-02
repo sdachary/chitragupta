@@ -2420,14 +2420,6 @@ ALTER TABLE ONLY chitragupta.invoice_sequences
 
 
 --
--- Name: invoices invoices_invoice_number_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
---
-
-ALTER TABLE ONLY chitragupta.invoices
-    ADD CONSTRAINT invoices_invoice_number_key UNIQUE (invoice_number);
-
-
---
 -- Name: invoices invoices_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -3581,6 +3573,20 @@ CREATE INDEX idx_workspace_members_user_id ON chitragupta.workspace_members USIN
 --
 
 CREATE INDEX idx_workspacees_owner ON chitragupta.workspaces USING btree (owner_id);
+
+
+--
+-- Name: invoices_workspace_invoice_number_uniq; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE UNIQUE INDEX invoices_workspace_invoice_number_uniq ON chitragupta.invoices USING btree (workspace_id, invoice_number);
+
+
+--
+-- Name: INDEX invoices_workspace_invoice_number_uniq; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON INDEX chitragupta.invoices_workspace_invoice_number_uniq IS 'An invoice number is unique within a shop, not across the platform. Two shops may each have INV-001; the old global constraint stopped the second shop from saving a bill at all.';
 
 
 --
