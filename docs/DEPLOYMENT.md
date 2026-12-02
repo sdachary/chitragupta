@@ -17,11 +17,18 @@
 # Supabase
 wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY
 
+# Transactional email (verification and password-reset mails)
+wrangler pages secret put RESEND_API_KEY
+
 # Cron (protects /api/v1/cron/generate-reports)
 wrangler pages secret put CRON_SECRET
+
+# Admin allow-list — comma-separated addresses. An address counts only after
+# it has been verified (users.email_verified).
+wrangler pages secret put ADMIN_EMAILS
 ```
 
-> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is local (`api/utils/auth-local.js`). Email goes directly to Resend (`RESEND_API_KEY`) — the shared mail relay was retired 2026-12-01.
+> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is local (`api/utils/auth-local.js`): opaque access + refresh tokens stored hashed in `chitragupta.sessions`, both in HttpOnly cookies. Email goes directly to Resend (`RESEND_API_KEY`) — the shared mail relay was retired 2026-12-01. `ORADB_URL` (the retired Better-Auth fallback) was deleted 2026-12-02.
 
 ### Non-sensitive (set in `wrangler.toml` `[vars]`)
 

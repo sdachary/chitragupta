@@ -149,13 +149,6 @@ export async function pgQuery(env, table, options = {}) {
   catch { return { data: text, status: resp.status, ok: resp.ok }; }
 }
 
-export async function getUserByAuthId(env, authUserId) {
-  return pgQuery(env, 'users', {
-    params: { 'auth_user_id': `eq.${authUserId}`, 'limit': '1' },
-    single: true
-  });
-}
-
 export async function getUserByEmail(env, email) {
   return pgQuery(env, 'users', {
     params: { 'email': `eq.${email}`, 'limit': '1' },
@@ -342,21 +335,6 @@ export async function verifyMagicLink(env, token, purpose = 'verify') {
   if (!claimed.ok) return null;
   
   return row.data.email;
-}
-
-export async function verifyAuth(request, env) {
-  // Authorization header first, then the session cookie.
-  const auth = request.headers.get('Authorization');
-  const token = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : readSessionCookie(request);
-  if (!token) return null;
-
-  const session = await getSession(env, token);
-  if (!session) return null;
-
-  const user = await getUserById(env, session.userId);
-  if (!user.ok || !user.data) return null;
-
-  return { id: user.data.id, sub: user.data.id, email: user.data.email, name: user.data.name };
 }
 
 // ---------------------------------------------------------------------------
