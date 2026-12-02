@@ -317,14 +317,18 @@ export async function batchTransactionsHandler(c) {
 // The e-invoice request must carry the invoice's real number — the old
 // handler invented one (INV-<timestamp>), and an e-invoice with a made-up
 // number cannot be matched to the invoice it claims to be.
+//
+// The error comes back with the answer: a query that names a column the
+// table does not have fails, and a failed lookup must not look like "this
+// invoice has no number" (the lesson of KAN-132).
 async function findInvoiceForTransaction(db, orgId, txnId) {
-  const { data } = await db
+  const { data, error } = await db
     .from('invoices')
-    .select('id, invoice_number, invoice_date, customer_name, items, total')
+    .select('id, invoice_number, created_at, customer_name, items, total')
     .eq('workspace_id', orgId)
     .contains('transaction_ids', [txnId])
     .limit(1);
-  return data?.[0] || null;
+  return { invoice: data?.[0] || null, error };
 }
 
 // The portal's answer, or the reason it did not give one.
@@ -350,7 +354,8 @@ export async function createEInvoiceHandler(c) {
     const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!transaction) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
-    const invoice = await findInvoiceForTransaction(db, orgId, txnId);
+    const { invoice, error: invoiceError } = await findInvoiceForTransaction(db, orgId, txnId);
+    if (invoiceError) return errorResponse(c, 'INTERNAL_ERROR', { message: invoiceError.message });
 
     // One request row per invoice. A retry updates it.
     const { data: existing } = await db
@@ -377,7 +382,9 @@ export async function createEInvoiceHandler(c) {
       transaction_id: txnId,
       workspace_id: orgId,
       invoice_number: body.invoice_number || invoice?.invoice_number || null,
-      invoice_date: body.invoice_date || invoice?.invoice_date || new Date().toISOString().split('T')[0],
+      // The bill has no invoice_date column; the date it was created is the
+      // invoice's date.
+      invoice_date: body.invoice_date || invoice?.created_at?.slice(0, 10) || transaction.created_at?.slice(0, 10) || new Date().toISOString().split('T')[0],
       buyer_gstin: body.buyer_gstin ?? transaction.customer_gstin ?? null,
       buyer_name: body.buyer_name || invoice?.customer_name || transaction.customer_name || null,
       buyer_address: body.buyer_address || null,

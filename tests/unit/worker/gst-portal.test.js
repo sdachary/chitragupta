@@ -44,9 +44,11 @@ const ctx = (body = {}, params = {}, handlerEnv = env) => ({
 let requests;
 let rows;
 let portal;
+let invoiceLookupFails;
 
 beforeEach(() => {
   requests = [];
+  invoiceLookupFails = null;
   rows = {
     transactions: [{ id: 'txn-1', workspace_id: 'org-1', type: 'income', amount: 500, customer_name: 'Acme Ltd', irn: null }],
     invoices: [{ id: 'inv-1', invoice_number: 'BPR-2026-000001', invoice_date: '2026-12-03', customer_name: 'Acme Ltd', items: [], total: 500 }],
@@ -87,7 +89,10 @@ beforeEach(() => {
       return json(rows.transactions[0]);
     }
     if (url.includes('/rest/v1/transactions')) return json(rows.transactions[0]);
-    if (url.includes('/rest/v1/invoices')) return json(rows.invoices);
+    if (url.includes('/rest/v1/invoices')) {
+      if (invoiceLookupFails) return errorJson('PGRST204', invoiceLookupFails);
+      return json(rows.invoices);
+    }
     if (url.includes('/rest/v1/einvoices') && method === 'POST') {
       const row = { id: 'ei-1', status: 'requested', attempts: 1, ...body };
       rows.einvoices.push(row);
@@ -157,6 +162,18 @@ describe('asking for an IRN (KAN-131)', () => {
 
     expect(res.body.invoice_number).toBe('BPR-2026-000001');
     expect(res.body.invoice_number).not.toMatch(/^INV-\d+$/);
+  });
+
+  it('reports a failed lookup instead of pretending the invoice has no number', async () => {
+    // The lookup names columns the table may not have. A failed query must be
+    // an error, not a silent null that reads as "this invoice has no number"
+    // (the lesson of KAN-132).
+    invoiceLookupFails = "Could not find the 'invoice_date' column of 'invoices' in the schema cache";
+
+    const res = await createEInvoiceHandler(ctx({}, { txn_id: 'txn-1' }));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toContain('invoice_date');
   });
 
   it('stores the IRN, the ack and the QR, and puts the IRN on the ledger row', async () => {
