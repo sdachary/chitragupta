@@ -8,6 +8,53 @@ import { toPaise } from '../../utils/crypto.js';
 import { updateDynamicOwnership } from '../../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
 
+// The stock movements a purchase implies (KAN-130).
+//
+// A line that names a stock item explicitly is used as it is. A line with
+// only a name is matched against the shop's stock items, and only when the
+// match is unique — two rows called "Shirt" are ambiguous, and moving the
+// wrong one is worse than moving none.
+//
+// ponytail: name matching cannot tell "Shirt" from "shirt" and skips an
+// ambiguous name. Replace it with a stock picker on the purchase page (the
+// billing page has one) when that flow is next touched.
+async function purchaseStockMovements(orgId, items, transactionId, db) {
+  const unnamed = items.filter((i) => !i.stock_id);
+
+  let byName = new Map();
+  if (unnamed.length > 0) {
+    const { data: stock } = await db.from('stock').select('id, item_name').eq('workspace_id', orgId);
+    const groups = new Map();
+    for (const row of stock || []) {
+      const key = String(row.item_name || '').trim().toLowerCase();
+      if (!key) continue;
+      groups.set(key, [...(groups.get(key) || []), row.id]);
+    }
+    byName = groups;
+  }
+
+  const movements = [];
+  for (const item of items) {
+    let stockId = item.stock_id || null;
+    if (!stockId) {
+      const key = String(item.item_name || '').trim().toLowerCase();
+      const matches = byName.get(key) || [];
+      if (matches.length !== 1) continue; // no match, or an ambiguous one
+      stockId = matches[0];
+    }
+    movements.push({
+      stock_id: stockId,
+      variant_id: item.variant_id || null,
+      batch_id: item.batch_id || null,
+      quantity_delta: Number(item.quantity),
+      unit_cost_paise: item.purchase_price != null ? Math.round(item.purchase_price * 100) : null,
+      reason: 'purchase',
+      transaction_id: transactionId,
+    });
+  }
+  return movements;
+}
+
 export async function getTransactionsHandler(c) {
   const orgId = c.get('organizationId');
   const page = parseInt(c.req.query('page') || '1');
@@ -118,6 +165,23 @@ export async function createTransactionHandler(c) {
 
     const { data, error } = await db.from('transactions').insert(txnData).select('*, partner:partner_id(id, member_name), service:service_id(id, name)').single();
     if (error) throw error;
+
+    // A purchase increments the shelf (KAN-130).
+    if (parsed.type === 'expense' && parsed.items?.length) {
+      const movements = await purchaseStockMovements(orgId, parsed.items, data.id, db);
+      if (movements.length > 0) {
+        const { error: moveErr } = await db.rpc('apply_stock_movements', {
+          p_workspace_id: orgId,
+          p_movements: movements,
+        });
+        if (moveErr) {
+          // The purchase is recorded but the shelf did not move: that is a
+          // disagreement between two ledgers, so the purchase is undone.
+          await db.from('transactions').delete().eq('id', data.id);
+          throw new Error(`Could not move the stock for this purchase: ${moveErr.message}`);
+        }
+      }
+    }
 
     await logAudit(c, 'create', 'transaction', data.id, null, txnData);
     if (parsed.type !== 'settlement') {

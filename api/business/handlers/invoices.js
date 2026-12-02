@@ -24,6 +24,9 @@ const LineSchema = z.object({
   total_price: z.number().min(0),
   hsn_code: z.string().max(20).nullish(),
   unit: z.string().max(20).nullish(),
+  // The stock item the line was picked from. Without it the sale cannot move
+  // the shelf (KAN-130); with it, the shelf moves with the bill.
+  stock_id: z.string().uuid().nullish(),
   variant_id: z.string().uuid().nullish(),
   variant_label: z.string().max(120).nullish(),
   batch_id: z.string().uuid().nullish(),
@@ -129,6 +132,39 @@ export async function createInvoiceHandler(c) {
       // ledger entry must not stay behind — it would be a sale with no invoice.
       await db.from('transactions').delete().eq('id', txn.id);
       throw invErr;
+    }
+
+    // The shelf moves with the bill (KAN-130). A line the merchant picked from
+    // the stock list names its item; a line typed free-text does not, and
+    // must not move anything — a sale of something that is not in the stock
+    // list is not a sale of a same-named stock item.
+    //
+    // The movements are applied by the database in one transaction, so either
+    // the whole bill moves the shelf or none of it does. If they fail, the
+    // bill is undone: a bill that did not move the stock is a wrong bill.
+    const movements = body.items
+      .filter((i) => i.stock_id)
+      .map((i) => ({
+        stock_id: i.stock_id,
+        variant_id: i.variant_id || null,
+        batch_id: i.batch_id || null,
+        quantity_delta: -Number(i.quantity),
+        reason: 'sale',
+        invoice_id: invoice.id,
+        transaction_id: txn.id,
+        user_id: c.get('user')?.userId || null,
+      }));
+
+    if (movements.length > 0) {
+      const { error: moveErr } = await db.rpc('apply_stock_movements', {
+        p_workspace_id: orgId,
+        p_movements: movements,
+      });
+      if (moveErr) {
+        await db.from('invoices').delete().eq('id', invoice.id);
+        await db.from('transactions').delete().eq('id', txn.id);
+        throw new Error(`Could not move the stock for this bill: ${moveErr.message}`);
+      }
     }
 
     await logAudit(c, 'create', 'invoice', invoice.id, null, {

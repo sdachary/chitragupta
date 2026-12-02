@@ -128,6 +128,14 @@ export default function PurchasePage() {
         customer_name: selectedParty.name,
         hsn_sac_code: items[0]?.hsn_code || undefined,
         gst_rate: items[0]?.gst_rate || undefined,
+        // The lines, so the purchase can increment the shelf (KAN-130). A line
+        // whose name matches exactly one stock item moves it; an ambiguous or
+        // unknown name moves nothing.
+        items: items.map((i) => ({
+          item_name: i.item_name,
+          quantity: Number(i.quantity),
+          purchase_price: parseFloat(i.purchase_price as string || '0') || 0,
+        })),
       })
 
       const msg = tdsDeducted

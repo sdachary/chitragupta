@@ -133,7 +133,17 @@ export const BaseTransactionSchema = z.object({
   amount_received_by: z.string().nullable().optional(),
   needs_refinement: z.boolean().optional(),
   status: z.enum(['settled', 'pending']).default('settled').optional(),
-  created_at: z.string().optional()
+  created_at: z.string().optional(),
+  // The lines of a purchase. A line that names a stock item increments it
+  // (KAN-130); a line with no stock link moves nothing.
+  items: z.array(z.object({
+    item_name: z.string().min(1).max(160),
+    quantity: z.number().positive(),
+    purchase_price: z.number().min(0).optional(),
+    stock_id: z.guid().nullable().optional(),
+    variant_id: z.guid().nullable().optional(),
+    batch_id: z.guid().nullable().optional(),
+  })).max(200).optional(),
 });
 
 export const TransactionSchema = BaseTransactionSchema.refine(data => {

@@ -283,6 +283,9 @@ export default function BillingPage() {
           total_price: Number(i.total_price) || 0,
           hsn_code: i.hsn_code || null,
           unit: i.unit || null,
+          // The stock item the line was picked from — the bill moves the
+          // shelf with it (KAN-130).
+          stock_id: i.stock_id || null,
           variant_id: i.variant_id || null,
           variant_label: i.variant_label || null,
           batch_id: i.batch_id || null,
