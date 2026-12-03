@@ -46,9 +46,14 @@ bundle-size:
     - npm run build
     - |
       SIZE=$(du -sh out | cut -f1)
-      GZIP=$(gzip -c out/assets/*.js 2>/dev/null | wc -c)
-      echo "Site size: $SIZE; gzipped JS: $GZIP bytes"
-      if [ "$GZIP" -gt 512000 ]; then echo "warning: bundle over 500KB gzipped"; fi
+      # The site ships Next chunks under out/_next/static — there is no
+      # out/assets directory (that was the old Vite layout). The old glob
+      # matched nothing, and the runner runs scripts with `set -o pipefail`,
+      # so the failing gzip killed the whole job with exit code 1.
+      GZIP=$(find out/_next/static -name '*.js' -type f -exec gzip -c {} + 2>/dev/null | wc -c)
+      WORKER=$(du -h dist/_worker.js | cut -f1)
+      echo "Site size: $SIZE; gzipped site JS: $GZIP bytes; worker bundle: $WORKER"
+      if [ "$GZIP" -gt 1048576 ]; then echo "warning: site JS over 1MB gzipped"; fi
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'

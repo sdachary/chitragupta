@@ -81,11 +81,32 @@ function wcagLevel(ratio, threshold = 4.5) {
 // Token extraction from CSS with light/dark mode awareness
 // ============================================================
 
+/** Drop `@media print { … }` blocks before parsing.
+ *  The print stylesheet redefines the same tokens for paper; the parser has
+ *  no notion of media queries, so the print palette would overwrite the
+ *  screen palette and the audit would measure the wrong colours. */
+function stripPrintMedia(css) {
+  const re = /@media\s+print\s*\{/g;
+  let out = css;
+  let m;
+  while ((m = re.exec(out)) !== null) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    for (; i < out.length && depth > 0; i++) {
+      if (out[i] === '{') depth++;
+      else if (out[i] === '}') depth--;
+    }
+    out = out.slice(0, m.index) + out.slice(i);
+    re.lastIndex = m.index;
+  }
+  return out;
+}
+
 function extractTokensFromCss(css, projectName) {
   const darkModeSelectors = {
     vayalabs: ['.on-midnight', '.hero', '.page-hero', '.on-navy'],
     bepara: ['.dark'],
-    chitragupta: ['[data-theme="dark"]'],
+    chitragupta: ['.dark'],
     vishwakarma: ['html.dark'],
   };
 
@@ -163,7 +184,7 @@ const PROJECTS = {
     tokens: {}
   },
   chitragupta: {
-    path: path.join(__dirname, '..', 'src', 'css', 'design-tokens.css'),
+    path: path.join(__dirname, '..', 'app', 'globals.css'),
     tokens: {}
   },
   vishwakarma: {
@@ -245,27 +266,26 @@ const SEMANTIC_PAIRS = {
     light: [
       { text: 'foreground', bg: 'background', threshold: 4.5 },
       { text: 'foreground', bg: 'card', threshold: 4.5 },
-      { text: 'mutedForeground', bg: 'background', threshold: 4.5 },
-      { text: 'mutedForeground', bg: 'card', threshold: 4.5 },
-      { text: 'mutedForeground', bg: 'muted', threshold: 4.5 },
-      { text: 'accent-ink', bg: 'background', threshold: 4.5 },
-      { text: 'accent-on-light', bg: 'background', threshold: 4.5 },
-      { text: 'success', bg: 'background', threshold: 4.5 },
-      { text: 'warning', bg: 'background', threshold: 4.5 },
-      { text: 'error', bg: 'background', threshold: 4.5 },
-      { text: 'info', bg: 'background', threshold: 4.5 },
+      { text: 'muted-foreground', bg: 'background', threshold: 4.5 },
+      { text: 'muted-foreground', bg: 'card', threshold: 4.5 },
+      { text: 'muted-foreground', bg: 'muted', threshold: 4.5 },
+      { text: 'primary-foreground', bg: 'primary', threshold: 4.5 },
+      { text: 'secondary-foreground', bg: 'secondary', threshold: 4.5 },
+      { text: 'accent-foreground', bg: 'accent', threshold: 4.5 },
+      { text: 'destructive', bg: 'background', threshold: 4.5 },
+      { text: 'destructive', bg: 'card', threshold: 4.5 },
     ],
     dark: [
       { text: 'foreground', bg: 'background', threshold: 4.5 },
       { text: 'foreground', bg: 'card', threshold: 4.5 },
-      { text: 'mutedForeground', bg: 'background', threshold: 4.5 },
-      { text: 'mutedForeground', bg: 'card', threshold: 4.5 },
-      { text: 'mutedForeground', bg: 'muted', threshold: 4.5 },
-      { text: 'accent-ink', bg: 'background', threshold: 4.5 },
-      { text: 'success', bg: 'background', threshold: 4.5 },
-      { text: 'warning', bg: 'background', threshold: 4.5 },
-      { text: 'error', bg: 'background', threshold: 4.5 },
-      { text: 'info', bg: 'background', threshold: 4.5 },
+      { text: 'muted-foreground', bg: 'background', threshold: 4.5 },
+      { text: 'muted-foreground', bg: 'card', threshold: 4.5 },
+      { text: 'muted-foreground', bg: 'muted', threshold: 4.5 },
+      { text: 'primary-foreground', bg: 'primary', threshold: 4.5 },
+      { text: 'secondary-foreground', bg: 'secondary', threshold: 4.5 },
+      { text: 'accent-foreground', bg: 'accent', threshold: 4.5 },
+      { text: 'destructive', bg: 'background', threshold: 4.5 },
+      { text: 'destructive', bg: 'card', threshold: 4.5 },
     ]
   },
   vishwakarma: {
@@ -361,7 +381,7 @@ function auditProject(projectName, project, results) {
     return { tested: 0, passed: 0, failed: 0 };
   }
 
-  const css = fs.readFileSync(project.path, 'utf8');
+  const css = stripPrintMedia(fs.readFileSync(project.path, 'utf8'));
   const tokens = extractTokensFromCss(css, projectName);
   project.tokens = tokens;
 

@@ -25,8 +25,10 @@ export function Switch({ checked, onCheckedChange, disabled, ...props }: SwitchP
     >
       <span
         className={cn(
-          'pointer-events-none block h-4 w-4 rounded-full bg-primary-foreground shadow-sm transition-transform',
-          checked ? 'translate-x-[18px]' : 'translate-x-[2px]'
+          'pointer-events-none block h-4 w-4 rounded-full shadow-sm transition-transform',
+          // The knob must read against the track in both states: on the
+          // emerald track it takes the label colour, off it the ink.
+          checked ? 'bg-primary-foreground translate-x-[18px]' : 'bg-foreground translate-x-[2px]'
         )}
       />
     </button>
