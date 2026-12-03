@@ -201,30 +201,56 @@ See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
 
 ## CI/CD Pipeline
 
-```yaml
-# .github/workflows/deploy.yml
-name: Deploy
-on:
-  push:
-    branches: [main]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: npm ci
-      - run: npm test
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: npm ci
-      - run: npm run build
-      - run: npm run deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+**GitLab CI** (`.gitlab-ci.yml`) gates the code — it does not deploy:
+
+| Job | What it does | When |
+|---|---|---|
+| `check` | `npm run lint`, `npm test` (jest + vitest), `npm run build` | every merge request, every push to `main` |
+| `contrast` | the WCAG AA audit of the design tokens (`scripts/contrast-audit.cjs`) | same |
+| `bundle-size` | the size of `out/` and the gzipped site JS | same |
+| `a11y`, `lighthouse`, `visual` | browser audits (axe, Lighthouse, Playwright) | manual, non-blocking |
+| `e2e`, `scale` | Playwright e2e and the load test | manual, needs credentials |
+
+**Cloudflare Pages** deploys automatically from `main` (build command `npm run build`,
+output `out`). There is no deploy job in CI: the old one targeted a mistyped project and
+a `dist/` directory Pages does not use.
+
+**The cron Worker** is deployed by hand — Pages cannot have cron triggers:
+
+```bash
+npm run build:cron && npx wrangler deploy --config workers/cron/wrangler.toml
 ```
+
+### The merge-request flow
+
+Every change goes in as a merge request, not a direct push to `main`:
+
+```sh
+git checkout -b feat/<what>
+# …work; npm run check green…
+git push -o merge_request.create -o merge_request.target=main \
+  -o merge_request.title="<subject>" -o merge_request.description="<body>" \
+  -o merge_request.remove_source_branch origin feat/<what>
+```
+
+There is no GitLab API token in the workspace, so the pipeline cannot be polled and the
+merge is done by pushing the merged result to `main` — GitLab then marks the MR merged:
+
+```sh
+git checkout main && git merge --no-ff feat/<what> -m "Merge branch 'feat/<what>' (MR !N)"
+git push origin main
+```
+
+**Run the checks on node:22 before merging** — that is the Node the CI image uses:
+
+```sh
+nvm install 22 && nvm use 22
+npm run lint && npm test && npm run build
+node scripts/contrast-audit.cjs --fail-on-aa --project=chitragupta
+```
+
+Node 24.9+ can `require(esm)`, so a missing `"type": "module"` hides itself locally and
+fails in CI. The repo is ESM — `package.json` says so.
 
 ---
 
