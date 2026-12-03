@@ -110,8 +110,8 @@
   --card-foreground: oklch(0.97 0.006 95);
   --popover: oklch(0.20 0.008 160);
   --popover-foreground: oklch(0.97 0.006 95);
-  --primary: oklch(0.58 0.12 162);  /* darker for AA white text on dark */
-  --primary-foreground: oklch(0.98 0.003 95);  /* light text on primary */
+  --primary: oklch(0.58 0.12 162);  /* the emerald itself stays light — it is also a text colour on dark surfaces */
+  --primary-foreground: oklch(0.16 0.03 162);  /* deep ink on the emerald: 4.8:1 (near-white was 3.8:1 — under AA) */
   --secondary: oklch(0.24 0.008 160);
   --secondary-foreground: oklch(0.97 0.006 95);
   --muted: oklch(0.23 0.008 160);
@@ -125,7 +125,7 @@
   --sidebar: oklch(0.165 0.008 160);
   --sidebar-foreground: oklch(0.97 0.006 95);
   --sidebar-primary: oklch(0.58 0.12 162);
-  --sidebar-primary-foreground: oklch(0.98 0.003 95);
+  --sidebar-primary-foreground: oklch(0.16 0.03 162);  /* same deep ink as --primary-foreground */
   --sidebar-accent: oklch(0.27 0.016 162);
   --sidebar-accent-foreground: oklch(0.97 0.006 95);
   --sidebar-border: oklch(1 0 0 / 15%);
