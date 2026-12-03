@@ -45,18 +45,48 @@ portal is **not connected**: the e-invoice and e-way bill endpoints record the
 request and say so — they never invent an IRN or an e-way bill number.
 
 The provider itself is code (`api/compliance/gst-portal.js` holds the seam;
-the provider module is registered under the name `GST_PORTAL_PROVIDER` carries),
-and its credentials are secrets:
+the provider module is registered under the name `GST_PORTAL_PROVIDER`
+carries) and its credentials are secrets.
+
+**The official GST API (NIC/IRP)** — the provider that ships with the app
+(`api/compliance/gst-providers/nic.js`). It needs the shop's GSTIN, the app
+key, the password, and the private key of the digital certificate the GST
+portal hands out.
+
+The portal hands out a `.pfx` (PKCS#12) and **no runtime we run in can read
+one** — Node does not either. Turn it into a PEM once, on a machine with
+OpenSSL, and keep the passphrase:
 
 ```bash
-wrangler pages secret put GST_PORTAL_CLIENT_ID
-wrangler pages secret put GST_PORTAL_CLIENT_SECRET
+openssl pkcs12 -in certificate.pfx -nocerts -out key.pem   # stays encrypted
+base64 -w0 key.pem > key.pem.b64
 ```
 
-Which portal to use — the official GST API (GSTIN, client id and a digital
-certificate or an authorised-signatory token) or a commercial aggregator —
-is an owner decision (KAN-131). The credentials live in SOPS
-(`Work/.secrets/sops/`) and in the Pages environment; never in the repo.
+`key.pem` keeps the `.pfx`'s password, which is
+`GST_PORTAL_CERTIFICATE_PASSWORD`.
+
+```bash
+wrangler pages secret put GST_PORTAL_GSTIN
+wrangler pages secret put GST_PORTAL_CLIENT_ID      # the app key
+wrangler pages secret put GST_PORTAL_PASSWORD
+wrangler pages secret put GST_PORTAL_CERTIFICATE_BASE64   # the PEM, base64
+wrangler pages secret put GST_PORTAL_CERTIFICATE_PASSWORD
+```
+
+`GST_PORTAL_BASE_URL` is optional (default `https://api.gst.gov.in`).
+
+To turn it on, set `GST_PORTAL_PROVIDER=nic` in `wrangler.toml` `[vars]`.
+
+**What is verified and what is not.** The auth flow, the signing (a real RSA
+key, verified against its public key), the request envelope, the parsing and
+the retry are covered by tests against a stub. The payload shapes are written
+from the published NIC/IRP API and **have not been run against the live
+portal** — that needs the credentials above. The first live call is what will
+confirm them; the seam keeps the blast radius to one file
+(`api/compliance/gst-providers/nic.js`).
+
+Credentials live in SOPS (`Work/.secrets/sops/`) and in the Pages
+environment; never in the repo.
 
 ### KV Namespaces
 

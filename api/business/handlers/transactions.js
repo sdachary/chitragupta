@@ -341,6 +341,70 @@ function portalFailure(e) {
     message: e?.message || 'The GST portal did not answer.',
     code: e?.code || 'PORTAL_ERROR',
     retryable: e?.retryable !== false,
+    // What the portal said in detail — an OTP challenge carries the action
+    // token the client has to send back.
+    details: e?.details || null,
+  };
+}
+
+// The state code of a GSTIN.
+//
+// The first two digits of a GSTIN are the state code of the registration
+// (29 = Karnataka), which is how the place of supply is known for a
+// B2B invoice — the portal needs it to split the tax into CGST+SGST or
+// IGST.
+const stateCodeOf = (gstin) => {
+  const m = /^(\d{2})[A-Z]{5}/.exec(String(gstin || '').toUpperCase());
+  return m ? m[1] : null;
+};
+
+// What the portal needs to know about this bill: who sells it, who buys it,
+// what is on it.
+//
+// This is the semantic shape — the provider renders it in its own wire
+// format (the official API's IRN schema, an aggregator's JSON), so this
+// handler does not know what a portal looks like.
+async function portalContext(db, orgId, transaction, invoice, body) {
+  const { data: config } = await db
+    .from('workspace_gst_config')
+    .select('gstin, business_name, address, state_code')
+    .eq('workspace_id', orgId)
+    .limit(1);
+
+  const seller = config?.[0] || {};
+  const buyerGstin = body.buyer_gstin || transaction.customer_gstin || null;
+  const buyerState = stateCodeOf(buyerGstin) || seller.state_code || null;
+
+  const lines = Array.isArray(invoice?.items) && invoice.items.length
+    ? invoice.items
+    : Array.isArray(body.items) && body.items.length
+      ? body.items
+      : [];
+
+  return {
+    seller: {
+      gstin: seller.gstin || null,
+      name: seller.business_name || null,
+      address: seller.address || null,
+      state_code: seller.state_code || null,
+    },
+    buyer: {
+      gstin: buyerGstin,
+      name: body.buyer_name || invoice?.customer_name || transaction.customer_name || null,
+      address: body.buyer_address || null,
+      state_code: buyerState,
+      phone: body.customer_phone || transaction.customer_phone || null,
+      email: invoice?.customer_email || null,
+    },
+    // The place of supply is where the buyer is; without a buyer GSTIN it
+    // is the seller's own state.
+    placeOfSupply: buyerState || seller.state_code || null,
+    invoiceNumber: invoice?.invoice_number || body.invoice_number || null,
+    invoiceDate: invoice?.created_at?.slice(0, 10) || transaction.created_at?.slice(0, 10) || null,
+    lines,
+    // The taxable value of the bill, in paise (the project rule), for the
+    // e-way bill's value details.
+    taxableValuePaise: Math.round(Number(invoice?.subtotal_paise ?? invoice?.total_paise ?? 0)),
   };
 }
 
@@ -392,6 +456,12 @@ export async function createEInvoiceHandler(c) {
       total_value: body.total_value ?? invoice?.total ?? transaction.amount,
     };
 
+    // What the portal needs to know about this bill. It is gathered whether
+    // or not a portal is connected, so the context is ready the moment one
+    // is — and so a missing GST config is visible in the error, not in a
+    // silent empty IRN.
+    const context = await portalContext(db, orgId, transaction, invoice, body);
+
     const request = {
       ...fields,
       status: 'requested',
@@ -430,7 +500,14 @@ export async function createEInvoiceHandler(c) {
     }
 
     try {
-      const result = await requestEInvoice(c.env, fields);
+      // A GSTIN with an authorised signatory answers the first call with an
+      // OTP challenge; the client sends the code (and the action token it was
+      // given) back with the request.
+      const result = await requestEInvoice(c.env, {
+        ...context,
+        otp: body.otp || null,
+        action_token: body.action_token || null,
+      });
 
       const { data: updated, error } = await db
         .from('einvoices')
@@ -469,7 +546,7 @@ export async function createEInvoiceHandler(c) {
       return errorResponse(c, 'PORTAL_ERROR', {
         message: failure.message,
         status: 502,
-        details: { retryable: failure.retryable, einvoice_id: row.id, code: failure.code },
+        details: { retryable: failure.retryable, einvoice_id: row.id, code: failure.code, portal: failure.details },
       });
     }
   } catch (e) {
@@ -546,6 +623,9 @@ export async function createEWaybillHandler(c) {
     const { data: transaction } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!transaction) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
 
+    const { invoice, error: invoiceError } = await findInvoiceForTransaction(db, orgId, txnId);
+    if (invoiceError) return errorResponse(c, 'INTERNAL_ERROR', { message: invoiceError.message });
+
     const fields = {
       transaction_id: txnId,
       workspace_id: orgId,
@@ -555,6 +635,9 @@ export async function createEWaybillHandler(c) {
       vehicle_number: body.vehicle_number || null,
       distance_km: body.distance_km || 0,
     };
+
+    // The consignment the portal needs: the goods, the seller, the buyer.
+    const context = await portalContext(db, orgId, transaction, invoice, body);
 
     // A consignment may have several e-way bills (one per vehicle), so the
     // retry reuses an unfinished request for this transaction rather than
@@ -604,7 +687,22 @@ export async function createEWaybillHandler(c) {
     }
 
     try {
-      const result = await requestEWaybill(c.env, fields);
+      const result = await requestEWaybill(c.env, {
+        seller: context.seller,
+        buyer: context.buyer,
+        transaction: {
+          lines: context.lines,
+          taxableValue: Number((context.taxableValuePaise / 100).toFixed(2)),
+        },
+        // The consignment must name the document it travels with.
+        document: { number: context.invoiceNumber, date: context.invoiceDate },
+        vehicle: {
+          transport_mode: fields.transport_mode,
+          vehicle_number: fields.vehicle_number,
+          transporter_name: body.transporter_name || null,
+        },
+        distance: fields.distance_km,
+      });
 
       const { data: updated, error } = await db
         .from('ewaybills')

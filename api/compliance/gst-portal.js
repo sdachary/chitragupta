@@ -15,17 +15,16 @@
 // entry; a second one is another line. Replace it with a switch if the
 // providers ever need to share code.
 
-export class PortalError extends Error {
-  constructor(message, { code = 'PORTAL_ERROR', retryable = false, details = null } = {}) {
-    super(message);
-    this.name = 'PortalError';
-    this.code = code;
-    this.retryable = retryable;
-    this.details = details;
-  }
-}
+import { PortalError } from './portal-error.js';
+import { nicProvider, NIC_PROVIDER_NAME } from './gst-providers/nic.js';
+
+export { PortalError };
 
 const providers = new Map();
+
+// The providers that ship with the app. The deployment chooses one by name
+// (GST_PORTAL_PROVIDER); the official GST API (NIC/IRP) is the default one.
+registerProvider(NIC_PROVIDER_NAME, nicProvider);
 
 /**
  * Register a portal provider under a name — the value of GST_PORTAL_PROVIDER.
