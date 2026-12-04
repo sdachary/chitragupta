@@ -17,6 +17,7 @@ npm run check   # eslint → jest (215 worker) → vitest (5 frontend) → vite+
 | Grants + identity | `node scripts/grants-audit.js` and `tests/unit/worker/kan164-no-anon-fallback.test.js` | the browser roles hold nothing but three reference tables, and the API has **one** database identity: the anon client is deleted, so a missing service key is a configuration error, not a silent downgrade |
 | Build | `npm run build` | vite + worker bundle into `dist/` |
 | Customer erasure | `tests/unit/worker/customer-erasure.test.js` | every table that holds a customer's personal data has to be in the sweep, and the contact fields have to become NULL — a table that quietly drops out of the sweep is the failure nobody notices |
+| GST credentials | `tests/unit/worker/gst-credentials.test.js` | the portal credential is per shop and per GSTIN, encrypted at rest, never sent back, and the **signing certificate is never stored** — the schema has no column for it, so the owner's decision cannot be quietly reversed by a later migration |
 | aislop score | `~/.npm/_npx/91a2954dc9ff87cc/node_modules/.bin/aislop . --format json` | score trend, JSON diagnostics keyed by rule |
 | Audit | `npm audit --omit=dev --audit-level=critical` | monthly is fine; per CI shared workflow |
 

@@ -14,6 +14,7 @@ import {
   requestEInvoice,
   requestEWaybill,
 } from '../../compliance/gst-portal.js';
+import { getPortalCredential } from '../../compliance/gst-credentials.js';
 
 // The stock movements a purchase implies (KAN-130).
 //
@@ -408,6 +409,39 @@ async function portalContext(db, orgId, transaction, invoice, body) {
   };
 }
 
+/**
+ * The GST portal credential this shop files with (KAN-148).
+ *
+ * The credential belongs to a shop and to a GSTIN: the portal ties the GSTIN,
+ * the app key, the password and the signing certificate to one registration.
+ * A shop that has none cannot file, and the deployment's own credential is
+ * for the deployment's own GSTIN - using it for another shop's bill is the
+ * failure KAN-148 exists to stop.
+ */
+async function sellerGstin(db, orgId) {
+  const { data } = await db
+    .from('workspace_gst_config')
+    .select('gstin')
+    .eq('workspace_id', orgId)
+    .limit(1);
+  return data?.[0]?.gstin || null;
+}
+
+/**
+ * The signing certificate, supplied with the filing.
+ *
+ * It is never stored: the owner decided we do not hold a customer's private
+ * signing key. It is used for this one call and written nowhere - not to the
+ * request row, not to the audit log.
+ */
+function withFilingCertificate(body, credential) {
+  return {
+    ...credential,
+    certificate: body.certificate || credential.certificate || null,
+    certificatePassword: body.certificate_password || credential.certificatePassword || null,
+  };
+}
+
 export async function createEInvoiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
@@ -500,11 +534,24 @@ export async function createEInvoiceHandler(c) {
     }
 
     try {
+      // The credential is this shop's, for the GSTIN on this bill. A shop
+      // without one gets a clear answer, not a filing signed with somebody
+      // else's certificate.
+      const credential = await getPortalCredential(db, c.env, orgId, context.seller.gstin);
+      if (!credential) {
+        return errorResponse(c, 'PORTAL_CREDENTIAL_MISSING', {
+          message: context.seller.gstin
+            ? `This shop has no GST portal credential for ${context.seller.gstin}. Add it in settings and ask again.`
+            : 'Set your GSTIN in settings, then add the GST portal credentials for it.',
+        });
+      }
+
       // A GSTIN with an authorised signatory answers the first call with an
       // OTP challenge; the client sends the code (and the action token it was
       // given) back with the request.
       const result = await requestEInvoice(c.env, {
         ...context,
+        credentials: withFilingCertificate(body, credential),
         otp: body.otp || null,
         action_token: body.action_token || null,
       });
@@ -583,7 +630,20 @@ export async function cancelEInvoiceHandler(c) {
     }
 
     try {
-      const result = await cancelEInvoice(c.env, { irn: einvoice.irn, reason });
+      // The same credential the IRN was filed with: this shop's, for this
+      // shop's GSTIN.
+      const credential = await getPortalCredential(db, c.env, orgId, await sellerGstin(db, orgId));
+      if (!credential) {
+        return errorResponse(c, 'PORTAL_CREDENTIAL_MISSING', {
+          message: 'This shop has no GST portal credential. Add it in settings and ask again.',
+        });
+      }
+
+      const result = await cancelEInvoice(c.env, {
+        irn: einvoice.irn,
+        reason,
+        credentials: withFilingCertificate(body, credential),
+      });
 
       const { data: updated, error } = await db
         .from('einvoices')
@@ -687,9 +747,21 @@ export async function createEWaybillHandler(c) {
     }
 
     try {
+      // The e-way bill carries no signature, but it still needs the shop's
+      // own credential: the portal files it under that GSTIN.
+      const credential = await getPortalCredential(db, c.env, orgId, context.seller.gstin);
+      if (!credential) {
+        return errorResponse(c, 'PORTAL_CREDENTIAL_MISSING', {
+          message: context.seller.gstin
+            ? `This shop has no GST portal credential for ${context.seller.gstin}. Add it in settings and ask again.`
+            : 'Set your GSTIN in settings, then add the GST portal credentials for it.',
+        });
+      }
+
       const result = await requestEWaybill(c.env, {
         seller: context.seller,
         buyer: context.buyer,
+        credentials: credential,
         transaction: {
           lines: context.lines,
           taxableValue: Number((context.taxableValuePaise / 100).toFixed(2)),

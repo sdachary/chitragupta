@@ -93,6 +93,15 @@ beforeEach(() => {
       if (invoiceLookupFails) return errorJson('PGRST204', invoiceLookupFails);
       return json(rows.invoices);
     }
+    // The shop's GST config: the seller GSTIN the bill is filed under.
+    if (url.includes('/rest/v1/workspace_gst_config')) {
+      return json([{ gstin: '29ABCDE1234F1Z5', business_name: 'Acme Ltd', address: 'Street 1', state_code: '29' }]);
+    }
+    // The shop has no stored credential of its own here: the deployment's own
+    // credential is used, and only for its own GSTIN (KAN-148).
+    if (url.includes('/rest/v1/workspace_gst_credentials')) {
+      return json(wantsOne ? null : []);
+    }
     if (url.includes('/rest/v1/einvoices') && method === 'POST') {
       const row = { id: 'ei-1', status: 'requested', attempts: 1, ...body };
       rows.einvoices.push(row);
@@ -128,7 +137,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const withPortal = (extra = {}) => ({ ...env, GST_PORTAL_PROVIDER: 'fake', ...extra });
+// The deployment's own credential, for the deployment's own GSTIN (KAN-148).
+const withPortal = (extra = {}) => ({ ...env, GST_PORTAL_PROVIDER: 'fake', GST_PORTAL_GSTIN: '29ABCDE1234F1Z5', ...extra });
 
 describe('the portal seam (KAN-131)', () => {
   it('says there is no portal when none is configured', () => {

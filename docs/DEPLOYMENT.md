@@ -69,7 +69,7 @@ call it) issues a new one and leaves the old one valid for 7 more days, so a
 running app is not cut off mid-sync. To revoke a key immediately, delete its
 row from `chitragupta.sync_keys`.
 
-### The GST portal (KAN-131)
+### The GST portal (KAN-131, KAN-148)
 
 `GST_PORTAL_PROVIDER` names the portal the API talks to. While it is unset the
 portal is **not connected**: the e-invoice and e-way bill endpoints record the
@@ -78,6 +78,41 @@ request and say so — they never invent an IRN or an e-way bill number.
 The provider itself is code (`api/compliance/gst-portal.js` holds the seam;
 the provider module is registered under the name `GST_PORTAL_PROVIDER`
 carries) and its credentials are secrets.
+
+**Whose credentials (KAN-148).** The portal ties the GSTIN, the app key, the
+password and the signing certificate to **one GSTIN**, so a deployment-wide
+credential can only ever file for one shop — a second shop's invoice would be
+signed with the first shop's certificate. The credentials are therefore stored
+**per shop and per GSTIN**, in `chitragupta.workspace_gst_credentials`, with
+the app key and the password **encrypted at rest** (AES-256-GCM, key in
+`GST_CREDENTIALS_KEY`). The key never reaches the database: the database holds
+ciphertext, the API holds the key, so a leaked database row is not a usable
+credential.
+
+The merchant enters them in **Settings → GST Portal Credentials**. The API
+never sends them back.
+
+**The signing certificate is never stored.** The owner decided (2026-12-04)
+that we do not hold a customer's private signing key: our breach must not
+become their filing breach. The certificate is supplied **with the filing**
+(`certificate` + `certificate_password` in the request body), used for that
+one call and written nowhere — not to the request row, not to the audit log.
+The schema has no column for it, so a later migration cannot quietly put it
+back.
+
+**The deployment's own credential** (`GST_PORTAL_*`) still works, and still
+means the deployment's own shop: it is used only for the GSTIN it was issued
+for. That keeps a single-shop install working with no migration.
+
+To store a credential, the deployment needs the master key:
+
+```bash
+wrangler pages secret put GST_CREDENTIALS_KEY     # 32 bytes, base64
+openssl rand -base64 32
+```
+
+Without it, storing a credential answers `503 CONFIG_ERROR` — and nothing is
+written.
 
 **The official GST API (NIC/IRP)** — the provider that ships with the app
 (`api/compliance/gst-providers/nic.js`). It needs the shop's GSTIN, the app
@@ -93,8 +128,9 @@ openssl pkcs12 -in certificate.pfx -nocerts -out key.pem   # stays encrypted
 base64 -w0 key.pem > key.pem.b64
 ```
 
-`key.pem` keeps the `.pfx`'s password, which is
-`GST_PORTAL_CERTIFICATE_PASSWORD`.
+`key.pem` keeps the `.pfx`'s password. For a shop whose credential is stored
+in the database, the merchant pastes the PEM with the filing (the passphrase
+with it); the deployment's own credential keeps it in the environment:
 
 ```bash
 wrangler pages secret put GST_PORTAL_GSTIN

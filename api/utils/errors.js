@@ -17,6 +17,11 @@ const ERROR_CODES = {
   UNAUTHORIZED: { status: 401, message: 'Unauthorized' },
   FORBIDDEN: { status: 403, message: 'Admin only' },
   UPGRADE_REQUIRED: { status: 429, message: 'Resource limit reached' },
+  // The deployment is missing something it needs - a secret, a key. It is not
+  // the caller's fault and it is not a crash: the message says what is missing.
+  CONFIG_ERROR: { status: 503, message: 'The service is not configured' },
+  // The shop has no GST portal credential for the GSTIN on this bill.
+  PORTAL_CREDENTIAL_MISSING: { status: 400, message: 'This shop has no GST portal credential for this GSTIN' },
 };
 
 export function errorResponse(c, code, details = {}) {
