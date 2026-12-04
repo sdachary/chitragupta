@@ -15,6 +15,7 @@ import {
   createVishwakarmaAssetHandler,
   getKarmaTaxSummaryHandler,
   getComplianceReportHandler,
+  getSyncKeyHandler,
   karmaSyncHandler,
 } from '../../../api/users/handlers/integrations.js';
 
@@ -197,6 +198,27 @@ describe('the machine-to-machine sync', () => {
   const kv = (stored) => ({
     get: jest.fn(async () => stored),
     put: jest.fn(async () => {}),
+  });
+
+  it('says what is missing instead of handing out a key that cannot work', async () => {
+    // No AUTH_KEYS binding: the key cannot be stored, so every call would
+    // mint a new one and the caller's key would fail the next request.
+    const res = await getSyncKeyHandler(ctx({ env: {} }));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toMatch(/AUTH_KEYS/);
+  });
+
+  it('says what is missing instead of answering "unauthorized" to a valid caller', async () => {
+    const res = await karmaSyncHandler(ctx({
+      body: { month: '2026-12', total_commission: 100 },
+      headers: { Authorization: 'Bearer key-1' },
+      env: {},
+    }));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error.message).toMatch(/AUTH_KEYS/);
+    expect(posted()).toBeUndefined();
   });
 
   it('says what is missing instead of writing to a workspace called "default"', async () => {

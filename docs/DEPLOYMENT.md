@@ -49,6 +49,24 @@ configured.` and write nothing — they never fall back to a workspace called
 sync key itself (`GET /api/v1/sync/key`) needs a logged-in session: it is a
 machine credential, and minting one is an operator action.
 
+**The sync key needs a KV namespace bound as `AUTH_KEYS`.** The key is stored
+there so it survives between calls (30-day rotation, the previous key stays
+valid for 7 days). Production had **no such binding** (checked 2026-12-04:
+the Pages project has no KV namespace and no `MAIN_ORG_ID`), so the key was
+minted on every request and the one handed to the caller failed the moment it
+was used. Until the binding exists, the sync endpoints answer
+`CONFIG_ERROR: the AUTH_KEYS KV binding is not configured.` — they do not hand
+out a key that cannot work.
+
+To turn the sync on:
+
+1. Create a KV namespace and bind it to the Pages project as `AUTH_KEYS`
+   (production; the preview environment needs its own binding).
+2. Set `MAIN_ORG_ID` to the uuid of the workspace the sync writes into
+   (`SELECT id FROM chitragupta.workspaces` on the live database).
+3. Mint the key with a logged-in session: `GET /api/v1/sync/key`, and give
+   that key to the calling app (`Authorization: Bearer <key>`).
+
 ### The GST portal (KAN-131)
 
 `GST_PORTAL_PROVIDER` names the portal the API talks to. While it is unset the

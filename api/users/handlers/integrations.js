@@ -41,21 +41,35 @@ async function resolvePartnerId(db, workspaceId, workerId) {
   return data?.[0]?.id ?? null;
 }
 
+/**
+ * The stored sync keys, or null when the KV binding is missing.
+ *
+ * Without the binding the key cannot be kept: it would be minted on every
+ * request, so the key handed to the caller would not authenticate the next
+ * call. Production had no `AUTH_KEYS` binding, and the symptom was a key
+ * that looked fine and failed the moment it was used.
+ */
 async function getSyncKeys(env) {
   const KEYS_NAMESPACE = 'AUTH_KEYS';
-  const stored = await env[KEYS_NAMESPACE]?.get('sync_keys', 'json');
+  const kv = env[KEYS_NAMESPACE];
+  if (!kv) return null;
+  const stored = await kv.get('sync_keys', 'json');
   if (stored) {
     const keyAge = Date.now() - stored.created;
     if (keyAge > 30 * 24 * 60 * 60 * 1000) {
-      return await rotateSyncKeys(env);
+      return await rotateSyncKeys(kv);
     }
     return stored;
   }
-  return await rotateSyncKeys(env);
+  return await rotateSyncKeys(kv);
 }
 
-async function rotateSyncKeys(env) {
-  const KEYS_NAMESPACE = 'AUTH_KEYS';
+/** The binding that stores the machine credential is not configured. */
+const noKeysConfigured = (c) => errorResponse(c, 'INTERNAL_ERROR', {
+  message: 'CONFIG_ERROR: the AUTH_KEYS KV binding is not configured.'
+});
+
+async function rotateSyncKeys(kv) {
   const newKey = await crypto.subtle.generateKey(
     { name: 'HMAC', hash: 'SHA-256' },
     true,
@@ -64,9 +78,9 @@ async function rotateSyncKeys(env) {
   const exported = await crypto.subtle.exportKey('raw', newKey);
   const keyBase64 = btoa(String.fromCharCode(...new Uint8Array(exported)));
   const current = keyBase64;
-  const previous = (await env[KEYS_NAMESPACE]?.get('sync_keys', 'json'))?.current;
+  const previous = (await kv.get('sync_keys', 'json'))?.current;
   const keyData = { current, previous, previousCreated: previous ? Date.now() : null, created: Date.now() };
-  await env[KEYS_NAMESPACE]?.put('sync_keys', JSON.stringify(keyData));
+  await kv.put('sync_keys', JSON.stringify(keyData));
   return { current, previous };
 }
 
@@ -277,6 +291,7 @@ export async function getComplianceReportHandler(c) {
 
 export async function getSyncKeyHandler(c) {
   const keys = await getSyncKeys(c.env);
+  if (!keys) return noKeysConfigured(c);
   return c.json({
     current_key: keys.current,
     key_created: keys.created,
@@ -287,12 +302,13 @@ export async function getSyncKeyHandler(c) {
 export async function rotateSyncKeyHandler(c) {
   const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
   const validKeys = await getSyncKeys(c.env);
+  if (!validKeys) return noKeysConfigured(c);
 
   if (!apiKey || (apiKey !== validKeys.current && apiKey !== validKeys.previous)) {
     return errorResponse(c, 'UNAUTHORIZED');
   }
 
-  const newKeys = await rotateSyncKeys(c.env);
+  const newKeys = await rotateSyncKeys(c.env.AUTH_KEYS);
 
   return c.json({
     success: true,
@@ -313,6 +329,7 @@ export async function karmaSyncHandler(c) {
   const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
 
   const validKeys = await getSyncKeys(c.env);
+  if (!validKeys) return noKeysConfigured(c);
   // The previous key does not exist until the key has been rotated once, so
   // requiring it meant the first sync could never succeed.
   if (!apiKey || !validKeys?.current) {
@@ -372,6 +389,7 @@ export async function vishwakarmaSyncHandler(c) {
   const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
 
   const validKeys = await getSyncKeys(c.env);
+  if (!validKeys) return noKeysConfigured(c);
   if (!apiKey || !validKeys?.current) {
     return errorResponse(c, 'UNAUTHORIZED');
   }
