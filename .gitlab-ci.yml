@@ -40,6 +40,18 @@ contrast:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main"'
 
+# KAN-136: the API is the only writer to the chitragupta schema. The audit
+# reads the schema of record and fails when a table, sequence or function has
+# no explicit grant decision, when anon or authenticated holds a write
+# privilege, or when a table has no row-level security.
+grants:
+  stage: test
+  script:
+    - node scripts/grants-audit.js
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
 bundle-size:
   stage: test
   script:

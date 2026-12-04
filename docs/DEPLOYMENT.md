@@ -28,7 +28,7 @@ wrangler pages secret put CRON_SECRET
 wrangler pages secret put ADMIN_EMAILS
 ```
 
-> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. Auth is local (`api/utils/auth-local.js`): opaque access + refresh tokens stored hashed in `chitragupta.sessions`, both in HttpOnly cookies. Email goes directly to Resend (`RESEND_API_KEY`) — the shared mail relay was retired 2026-12-01. `ORADB_URL` (the retired Better-Auth fallback) was deleted 2026-12-02.
+> `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. `SUPABASE_SERVICE_ROLE_KEY` is a secret and it is required: the API is the only writer to the database (KAN-136), so every call that touches tenant data goes out as the service role — a missing key is a configuration error, not a fallback to the anon key. Auth is local (`api/utils/auth-local.js`): opaque access + refresh tokens stored hashed in `chitragupta.sessions`, both in HttpOnly cookies. Email goes directly to Resend (`RESEND_API_KEY`) — the shared mail relay was retired 2026-12-01. `ORADB_URL` (the retired Better-Auth fallback) was deleted 2026-12-02.
 
 ### Non-sensitive (set in `wrangler.toml` `[vars]`)
 
@@ -194,6 +194,34 @@ regenerate the schema of record and rebuild dev:
 ./scripts/dev-reset.sh      # rebuilds the dev database from it
 ```
 
+### The API is the only writer (KAN-136)
+
+The database enforces it, not a convention:
+
+| Role | May do |
+|---|---|
+| `service_role` | everything. It is the API's identity, and it bypasses RLS |
+| `anon` | read `plan_limits`, `subscription_pricing`, `hsn_sac_codes`. Nothing else |
+| `authenticated` | nothing at all in this schema |
+
+Every table also has row-level security on, as the second line of defence, and
+`service_role` is the only role the default privileges of `admin` and
+`postgres` hand anything to — so a table that appears tomorrow arrives with
+the same decision.
+
+A new **function** is the exception PostgreSQL forces: the built-in default
+gives every function `EXECUTE` for `PUBLIC`, and a schema-scoped default
+privilege can only add to it. So a new function carries its decision in the
+migration:
+
+```sql
+REVOKE ALL ON FUNCTION chitragupta.<name>(<args>) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION chitragupta.<name>(<args>) TO service_role;
+```
+
+`scripts/grants-audit.js` fails the build when one appears without it, or when
+a table, sequence or function has no explicit grant decision.
+
 See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
 [ENVIRONMENTS.md](./ENVIRONMENTS.md).
 
@@ -207,6 +235,7 @@ See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
 |---|---|---|
 | `check` | `npm run lint`, `npm test` (jest + vitest), `npm run build` | every merge request, every push to `main` |
 | `contrast` | the WCAG AA audit of the design tokens (`scripts/contrast-audit.cjs`) | same |
+| `grants` | the database grants audit (`scripts/grants-audit.js`) — the API must be the only writer | same |
 | `bundle-size` | the size of `out/` and the gzipped site JS | same |
 | `a11y`, `lighthouse`, `visual` | browser audits (axe, Lighthouse, Playwright) | manual, non-blocking |
 | `e2e`, `scale` | Playwright e2e and the load test | manual, needs credentials |
@@ -233,12 +262,16 @@ git push -o merge_request.create -o merge_request.target=main \
   -o merge_request.remove_source_branch origin feat/<what>
 ```
 
-There is no GitLab API token in the workspace, so the pipeline cannot be polled and the
-merge is done by pushing the merged result to `main` — GitLab then marks the MR merged:
+There is a project access token in the workspace
+(`Work/.secrets/sops/gitlab.env`, `GITLAB_TOKEN`), so the pipeline is watched
+by id and the merge is done through the API — GitLab records the bot as the
+merger:
 
 ```sh
-git checkout main && git merge --no-ff feat/<what> -m "Merge branch 'feat/<what>' (MR !N)"
-git push origin main
+curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+  "https://gitlab.com/api/v4/projects/89684165/merge_requests/<iid>/pipelines"
+curl -s -X PUT -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
+  "https://gitlab.com/api/v4/projects/89684165/merge_requests/<iid>/merge"
 ```
 
 **Run the checks on node:22 before merging** — that is the Node the CI image uses:
@@ -247,6 +280,7 @@ git push origin main
 nvm install 22 && nvm use 22
 npm run lint && npm test && npm run build
 node scripts/contrast-audit.cjs --fail-on-aa --project=chitragupta
+node scripts/grants-audit.js
 ```
 
 Node 24.9+ can `require(esm)`, so a missing `"type": "module"` hides itself locally and
@@ -270,7 +304,7 @@ The OpenAPI spec is at `/openapi.json`.
 | Issue | Solution |
 |-------|----------|
 | Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
-| 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set |
+| 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set — the API writes as the service role, and the anon key can only read the three public reference tables |
 | Auth fails (401) | Check `chitragupta.sessions` for the token hash and `api/auth/routes.js` — sessions are DB-backed, there is no signing secret; the shared Better-Auth origin is retired |
 | KV errors | Verify KV namespace bindings in the Pages dashboard |
 | Schema errors | Run migrations (`supabase db push`) |

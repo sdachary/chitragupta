@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { RegisterSchema, UpdateProfileSchema, OrgInviteSchema } from '../../utils/schemas.js';
@@ -36,7 +36,7 @@ export async function registerUserHandler(c) {
     if (date_of_birth && !isAdultDob(date_of_birth)) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'You must be 18 or older to create an account.' });
     }
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: existing } = await db.from('users')
       .select('id, role, name, email')
@@ -83,7 +83,7 @@ export async function registerUserHandler(c) {
 export async function getMyProfileHandler(c) {
   const authUser = c.get('user');
   const userId = authUser.userId;
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data: user, error } = await db.from('users')
     .select('*')
@@ -110,7 +110,7 @@ export async function updateMyProfileHandler(c) {
   try {
     const userId = c.get('user');
     const body = UpdateProfileSchema.parse(await c.req.json());
-    const db = getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const updates = {};
     if (body.name !== undefined) updates.name = body.name;
@@ -136,7 +136,7 @@ export async function updateMyProfileHandler(c) {
 
 export async function listOrgUsersHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   // The tenant link lives on workspace_members, not on users: a person
   // can belong to several workspaces, so the membership row is the tenant.
@@ -167,7 +167,7 @@ export async function inviteOrgUserHandler(c) {
     const orgId = c.get('organizationId');
     const body = OrgInviteSchema.parse(await c.req.json());
     const { email, user_type } = body;
-    const db = getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     // The invite table is workspace_invites: an invitation to a
     // workspace, redeemed by code. (user_invites never existed in the
@@ -199,7 +199,7 @@ export async function inviteOrgUserHandler(c) {
 export async function exportUserDataHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: profile } = await db.from('users').select('*').eq('id', user.userId).single();
     const { data: memberships } = await db.from('workspace_members').select('*, business:workspace_id(*)').eq('user_id', user.userId);
@@ -228,7 +228,7 @@ export async function deleteMyAccountHandler(c) {
 export async function getMonitoringErrorsHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const { data, error } = await db.from('error_logs').select('*').eq('org_id', orgId).gte('created_at', since).order('created_at', { ascending: false }).limit(20);
     if (error) return c.json({ count: 0, errors: [] });
@@ -240,7 +240,7 @@ export async function getMonitoringErrorsHandler(c) {
 
 export async function deactivateUserHandler(c) {
   const userId = c.req.param('userId');
-  const db = getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { error } = await db.from('users')
     .update({ status: 'deactivated' })
