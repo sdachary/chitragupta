@@ -88,7 +88,7 @@
   --muted-foreground: oklch(0.43 0.015 160); /* slightly darker for AA on muted */
   --accent: oklch(0.953 0.008 162); /* faint green wash */
   --accent-foreground: oklch(0.35 0.1 162);
-  --destructive: oklch(0.55 0.245 27.325); /* slightly darker for AA on light bg */
+  --destructive: oklch(0.47 0.22 27.325); /* darker: the red has to read inside its own 10% box (the error boxes) and on every mid surface — AA */
   --border: oklch(0.9 0.006 95); /* warm hairline */
   --input: oklch(0.885 0.007 95);
   --ring: oklch(0.42 0.11 162);
@@ -110,26 +110,26 @@
   --card-foreground: oklch(0.97 0.006 95);
   --popover: oklch(0.20 0.008 160);
   --popover-foreground: oklch(0.97 0.006 95);
-  --primary: oklch(0.58 0.12 162);  /* the emerald itself stays light — it is also a text colour on dark surfaces */
-  --primary-foreground: oklch(0.16 0.03 162);  /* deep ink on the emerald: 4.8:1 (near-white was 3.8:1 — under AA) */
+  --primary: oklch(0.64 0.12 162);  /* the emerald itself stays light — it is also a text colour on dark surfaces, and on the accent wash it has to clear AA (KAN-158) */
+  --primary-foreground: oklch(0.16 0.03 162);  /* deep ink on the emerald: 6.1:1 (near-white was 3.8:1 — under AA) */
   --secondary: oklch(0.24 0.008 160);
   --secondary-foreground: oklch(0.97 0.006 95);
   --muted: oklch(0.23 0.008 160);
   --muted-foreground: oklch(0.68 0.012 150);  /* brighter for AA on dark */
   --accent: oklch(0.28 0.016 162);
   --accent-foreground: oklch(0.97 0.006 95);
-  --destructive: oklch(0.65 0.191 22.216);
+  --destructive: oklch(0.75 0.16 22.216);  /* brighter: the red has to clear AA on the mid surfaces and inside its own 10% box (KAN-158) */
   --border: oklch(1 0 0 / 15%);  /* more visible for AA Large */
   --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.58 0.12 162);
+  --ring: oklch(0.64 0.12 162);
   --sidebar: oklch(0.165 0.008 160);
   --sidebar-foreground: oklch(0.97 0.006 95);
-  --sidebar-primary: oklch(0.58 0.12 162);
+  --sidebar-primary: oklch(0.64 0.12 162);
   --sidebar-primary-foreground: oklch(0.16 0.03 162);  /* same deep ink as --primary-foreground */
   --sidebar-accent: oklch(0.27 0.016 162);
   --sidebar-accent-foreground: oklch(0.97 0.006 95);
   --sidebar-border: oklch(1 0 0 / 15%);
-  --sidebar-ring: oklch(0.58 0.12 162);
+  --sidebar-ring: oklch(0.64 0.12 162);
 }
 
 @layer base {

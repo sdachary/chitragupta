@@ -170,6 +170,22 @@ function normalizeHex(hex) {
   return hex;
 }
 
+/** Composite `fg` over `bg` at `alpha`, the way the browser paints `bg-x/10`.
+ *  `bg-destructive/10` is 10% of the destructive colour over the surface
+ *  behind it, and the text in that box is the destructive colour at 100%.
+ *  Measuring the surface alone would miss the box entirely. */
+function compositeOver(fg, bg, alpha) {
+  const f = fg.replace('#', '');
+  const b = bg.replace('#', '');
+  const channel = (i) => {
+    const fv = parseInt(f.slice(i, i + 2), 16);
+    const bv = parseInt(b.slice(i, i + 2), 16);
+    return Math.round(fv * alpha + bv * (1 - alpha));
+  };
+  const toHex = (v) => v.toString(16).padStart(2, '0');
+  return `#${toHex(channel(0))}${toHex(channel(2))}${toHex(channel(4))}`;
+}
+
 // ============================================================
 // Project token files - using relative paths
 // ============================================================
@@ -274,6 +290,15 @@ const SEMANTIC_PAIRS = {
       { text: 'accent-foreground', bg: 'accent', threshold: 4.5 },
       { text: 'destructive', bg: 'background', threshold: 4.5 },
       { text: 'destructive', bg: 'card', threshold: 4.5 },
+      // The accent colours in a tinted box, as the components paint them:
+      // `bg-primary/10` with `text-primary` (badges, the dpo receipt) and
+      // `bg-destructive/10` with `text-destructive` (the login, signup and
+      // reset-password error boxes). `alpha` is the tint.
+      { text: 'primary', bg: 'accent', threshold: 4.5 },
+      { text: 'primary', bg: 'card', alpha: 0.1, threshold: 4.5 },
+      { text: 'destructive', bg: 'card', alpha: 0.1, threshold: 4.5 },
+      { text: 'destructive', bg: 'background', alpha: 0.1, threshold: 4.5 },
+      { text: 'destructive', bg: 'muted', alpha: 0.1, threshold: 4.5 },
     ],
     dark: [
       { text: 'foreground', bg: 'background', threshold: 4.5 },
@@ -286,6 +311,14 @@ const SEMANTIC_PAIRS = {
       { text: 'accent-foreground', bg: 'accent', threshold: 4.5 },
       { text: 'destructive', bg: 'background', threshold: 4.5 },
       { text: 'destructive', bg: 'card', threshold: 4.5 },
+      // The same tinted boxes in dark mode (KAN-158). The emerald on the
+      // accent wash and the emerald in its own 10% box were the two the
+      // gate was not looking at.
+      { text: 'primary', bg: 'accent', threshold: 4.5 },
+      { text: 'primary', bg: 'card', alpha: 0.1, threshold: 4.5 },
+      { text: 'destructive', bg: 'card', alpha: 0.1, threshold: 4.5 },
+      { text: 'destructive', bg: 'accent', threshold: 4.5 },
+      { text: 'destructive', bg: 'muted', alpha: 0.1, threshold: 4.5 },
     ]
   },
   vishwakarma: {
@@ -355,11 +388,18 @@ function buildTestPairs(tokens, projectName) {
 
     for (const pair of projectPairs[mode] || []) {
       if (modeTokens[pair.text] && modeTokens[pair.bg]) {
+        const textColor = normalized[pair.text];
+        // `alpha` means the background is a tinted box of the text colour
+        // over the surface: `bg-primary/10` with `text-primary` in it.
+        const bgColor = pair.alpha
+          ? compositeOver(textColor, normalized[pair.bg], pair.alpha)
+          : normalized[pair.bg];
         pairs.push({
           textRole: pair.text,
           bgRole: pair.bg,
-          textColor: normalized[pair.text],
-          bgColor: normalized[pair.bg],
+          textColor,
+          bgColor,
+          alpha: pair.alpha || null,
           mode,
           threshold: pair.threshold
         });
@@ -415,6 +455,7 @@ function auditProject(projectName, project, results) {
       bgRole: pair.bgRole,
       textColor: pair.textColor,
       bgColor: pair.bgColor,
+      alpha: pair.alpha,
       ratio: ratio.toFixed(2),
       level,
       threshold: pair.threshold,
@@ -423,7 +464,8 @@ function auditProject(projectName, project, results) {
 
     if (!passed_) {
       const threshLabel = pair.threshold === 3 ? 'AA Large (3:1)' : 'AA (4.5:1)';
-      console.log(`   ❌ ${projectName} (${pair.mode}): ${pair.textRole} (${pair.textColor}) on ${pair.bgRole} (${pair.bgColor}) = ${ratio.toFixed(2)}:1 [${level}] — needs ${threshLabel}`);
+      const box = pair.alpha ? ` in a ${pair.alpha * 100}% box` : '';
+      console.log(`   ❌ ${projectName} (${pair.mode}): ${pair.textRole} (${pair.textColor}) on ${pair.bgRole}${box} (${pair.bgColor}) = ${ratio.toFixed(2)}:1 [${level}] — needs ${threshLabel}`);
     }
   }
 
