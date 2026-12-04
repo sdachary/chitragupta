@@ -1,5 +1,6 @@
 import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
+import { resolveCustomerId } from '../../utils/customer.js';
 
 export async function generateInvoiceHandler(c) {
   try {
@@ -10,6 +11,13 @@ export async function generateInvoiceHandler(c) {
     const { data: config } = await db.from('workspace_gst_config').select('invoice_prefix').eq('workspace_id', orgId).single();
     const prefix = config?.invoice_prefix || 'BPR';
 
+    // The customer id comes from the browser: it is checked against the shop
+    // before it is stored (KAN-171).
+    const { customerId, invalid } = await resolveCustomerId(db, orgId, body.customer_id);
+    if (invalid) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'That customer is not in this shop.' });
+    }
+
     const { data: invoiceNum } = await db.rpc('next_invoice_number', { p_workspace_id: orgId, p_prefix: prefix });
     const invoiceNumber = invoiceNum || `INV-${Date.now()}`;
 
@@ -17,6 +25,7 @@ export async function generateInvoiceHandler(c) {
       workspace_id: orgId,
       invoice_number: invoiceNumber,
       customer_name: body.customer_name,
+      customer_id: customerId,
       customer_email: body.customer_email,
       items: body.items || [],
       subtotal: body.subtotal || 0,

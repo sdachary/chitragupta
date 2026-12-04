@@ -285,6 +285,7 @@ DECLARE
   v_r_emails text[];
   v_r_gstins text[];
   v_r_pans text[];
+  v_customer_ids uuid[] := '{}'::uuid[];
   v_out jsonb := '[]'::jsonb;
 BEGIN
   SELECT
@@ -398,15 +399,39 @@ BEGIN
     v_r_gstins := ARRAY(SELECT DISTINCT n FROM unnest(v_gstins || v_r_gstins) AS s(n) WHERE n IS NOT NULL AND n <> '');
     v_r_pans := ARRAY(SELECT DISTINCT n FROM unnest(v_pans || v_r_pans) AS s(n) WHERE n IS NOT NULL AND n <> '');
 
+    -- The customer this request is about, resolved from the anchor.
+    v_customer_ids := chitragupta.customer_erasure_customer_ids(
+      v_ws, v_r_names, v_r_phones, v_r_emails, v_r_gstins, v_r_pans);
+
     -- The address the shop holds for this customer: the invoice that names
     -- them. This is how the customer proves who they are - the link goes to
     -- an address the shop already has, never to one the caller typed in.
+    --
+    -- When the customer could be identified, only that customer's invoices
+    -- count. A legacy invoice (no customer id) is used only when its name is
+    -- unique in the shop: with two customers of one name, the link would go
+    -- to the wrong person, which is worse than no link at all.
     SELECT coalesce(array_agg(DISTINCT i.customer_email), '{}'::text[])
       INTO v_r_emails
       FROM chitragupta.invoices i
      WHERE i.workspace_id = v_ws
        AND i.customer_email IS NOT NULL
-       AND (i.customer_name = ANY(v_r_names) OR i.customer_email = ANY(v_emails));
+       AND (
+         i.customer_id = ANY(v_customer_ids)
+         OR (
+           i.customer_id IS NULL
+           AND (
+             i.customer_email = ANY(v_emails)
+             OR (
+               i.customer_name = ANY(v_r_names)
+               AND 1 = (SELECT count(*) FROM chitragupta.parties p2
+                         WHERE p2.workspace_id = v_ws
+                           AND p2.type = 'customer'
+                           AND lower(btrim(p2.name)) = lower(btrim(i.customer_name)))
+             )
+           )
+         )
+       );
     v_r_emails := ARRAY(SELECT DISTINCT n FROM unnest(v_r_emails) AS s(n) WHERE n IS NOT NULL AND n <> '');
 
     v_out := v_out || jsonb_build_object(
@@ -416,13 +441,84 @@ BEGIN
       'phones', to_jsonb(v_r_phones),
       'emails', to_jsonb(v_r_emails),
       'gstins', to_jsonb(v_r_gstins),
-      'pans', to_jsonb(v_r_pans)
+      'pans', to_jsonb(v_r_pans),
+      'party_ids', coalesce(to_jsonb(v_customer_ids), '[]'::jsonb)
     );
   END LOOP;
 
   RETURN jsonb_build_object('ok', true, 'workspaces', v_out);
 END;
 $$;
+
+
+--
+-- Name: FUNCTION customer_erasure_candidates(p_identifiers jsonb, p_workspace_id uuid); Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON FUNCTION chitragupta.customer_erasure_candidates(p_identifiers jsonb, p_workspace_id uuid) IS 'The shops that hold a customer''s records, the identifiers the ledger resolved for them, and the customers themselves (party_ids). The verification address is the one the shop holds for THAT customer.';
+
+
+--
+-- Name: customer_erasure_customer_ids(uuid, text[], text[], text[], text[], text[]); Type: FUNCTION; Schema: chitragupta; Owner: -
+--
+
+CREATE FUNCTION chitragupta.customer_erasure_customer_ids(p_workspace_id uuid, p_names text[], p_phones text[], p_emails text[], p_gstins text[], p_pans text[]) RETURNS uuid[]
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog', 'chitragupta'
+    AS $$
+DECLARE
+  v_ids uuid[] := '{}'::uuid[];
+BEGIN
+  -- The strongest anchor: the customer's own record.
+  SELECT coalesce(array_agg(DISTINCT p.id), '{}'::uuid[]) INTO v_ids
+    FROM chitragupta.parties p
+   WHERE p.workspace_id = p_workspace_id
+     AND p.type = 'customer'
+     AND (p.phone = ANY(p_phones) OR p.gstin = ANY(p_gstins) OR p.pan = ANY(p_pans));
+  IF array_length(v_ids, 1) IS NOT NULL THEN
+    RETURN v_ids;
+  END IF;
+
+  -- The invoice the email points at knows its customer.
+  SELECT coalesce(array_agg(DISTINCT i.customer_id), '{}'::uuid[]) INTO v_ids
+    FROM chitragupta.invoices i
+   WHERE i.workspace_id = p_workspace_id
+     AND i.customer_email = ANY(p_emails)
+     AND i.customer_id IS NOT NULL;
+  IF array_length(v_ids, 1) IS NOT NULL THEN
+    RETURN v_ids;
+  END IF;
+
+  -- The ledger row the GSTIN points at knows its customer.
+  SELECT coalesce(array_agg(DISTINCT t.customer_id), '{}'::uuid[]) INTO v_ids
+    FROM chitragupta.transactions t
+   WHERE t.workspace_id = p_workspace_id
+     AND t.customer_gstin = ANY(p_gstins)
+     AND t.customer_id IS NOT NULL;
+  IF array_length(v_ids, 1) IS NOT NULL THEN
+    RETURN v_ids;
+  END IF;
+
+  -- A name is an identity only when the shop has exactly one customer with it.
+  SELECT coalesce(array_agg(DISTINCT p.id), '{}'::uuid[]) INTO v_ids
+    FROM chitragupta.parties p
+   WHERE p.workspace_id = p_workspace_id
+     AND p.type = 'customer'
+     AND p.name = ANY(p_names)
+     AND 1 = (SELECT count(*) FROM chitragupta.parties p2
+                WHERE p2.workspace_id = p_workspace_id
+                  AND p2.type = 'customer'
+                  AND p2.name = p.name);
+  RETURN v_ids;
+END;
+$$;
+
+
+--
+-- Name: FUNCTION customer_erasure_customer_ids(p_workspace_id uuid, p_names text[], p_phones text[], p_emails text[], p_gstins text[], p_pans text[]); Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON FUNCTION chitragupta.customer_erasure_customer_ids(p_workspace_id uuid, p_names text[], p_phones text[], p_emails text[], p_gstins text[], p_pans text[]) IS 'The customers an erasure request is about, resolved from the anchor. The first anchor that resolves wins (phone, GSTIN, PAN, then email, then an unambiguous name) - resolving two anchors that disagree would erase two people.';
 
 
 --
@@ -558,11 +654,13 @@ DECLARE
   v_gstins text[] := '{}'::text[];
   v_pans text[] := '{}'::text[];
   v_words text[] := '{}'::text[];
+  v_customer_ids uuid[] := '{}'::uuid[];
   v_tombstone constant text := 'Erased customer';
   v_counts jsonb := '{}'::jsonb;
   v_rows jsonb := '{}'::jsonb;
   v_ids uuid[];
   v_count bigint;
+  v_exact bigint;
 BEGIN
   SELECT r.workspace_id, r.status, r.identifiers, r.verification_token_hash, r.verification_expires_at
     INTO v_ws, v_status, v_ident, v_token, v_expiry
@@ -605,12 +703,25 @@ BEGIN
   v_words := ARRAY(SELECT DISTINCT w FROM unnest(v_names || v_phones || v_emails || v_gstins || v_pans) AS s(w)
                    WHERE w IS NOT NULL AND length(w) > 1);
 
+  -- Who this request is about. The anchor resolves it; the name alone never
+  -- does (unless the shop has one customer with it).
+  v_customer_ids := chitragupta.customer_erasure_customer_ids(
+    v_ws, v_names, v_phones, v_emails, v_gstins, v_pans);
+
   -- 1. The customer records themselves.
   WITH upd AS (
     UPDATE chitragupta.parties
        SET name = v_tombstone, phone = NULL, gstin = NULL, pan = NULL
      WHERE workspace_id = v_ws
-          AND (name = ANY(v_names) OR phone = ANY(v_phones) OR gstin = ANY(v_gstins) OR pan = ANY(v_pans))
+          AND (
+            -- the customer we identified
+            id = ANY(v_customer_ids)
+            -- or, when nobody could be identified, the old way: the name and
+            -- the anchors the request carries
+            OR (array_length(v_customer_ids, 1) IS NULL
+                AND (name = ANY(v_names) OR phone = ANY(v_phones)
+                     OR gstin = ANY(v_gstins) OR pan = ANY(v_pans)))
+          )
     RETURNING id
   )
   SELECT count(*), coalesce(array_agg(id), '{}'::uuid[]) INTO v_count, v_ids FROM upd;
@@ -648,17 +759,30 @@ BEGIN
   -- 2. The entries: the invoice stays, the customer in it goes. The item
   --    lines are free text and can carry the name ("repair for Ramesh"), so
   --    they are scrubbed too.
+  --
+  --    A row that names its customer is anonymised because it IS that
+  --    customer's row. A row with no customer id - written before the id
+  --    existed - is anonymised by name, and counted apart: it may belong to
+  --    another customer of the same name, and the shop is told so.
   WITH upd AS (
     UPDATE chitragupta.invoices
        SET customer_name = v_tombstone,
            customer_email = NULL,
            items = chitragupta.customer_erasure_scrub(items::text, v_words, v_tombstone, true)::jsonb
      WHERE workspace_id = v_ws
-          AND (customer_name = ANY(v_names) OR customer_email = ANY(v_emails))
-    RETURNING id
+          AND (
+            customer_id = ANY(v_customer_ids)
+            OR (customer_id IS NULL
+                AND (customer_name = ANY(v_names) OR customer_email = ANY(v_emails)))
+          )
+    RETURNING id, (customer_id IS NOT NULL) AS exact
   )
-  SELECT count(*), coalesce(array_agg(id), '{}'::uuid[]) INTO v_count, v_ids FROM upd;
-  v_counts := v_counts || jsonb_build_object('invoices', v_count);
+  SELECT count(*), count(*) FILTER (WHERE exact), coalesce(array_agg(id), '{}'::uuid[])
+    INTO v_count, v_exact, v_ids FROM upd;
+  v_counts := v_counts || jsonb_build_object(
+    'invoices', v_count,
+    'invoices_exact', v_exact,
+    'invoices_by_name', v_count - v_exact);
   v_rows := v_rows || jsonb_build_object('invoices', jsonb_build_object(
     'ids', coalesce(to_jsonb(v_ids), '[]'::jsonb),
     'fields', jsonb_build_array('customer_name', 'customer_email', 'items')));
@@ -669,11 +793,19 @@ BEGIN
            customer_gstin = NULL,
            description = chitragupta.customer_erasure_scrub(description, v_words, v_tombstone, false)
      WHERE workspace_id = v_ws
-          AND (customer_name = ANY(v_names) OR customer_gstin = ANY(v_gstins))
-    RETURNING id
+          AND (
+            customer_id = ANY(v_customer_ids)
+            OR (customer_id IS NULL
+                AND (customer_name = ANY(v_names) OR customer_gstin = ANY(v_gstins)))
+          )
+    RETURNING id, (customer_id IS NOT NULL) AS exact
   )
-  SELECT count(*), coalesce(array_agg(id), '{}'::uuid[]) INTO v_count, v_ids FROM upd;
-  v_counts := v_counts || jsonb_build_object('transactions', v_count);
+  SELECT count(*), count(*) FILTER (WHERE exact), coalesce(array_agg(id), '{}'::uuid[])
+    INTO v_count, v_exact, v_ids FROM upd;
+  v_counts := v_counts || jsonb_build_object(
+    'transactions', v_count,
+    'transactions_exact', v_exact,
+    'transactions_by_name', v_count - v_exact);
   v_rows := v_rows || jsonb_build_object('transactions', jsonb_build_object(
     'ids', coalesce(to_jsonb(v_ids), '[]'::jsonb),
     'fields', jsonb_build_array('customer_name', 'customer_gstin', 'description')));
@@ -740,7 +872,8 @@ BEGIN
          metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
            'anonymised_at', now(),
            'tombstone', v_tombstone,
-           'counts', v_counts
+           'counts', v_counts,
+           'customer_ids', coalesce(to_jsonb(v_customer_ids), '[]'::jsonb)
          )
    WHERE id = p_request_id;
 
@@ -753,7 +886,7 @@ $$;
 -- Name: FUNCTION process_customer_erasure(p_request_id uuid, p_token_hash text); Type: COMMENT; Schema: chitragupta; Owner: -
 --
 
-COMMENT ON FUNCTION chitragupta.process_customer_erasure(p_request_id uuid, p_token_hash text) IS 'Anonymises one customer across one shop''s books in a single transaction: the name becomes a tombstone, the contact fields become NULL, free text is scrubbed, and every touched row is recorded. The invoice and its tax values stay - the law requires the shop to keep them.';
+COMMENT ON FUNCTION chitragupta.process_customer_erasure(p_request_id uuid, p_token_hash text) IS 'Anonymises one customer across one shop''s books in a single transaction: the name becomes a tombstone, the contact fields become NULL, free text is scrubbed, and every touched row is recorded. The invoice and its tax values stay - the law requires the shop to keep them. A row that names its customer (customer_id) is anonymised exactly; a row without one is anonymised by name and counted apart.';
 
 
 --
@@ -1615,8 +1748,16 @@ CREATE TABLE chitragupta.invoices (
     tax_amount_paise bigint,
     subtotal_paise bigint,
     workspace_id uuid,
+    customer_id uuid,
     CONSTRAINT invoices_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'sent'::text, 'paid'::text, 'overdue'::text])))
 );
+
+
+--
+-- Name: COLUMN invoices.customer_id; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.invoices.customer_id IS 'The customer this bill is for. The name is what the bill prints; this is what tells two customers of the same name apart. NULL for a walk-in.';
 
 
 --
@@ -2457,6 +2598,7 @@ CREATE TABLE chitragupta.transactions (
     irn_generated_at timestamp with time zone,
     workspace_id uuid,
     metadata jsonb,
+    customer_id uuid,
     CONSTRAINT check_amount_paise_positive CHECK ((amount_paise > 0)),
     CONSTRAINT transactions_invoice_type_check CHECK ((invoice_type = ANY (ARRAY['regular'::text, 'bill_of_supply'::text, 'export'::text, 'sez'::text, 'nil_rated'::text, 'reverse_charge'::text]))),
     CONSTRAINT transactions_status_check CHECK ((status = ANY (ARRAY['settled'::text, 'pending'::text]))),
@@ -2476,6 +2618,13 @@ COMMENT ON COLUMN chitragupta.transactions.status IS 'Status of the transaction 
 --
 
 COMMENT ON COLUMN chitragupta.transactions.metadata IS 'Where the row came from: {"category": "compute" | "infrastructure", "source": "karma" | "vishwakarma", ...}. Free-form, written by the API only - the browser role holds no grant on this table.';
+
+
+--
+-- Name: COLUMN transactions.customer_id; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.transactions.customer_id IS 'The customer this ledger entry is for. NULL for a walk-in, a purchase (the name there is the supplier) or a row written before the id existed.';
 
 
 --
@@ -3766,6 +3915,13 @@ CREATE INDEX idx_invoice_audit_log_workspace ON chitragupta.invoice_audit_log US
 
 
 --
+-- Name: idx_invoices_customer_id; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_invoices_customer_id ON chitragupta.invoices USING btree (workspace_id, customer_id) WHERE (customer_id IS NOT NULL);
+
+
+--
 -- Name: idx_invoices_number; Type: INDEX; Schema: chitragupta; Owner: -
 --
 
@@ -4078,6 +4234,13 @@ CREATE INDEX idx_tds_tracking_transaction_id ON chitragupta.tds_tracking USING b
 --
 
 CREATE INDEX idx_transactions_created_at ON chitragupta.transactions USING btree (created_at DESC);
+
+
+--
+-- Name: idx_transactions_customer_id; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_transactions_customer_id ON chitragupta.transactions USING btree (workspace_id, customer_id) WHERE (customer_id IS NOT NULL);
 
 
 --
@@ -4583,6 +4746,14 @@ ALTER TABLE ONLY chitragupta.invoice_sequences
 
 
 --
+-- Name: invoices invoices_customer_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.invoices
+    ADD CONSTRAINT invoices_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES chitragupta.parties(id) ON DELETE SET NULL;
+
+
+--
 -- Name: invoices invoices_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -4956,6 +5127,14 @@ ALTER TABLE ONLY chitragupta.tds_tracking
 
 ALTER TABLE ONLY chitragupta.tds_tracking
     ADD CONSTRAINT tds_tracking_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: transactions transactions_customer_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.transactions
+    ADD CONSTRAINT transactions_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES chitragupta.parties(id) ON DELETE SET NULL;
 
 
 --
@@ -5683,6 +5862,14 @@ GRANT ALL ON FUNCTION chitragupta.calculate_ownership_percentage(p_workspace_id 
 
 REVOKE ALL ON FUNCTION chitragupta.customer_erasure_candidates(p_identifiers jsonb, p_workspace_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION chitragupta.customer_erasure_candidates(p_identifiers jsonb, p_workspace_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION customer_erasure_customer_ids(p_workspace_id uuid, p_names text[], p_phones text[], p_emails text[], p_gstins text[], p_pans text[]); Type: ACL; Schema: chitragupta; Owner: -
+--
+
+REVOKE ALL ON FUNCTION chitragupta.customer_erasure_customer_ids(p_workspace_id uuid, p_names text[], p_phones text[], p_emails text[], p_gstins text[], p_pans text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION chitragupta.customer_erasure_customer_ids(p_workspace_id uuid, p_names text[], p_phones text[], p_emails text[], p_gstins text[], p_pans text[]) TO service_role;
 
 
 --

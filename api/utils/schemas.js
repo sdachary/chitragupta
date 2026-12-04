@@ -127,6 +127,9 @@ export const BaseTransactionSchema = z.object({
   invoice_type: z.enum(['regular', 'bill_of_supply', 'export', 'sez', 'nil_rated', 'reverse_charge']).optional(),
   place_of_supply: z.string().optional(),
   customer_name: z.string().nullable().optional(),
+  // The customer this entry is for (KAN-171). The name is what the ledger
+  // prints; the id is what tells two customers of the same name apart.
+  customer_id: z.guid().nullable().optional(),
   revenue_amount: z.number().min(0).optional(),
   cost_amount: z.number().min(0).optional(),
   expense_borne_by: z.guid().nullable().optional(),

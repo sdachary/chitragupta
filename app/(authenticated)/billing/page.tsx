@@ -272,6 +272,9 @@ export default function BillingPage() {
 
       const { invoice } = await api.post<{ invoice: { invoice_number: string } }>('/invoices', {
         customer_name: selectedParty?.name || 'Walk-in Customer',
+        // The id the customer was picked by. The name is what the bill prints;
+        // the id is what tells two customers of the same name apart (KAN-171).
+        customer_id: selectedParty?.id || null,
         customer_phone: selectedParty?.phone || null,
         customer_gstin: mode === 'GST Bill' ? customerGstin || null : null,
         mode,

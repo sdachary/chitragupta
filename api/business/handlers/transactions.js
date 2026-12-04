@@ -15,6 +15,7 @@ import {
   requestEWaybill,
 } from '../../compliance/gst-portal.js';
 import { getPortalCredential } from '../../compliance/gst-credentials.js';
+import { resolveCustomerId, resolveCustomerIds } from '../../utils/customer.js';
 
 // The stock movements a purchase implies (KAN-130).
 //
@@ -149,6 +150,15 @@ export async function createTransactionHandler(c) {
     const db = getApiDb(c.env);
 
     const amountPaise = parsed.amount_paise || toPaise(parsed.amount);
+
+    // The customer id comes from the browser: it is checked against the shop
+    // before it is stored, because a ledger entry must not point at another
+    // shop's customer.
+    const { customerId, invalid } = await resolveCustomerId(db, orgId, parsed.customer_id);
+    if (invalid) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'That customer is not in this shop.' });
+    }
+
     const txnData = {
       workspace_id: orgId,
       type: parsed.type,
@@ -162,6 +172,7 @@ export async function createTransactionHandler(c) {
       revenue_amount: parsed.revenue_amount || null,
       cost_amount: parsed.cost_amount || null,
       customer_name: parsed.customer_name || null,
+      customer_id: customerId,
       hsn_sac_code: parsed.hsn_sac_code || null,
       gst_rate: parsed.gst_rate ?? null,
       cgst_amount: parsed.cgst_amount ?? null,
@@ -268,6 +279,19 @@ export async function batchTransactionsHandler(c) {
     if (!Array.isArray(transactions) || transactions.length === 0) return errorResponse(c, 'INVALID_INPUT', { message: 'transactions array required' });
 
     const db = getApiDb(c.env);
+
+    // The customer ids come from the browser: they are checked against the
+    // shop in one query, because a ledger entry must not point at another
+    // shop's customer.
+    const { ids: customerIds, invalid } = await resolveCustomerIds(
+      db,
+      orgId,
+      transactions.map((t) => t.customer_id),
+    );
+    if (invalid) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'That customer is not in this shop.' });
+    }
+
     const enriched = transactions.map(t => ({
       workspace_id: orgId,
       type: t.type,
@@ -284,6 +308,7 @@ export async function batchTransactionsHandler(c) {
       invoice_type: t.invoice_type || null,
       place_of_supply: t.place_of_supply || null,
       customer_name: t.customer_name || null,
+      customer_id: t.customer_id && customerIds.has(t.customer_id) ? t.customer_id : null,
     }));
 
     const { data, error } = await db.from('transactions').insert(enriched).select();

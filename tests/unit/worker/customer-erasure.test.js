@@ -253,6 +253,12 @@ describe('the shop records an erasure it verified itself', () => {
 // customer asked, the shop said yes, and the name is still on the invoice.
 describe('the sweep covers every table that holds a customer (KAN-137)', () => {
   const sql = readFileSync(resolve(root, 'supabase/migrations/20261204004_customer_erasure.sql'), 'utf8');
+  // The sweep itself moved to the KAN-171 migration when the ledger got a
+  // customer id: a row is now matched by the customer it names, and only the
+  // rows that predate the id fall back to the name. The rules below are
+  // pinned on the sweep that actually runs.
+  const sweepFile = readFileSync(resolve(root, 'supabase/migrations/20261204006_customer_id.sql'), 'utf8');
+  const sweep = sweepFile.slice(sweepFile.indexOf('CREATE OR REPLACE FUNCTION chitragupta.process_customer_erasure'));
 
   const SWEPT = [
     ['parties', ['name = v_tombstone', 'phone = NULL', 'gstin = NULL', 'pan = NULL']],
@@ -266,7 +272,7 @@ describe('the sweep covers every table that holds a customer (KAN-137)', () => {
   ];
 
   it.each(SWEPT)('%s is anonymised', (table, clauses) => {
-    const block = sql.slice(sql.indexOf(`UPDATE chitragupta.${table}`));
+    const block = sweep.slice(sweep.indexOf(`UPDATE chitragupta.${table}`));
     const end = block.indexOf('RETURNING id');
     const update = block.slice(0, end === -1 ? block.length : end);
     for (const clause of clauses) {
@@ -277,16 +283,17 @@ describe('the sweep covers every table that holds a customer (KAN-137)', () => {
   it('keeps the evidence - what was anonymised, when, and under which request', () => {
     expect(sql).toContain('INSERT INTO chitragupta.customer_erasure_rows');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS chitragupta.customer_erasure_rows');
-    expect(sql).toContain("'anonymised_at', now()");
+    expect(sweep).toContain('INSERT INTO chitragupta.customer_erasure_rows');
+    expect(sweep).toContain("'anonymised_at', now()");
   });
 
   it('redacts the identifiers when it is done - the request row is not where the data survives', () => {
-    expect(sql).toContain(`identifiers = '{"redacted": true}'::jsonb`);
+    expect(sweep).toContain(`identifiers = '{"redacted": true}'::jsonb`);
   });
 
   it('is the API\'s identity alone that may run it', () => {
-    expect(sql).toMatch(/REVOKE ALL ON FUNCTION chitragupta\.process_customer_erasure\(uuid, text\) FROM PUBLIC/);
-    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION chitragupta\.process_customer_erasure\(uuid, text\) TO service_role/);
+    expect(sweep).toMatch(/REVOKE ALL ON FUNCTION chitragupta\.process_customer_erasure\(uuid, text\) FROM PUBLIC/);
+    expect(sweep).toMatch(/GRANT EXECUTE ON FUNCTION chitragupta\.process_customer_erasure\(uuid, text\) TO service_role/);
     expect(sql).toMatch(/REVOKE ALL ON chitragupta\.customer_erasure_requests FROM anon, authenticated, PUBLIC/);
   });
 });

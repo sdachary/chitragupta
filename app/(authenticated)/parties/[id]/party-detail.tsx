@@ -49,6 +49,9 @@ interface LiveTxn {
   type: string
   description: string | null
   customer_name: string | null
+  // The customer this entry is for (KAN-171). NULL for a walk-in, a purchase
+  // or a row written before the id existed.
+  customer_id: string | null
   amount: number | null
   amount_paise: number | null
   created_at: string
@@ -103,9 +106,13 @@ export default function PartyDetailClient() {
 
         // The live ledger is `transactions` (the old sales_transactions /
         // purchase_transactions tables have no writer since the fold). The
-        // party link is still by name, like it was before.
+        // entry names its customer by id now (KAN-171) - the name alone
+        // cannot tell two customers of the same name apart. A row written
+        // before the id existed still links by name.
         const { transactions } = await api.get<{ transactions: LiveTxn[] }>('/transactions?limit=200')
-        const mine = (transactions || []).filter((t) => t.customer_name === partyData.name)
+        const mine = (transactions || []).filter(
+          (t) => t.customer_id === partyData.id || (t.customer_id == null && t.customer_name === partyData.name),
+        )
 
         if (partyData.type === 'customer') {
           setSales(mine.filter((t) => t.type === 'income').map(toSale))

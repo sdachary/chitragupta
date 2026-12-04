@@ -6,6 +6,7 @@ import { logAudit } from '../../utils/audit-log.js';
 import { TransactionSchema, BaseTransactionSchema, ServiceSchema, InvitePartnerSchema } from "../../utils/schemas.js";
 import { updateDynamicOwnership } from '../../utils/ownership.js';
 import { checkBudgetsAfterTransaction } from '../../utils/budgets.js';
+import { resolveCustomerId } from '../../utils/customer.js';
 
 export async function getDeprecatedOrgHandler(c) {
   const organization = c.get('organization');
@@ -56,6 +57,13 @@ export async function createLegacyTransactionHandler(c) {
     const orgId = c.get('organizationId');
     const body = TransactionSchema.parse(await c.req.json());
 
+    // The customer id comes from the browser: it is checked against the shop
+    // before it is stored (KAN-171).
+    const { customerId, invalid } = await resolveCustomerId(db, orgId, body.customer_id);
+    if (invalid) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'That customer is not in this shop.' });
+    }
+
     if (body.type === 'income' && (body.revenue_amount !== undefined || body.cost_amount !== undefined)) {
       const revenue = Number(body.revenue_amount || 0);
       const cost = Number(body.cost_amount || 0);
@@ -77,6 +85,7 @@ export async function createLegacyTransactionHandler(c) {
         partner_id: body.partner_id || null,
         service_id: body.service_id || null,
         customer_name: body.customer_name || null,
+        customer_id: customerId,
         revenue_amount: revenue,
         cost_amount: cost,
         expense_borne_by: body.expense_borne_by || null,
@@ -93,7 +102,7 @@ export async function createLegacyTransactionHandler(c) {
       insertedId = data.id;
       insertedData = data;
     } else {
-      const { data, error } = await db.from('transactions').insert({ workspace_id: orgId, ...body }).select().single();
+      const { data, error } = await db.from('transactions').insert({ workspace_id: orgId, ...body, customer_id: customerId }).select().single();
       if (error) throw error;
       insertedId = data.id;
       insertedData = data;
