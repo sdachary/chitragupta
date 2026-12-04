@@ -75,20 +75,26 @@ export function registerUserRoutes(app) {
   app.post('/api/v1/users/register', registerUserHandler);
   app.get('/api/v1/users/me', authMiddleware, getMyProfileHandler);
   app.patch('/api/v1/users/me', authMiddleware, updateMyProfileHandler);
-  app.get('/api/v1/org/users', authMiddleware, listOrgUsersHandler);
-  app.post('/api/v1/org/invite', authMiddleware, inviteOrgUserHandler);
+  // The org-scoped routes carry the workspace context and the membership
+  // check. Without them `organizationId` was undefined and the query failed
+  // with "invalid input syntax for type uuid: undefined" - and a caller who
+  // named any workspace could have read its users.
+  app.get('/api/v1/org/users', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listOrgUsersHandler);
+  app.post('/api/v1/org/invite', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, inviteOrgUserHandler);
   app.get('/api/v1/users/me/export', authMiddleware, exportUserDataHandler);
   app.delete('/api/v1/users/me', authMiddleware, deleteMyAccountHandler);
   app.get('/api/v1/organizations/:org_id/monitoring/errors', authMiddleware, organizationContextMiddleware, getMonitoringErrorsHandler);
   app.delete('/api/v1/users/:userId', authMiddleware, deactivateUserHandler);
 
   app.post('/api/v1/karma/transaction', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, createKarmaTransactionHandler);
-  app.post('/api/v1/karma/payout', authMiddleware, createKarmaPayoutHandler);
-  app.get('/api/v1/karma/tax-summary', authMiddleware, getKarmaTaxSummaryHandler);
-  app.post('/api/v1/vishwakarma/asset', authMiddleware, createVishwakarmaAssetHandler);
-  app.get('/api/v1/compliance/report', authMiddleware, getComplianceReportHandler);
+  app.post('/api/v1/karma/payout', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, createKarmaPayoutHandler);
+  app.get('/api/v1/karma/tax-summary', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getKarmaTaxSummaryHandler);
+  app.post('/api/v1/vishwakarma/asset', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, createVishwakarmaAssetHandler);
+  app.get('/api/v1/compliance/report', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getComplianceReportHandler);
 
-  app.get('/api/v1/sync/key', getSyncKeyHandler);
+  // The sync key is a machine credential: it lets its holder write into the
+  // ledger. Minting one is an operator action, so it is behind the session.
+  app.get('/api/v1/sync/key', authMiddleware, getSyncKeyHandler);
   app.post('/api/v1/sync/rotate', rotateSyncKeyHandler);
   app.post('/api/v1/karma/sync', karmaSyncHandler);
   app.post('/api/v1/vishwakarma/sync', vishwakarmaSyncHandler);

@@ -31,6 +31,12 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 - **The API asks for the service role explicitly:** `getApiDb(env)` (`api/utils/supabase.js`) returns the service-role client or throws. A missing service key is a configuration error to report, not a reason to fall back to the anon key and hope.
 - **The check:** `node scripts/grants-audit.js` (CI job `grants`) reads the schema of record and fails when a table, sequence or function has no explicit grant decision, when a browser role holds a write privilege, when a table has no RLS, or when a migration creates a function without an explicit `REVOKE` from PUBLIC.
 
+## The ledger's columns are a contract (KAN-163, 2026-12-04)
+- **The rule:** a handler writes the columns `chitragupta.transactions` has, and the schema of record (`supabase/chitragupta-complete.sql`) is the list. The direction is `type` (`income`, `expense`, `investment`, `withdrawal`, `settlement` — checked by the table), the date is `created_at`, the money is in paise as well as rupees (`amount_paise`, `taxable_value_paise`), and where the row came from is `metadata` (jsonb: `category`, `source`).
+- **What it was:** the karma and vishwakarma handlers wrote `category`, `date` and `metadata` — none of which existed — so every karma task failed with "Could not find the 'category' column of 'transactions' in the schema cache". A handler that names a column the table does not have fails loudly; one that names a *type* the table does not allow fails at the check constraint. Both are the schema answering, which is the point.
+- **The tenant comes from the middleware:** an org-scoped route carries `organizationContextMiddleware` (the workspace) and `organizationValidationMiddleware` (the caller's membership in it). Without them `organizationId` was `undefined` and the query failed with `invalid input syntax for type uuid: "undefined"`.
+- **The machine-to-machine sync needs a configured workspace:** `MAIN_ORG_ID` names the workspace `/api/v1/karma/sync` and `/api/v1/vishwakarma/sync` write into. Without it they answer a configuration error; they never write to a workspace called "default".
+
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
 - **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
