@@ -146,4 +146,32 @@ export const dpdpSchemas = {
       created_at: { type: 'string', format: 'date-time' },
     },
   },
+  CustomerErasureRequest: {
+    type: 'object',
+    description: 'A customer of the shop asking to be erased. The request is the evidence: who asked, how they were verified, and what was anonymised.',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
+      status: { type: 'string', enum: ['pending', 'verified', 'completed', 'failed'] },
+      source: { type: 'string', enum: ['customer', 'shop'] },
+      identifiers: { type: 'object', description: 'The identifiers the ledger resolved. Redacted when the sweep completes.' },
+      metadata: { type: 'object', description: 'How the request was verified, and the counts of what was anonymised.' },
+      created_at: { type: 'string', format: 'date-time' },
+      verified_at: { type: 'string', format: 'date-time', nullable: true },
+      completed_at: { type: 'string', format: 'date-time', nullable: true },
+    },
+  },
+  CustomerErasureRow: {
+    type: 'object',
+    description: 'One record anonymised under a customer erasure request.',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      request_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
+      table_name: { type: 'string' },
+      row_id: { type: 'string', format: 'uuid' },
+      fields: { type: 'array', items: { type: 'string' } },
+      anonymised_at: { type: 'string', format: 'date-time' },
+    },
+  },
 };
