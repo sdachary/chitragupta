@@ -1,4 +1,6 @@
 import { authMiddleware } from '../middleware/auth.js';
+import { organizationContextMiddleware, organizationValidationMiddleware } from '../middleware/organization.js';
+import { rateLimitMiddleware } from '../middleware/rate-limit.js';
 import {
   getConsentHandler,
   updateConsentHandler,
@@ -10,6 +12,12 @@ import {
   cancelDeletionHandler,
   cancelDeletionAuthHandler,
 } from './handlers/deletion.js';
+import {
+  requestCustomerErasureHandler,
+  verifyCustomerErasureHandler,
+  createCustomerErasureHandler,
+  listCustomerErasureRequestsHandler,
+} from './handlers/customer-erasure.js';
 import {
   createGrievanceHandler,
   getGrievanceStatusHandler,
@@ -41,4 +49,15 @@ export function registerDpdpRoutes(app) {
   app.get('/api/v1/dpdp/grievance/:id', getGrievanceStatusHandler);
 
   app.post('/api/v1/dpdp/correction', authMiddleware, correctionHandler);
+
+  // A customer of the shop can be erased (KAN-137). The public route asks on
+  // the customer's behalf; the link proves who they are. The shop's route
+  // records an erasure the shop verified itself. The public route is strict
+  // - it mails an address and it must not be usable to find out who shops
+  // where.
+  app.use('/api/v1/dpdp/customer-erasure*', rateLimitMiddleware(10, 60));
+  app.post('/api/v1/dpdp/customer-erasure', requestCustomerErasureHandler);
+  app.get('/api/v1/dpdp/customer-erasure/verify', verifyCustomerErasureHandler);
+  app.get('/api/v1/organizations/:org_id/customer-erasure', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, listCustomerErasureRequestsHandler);
+  app.post('/api/v1/organizations/:org_id/customer-erasure', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, createCustomerErasureHandler);
 }

@@ -16,6 +16,7 @@ npm run check   # eslint → jest (215 worker) → vitest (5 frontend) → vite+
 | Contrast (a11y) | `node scripts/contrast-audit.cjs --fail-on-aa --project=chitragupta` | runs in CI; 0 AA violations. It also measures the **tinted boxes** (`bg-primary/10` with `text-primary`, `bg-destructive/10` with `text-destructive` — the badges and the error boxes): a pair with `alpha` is that colour at that opacity over the surface, which is what the browser paints. |
 | Grants + identity | `node scripts/grants-audit.js` and `tests/unit/worker/kan164-no-anon-fallback.test.js` | the browser roles hold nothing but three reference tables, and the API has **one** database identity: the anon client is deleted, so a missing service key is a configuration error, not a silent downgrade |
 | Build | `npm run build` | vite + worker bundle into `dist/` |
+| Customer erasure | `tests/unit/worker/customer-erasure.test.js` | every table that holds a customer's personal data has to be in the sweep, and the contact fields have to become NULL — a table that quietly drops out of the sweep is the failure nobody notices |
 | aislop score | `~/.npm/_npx/91a2954dc9ff87cc/node_modules/.bin/aislop . --format json` | score trend, JSON diagnostics keyed by rule |
 | Audit | `npm audit --omit=dev --audit-level=critical` | monthly is fine; per CI shared workflow |
 
