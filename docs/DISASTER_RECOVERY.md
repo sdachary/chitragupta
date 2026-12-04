@@ -60,7 +60,10 @@ find $BACKUP_DIR -name "*.sql" -mtime +7 -delete
 
 KV namespaces store cached reports and rate-limit counters. The retired
 `AUTH_KEYS` namespace held Better-Auth EdDSA public keys — sessions are
-DB-backed now, so it holds nothing that matters.
+DB-backed now, so it holds nothing that matters. **The machine credential
+for the sync is not in KV either**: it lives in `chitragupta.sync_keys`
+(hashed), so it is covered by the database backup below. Revoke a key by
+deleting its row.
 
 ### AUTH_KEYS (Authentication Keys)
 ```bash
@@ -122,9 +125,11 @@ curl https://chitragupta.vayalabs.in/api/openapi.json
 
 ### Scenario C: KV Data Loss (S2)
 
-1. **Restore AUTH_KEYS from backup** (if available)
-2. **Key rotation will regenerate** Ed25519 keys on next cron run (90-day cycle)
-3. **Warm cache** by triggering key report endpoints:
+1. **Nothing that matters is in KV.** The retired `AUTH_KEYS` namespace held
+   Better-Auth EdDSA public keys; sessions are DB-backed now. The machine
+   credential for the sync is in `chitragupta.sync_keys` — restored with the
+   database.
+2. **Warm cache** by triggering key report endpoints:
 
 ```bash
 curl https://chitragupta.vayalabs.in/api/v1/organizations/{org_id}/reports/partner-summary

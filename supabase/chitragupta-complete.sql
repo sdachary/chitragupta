@@ -1883,6 +1883,27 @@ CREATE TABLE chitragupta.subscription_pricing (
 
 
 --
+-- Name: sync_keys; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.sync_keys (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    key_hash text NOT NULL,
+    workspace_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    rotated_at timestamp with time zone
+);
+
+
+--
+-- Name: TABLE sync_keys; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON TABLE chitragupta.sync_keys IS 'Machine credentials for the machine-to-machine sync. The key is stored hashed; the plaintext is returned once, when it is minted. A key is scoped to one workspace and may only write into it.';
+
+
+--
 -- Name: tds_records; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -2740,6 +2761,22 @@ ALTER TABLE ONLY chitragupta.subscription_pricing
 
 
 --
+-- Name: sync_keys sync_keys_key_hash_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sync_keys
+    ADD CONSTRAINT sync_keys_key_hash_key UNIQUE (key_hash);
+
+
+--
+-- Name: sync_keys sync_keys_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sync_keys
+    ADD CONSTRAINT sync_keys_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: tds_records tds_records_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -3434,6 +3471,20 @@ CREATE INDEX idx_subscription_events_created_by ON chitragupta.subscription_even
 --
 
 CREATE INDEX idx_subscription_events_workspace ON chitragupta.subscription_events USING btree (workspace_id, created_at DESC);
+
+
+--
+-- Name: idx_sync_keys_expires_at; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_sync_keys_expires_at ON chitragupta.sync_keys USING btree (expires_at);
+
+
+--
+-- Name: idx_sync_keys_workspace_id; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_sync_keys_workspace_id ON chitragupta.sync_keys USING btree (workspace_id);
 
 
 --
@@ -4272,6 +4323,14 @@ ALTER TABLE ONLY chitragupta.subscription_events
 
 
 --
+-- Name: sync_keys sync_keys_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.sync_keys
+    ADD CONSTRAINT sync_keys_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
 -- Name: tds_records tds_records_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -4866,6 +4925,12 @@ ALTER TABLE chitragupta.subscription_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.subscription_pricing ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: sync_keys; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.sync_keys ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: tds_records; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
@@ -5451,6 +5516,14 @@ GRANT ALL ON TABLE chitragupta.subscription_events TO service_role;
 
 GRANT ALL ON TABLE chitragupta.subscription_pricing TO service_role;
 GRANT SELECT ON TABLE chitragupta.subscription_pricing TO anon;
+
+
+--
+-- Name: TABLE sync_keys; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.sync_keys TO service_role;
+GRANT ALL ON TABLE chitragupta.sync_keys TO admin;
 
 
 --

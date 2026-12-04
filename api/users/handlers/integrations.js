@@ -3,6 +3,7 @@ import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { KarmaTransactionSchema, KarmaPayoutSchema, AssetSchema } from '../../utils/schemas.js';
 import { subscriptionLimitCheck } from '../../utils/subscription.js';
 import { toPaise } from '../../utils/crypto.js';
+import { hash } from '../../utils/auth-local.js';
 import { z } from 'zod';
 
 // The ledger's own arithmetic, in one place. The write path and the summary
@@ -11,7 +12,14 @@ const GST_RATE = 18;          // percent, the way `gst_rate` is stored everywher
 const TDS_RATE = 0.10;
 const TDS_THRESHOLD = 30000;  // rupees; below it no TDS is deducted
 
+// A machine credential lives for a month. When it is rotated the old one
+// keeps working for a week, so an app that has not picked the new key up
+// yet is not cut off mid-sync.
+const KEY_TTL_DAYS = 30;
+const KEY_GRACE_DAYS = 7;
+
 const round2 = (n) => Math.round(n * 100) / 100;
+const inDays = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 /** A client-supplied date string, or null. A date that does not parse is a 400, not a broken row. */
@@ -42,46 +50,46 @@ async function resolvePartnerId(db, workspaceId, workerId) {
 }
 
 /**
- * The stored sync keys, or null when the KV binding is missing.
+ * The machine credential, in the database.
  *
- * Without the binding the key cannot be kept: it would be minted on every
- * request, so the key handed to the caller would not authenticate the next
- * call. Production had no `AUTH_KEYS` binding, and the symptom was a key
- * that looked fine and failed the moment it was used.
+ * It used to live in a Cloudflare KV namespace bound as `AUTH_KEYS`, and
+ * production never had that binding: the key was minted on every request,
+ * so the one handed to the caller failed the moment it was used. The
+ * credential belongs next to the session tokens it looks like - hashed,
+ * expiring, revocable by deleting the row - and the database is already
+ * the API's store.
+ *
+ * The plaintext is returned once, when the key is minted. Only its hash is
+ * stored, so a leaked row does not leak a usable credential.
  */
-async function getSyncKeys(env) {
-  const KEYS_NAMESPACE = 'AUTH_KEYS';
-  const kv = env[KEYS_NAMESPACE];
-  if (!kv) return null;
-  const stored = await kv.get('sync_keys', 'json');
-  if (stored) {
-    const keyAge = Date.now() - stored.created;
-    if (keyAge > 30 * 24 * 60 * 60 * 1000) {
-      return await rotateSyncKeys(kv);
-    }
-    return stored;
-  }
-  return await rotateSyncKeys(kv);
+function newSyncKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** The binding that stores the machine credential is not configured. */
-const noKeysConfigured = (c) => errorResponse(c, 'INTERNAL_ERROR', {
-  message: 'CONFIG_ERROR: the AUTH_KEYS KV binding is not configured.'
-});
+/** Mint a key for one workspace. The key may only write into that workspace. */
+async function issueSyncKey(db, workspaceId) {
+  const key = newSyncKey();
+  const { data, error } = await db.from('sync_keys').insert({
+    key_hash: await hash(key),
+    workspace_id: workspaceId,
+    expires_at: inDays(KEY_TTL_DAYS),
+  }).select().single();
+  if (error) return { error };
+  return { key, row: data };
+}
 
-async function rotateSyncKeys(kv) {
-  const newKey = await crypto.subtle.generateKey(
-    { name: 'HMAC', hash: 'SHA-256' },
-    true,
-    ['sign', 'verify']
-  );
-  const exported = await crypto.subtle.exportKey('raw', newKey);
-  const keyBase64 = btoa(String.fromCharCode(...new Uint8Array(exported)));
-  const current = keyBase64;
-  const previous = (await kv.get('sync_keys', 'json'))?.current;
-  const keyData = { current, previous, previousCreated: previous ? Date.now() : null, created: Date.now() };
-  await kv.put('sync_keys', JSON.stringify(keyData));
-  return { current, previous };
+/** The key a caller presented, if it is one we issued and it has not expired. */
+async function findSyncKey(db, presented) {
+  if (!presented) return null;
+  const { data } = await db.from('sync_keys')
+    .select('id, workspace_id, expires_at, rotated_at')
+    .eq('key_hash', await hash(presented))
+    .limit(1);
+  const row = data?.[0];
+  if (!row) return null;
+  if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+  return row;
 }
 
 export async function createKarmaTransactionHandler(c) {
@@ -289,53 +297,66 @@ export async function getComplianceReportHandler(c) {
   });
 }
 
+/**
+ * Mint a machine credential for one workspace (an operator action: it needs
+ * a session and a membership in that workspace).
+ *
+ * The key is scoped: the sync writes into the workspace the key was minted
+ * for and nowhere else. That is why there is no global `MAIN_ORG_ID` - the
+ * operator says which workspace the key may write into.
+ */
 export async function getSyncKeyHandler(c) {
-  const keys = await getSyncKeys(c.env);
-  if (!keys) return noKeysConfigured(c);
+  const workspaceId = c.get('organizationId');
+  if (!workspaceId) {
+    return errorResponse(c, 'INVALID_INPUT', { message: 'org_id is required: a key is minted for one workspace' });
+  }
+
+  const db = getApiDb(c.env);
+  const { key, row, error } = await issueSyncKey(db, workspaceId);
+  if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
+
   return c.json({
-    current_key: keys.current,
-    key_created: keys.created,
-    previous_key_active: !!keys.previous
+    current_key: key,
+    workspace_id: workspaceId,
+    key_created: row?.created_at ?? new Date().toISOString(),
+    expires_at: row?.expires_at ?? inDays(KEY_TTL_DAYS),
+    previous_key_active: false
   });
 }
 
+/** Rotate the key. The holder of the key may do this; the old one lives a week. */
 export async function rotateSyncKeyHandler(c) {
-  const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
-  const validKeys = await getSyncKeys(c.env);
-  if (!validKeys) return noKeysConfigured(c);
+  const db = getApiDb(c.env);
+  const current = await findSyncKey(db, c.req.header('Authorization')?.replace('Bearer ', ''));
+  if (!current) return errorResponse(c, 'UNAUTHORIZED');
 
-  if (!apiKey || (apiKey !== validKeys.current && apiKey !== validKeys.previous)) {
-    return errorResponse(c, 'UNAUTHORIZED');
-  }
+  // The old key keeps working for a week - and no longer than it had left,
+  // so rotating never extends a key's life.
+  const grace = inDays(KEY_GRACE_DAYS);
+  const expiresAt = new Date(current.expires_at).getTime() < new Date(grace).getTime()
+    ? current.expires_at
+    : grace;
+  await db.from('sync_keys')
+    .update({ expires_at: expiresAt, rotated_at: new Date().toISOString() })
+    .eq('id', current.id);
 
-  const newKeys = await rotateSyncKeys(c.env.AUTH_KEYS);
+  const { key, row, error } = await issueSyncKey(db, current.workspace_id);
+  if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
 
   return c.json({
     success: true,
     rotated: true,
-    current_key: newKeys.current,
-    previous_key_valid_for: '7 days'
+    current_key: key,
+    workspace_id: current.workspace_id,
+    expires_at: row?.expires_at ?? inDays(KEY_TTL_DAYS),
+    previous_key_valid_for: `${KEY_GRACE_DAYS} days`
   });
 }
 
-/** The workspace a machine-to-machine sync writes into. It has to be configured. */
-function syncWorkspace(c) {
-  const orgId = c.env.MAIN_ORG_ID;
-  if (!isUuid(orgId)) return null;
-  return orgId;
-}
-
 export async function karmaSyncHandler(c) {
-  const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
-
-  const validKeys = await getSyncKeys(c.env);
-  if (!validKeys) return noKeysConfigured(c);
-  // The previous key does not exist until the key has been rotated once, so
-  // requiring it meant the first sync could never succeed.
-  if (!apiKey || !validKeys?.current) {
-    return errorResponse(c, 'UNAUTHORIZED', { details: { reason: 'no_keys' } });
-  }
-  if (apiKey !== validKeys.current && apiKey !== validKeys.previous) {
+  const db = getApiDb(c.env);
+  const key = await findSyncKey(db, c.req.header('Authorization')?.replace('Bearer ', ''));
+  if (!key) {
     return errorResponse(c, 'UNAUTHORIZED', { details: { reason: 'invalid_key' } });
   }
 
@@ -348,12 +369,8 @@ export async function karmaSyncHandler(c) {
     return errorResponse(c, 'INVALID_INPUT', { message: 'month and total_commission are required' });
   }
 
-  const orgId = syncWorkspace(c);
-  if (!orgId) {
-    return errorResponse(c, 'INTERNAL_ERROR', { message: 'CONFIG_ERROR: MAIN_ORG_ID is not configured.' });
-  }
-
-  const db = getApiDb(c.env);
+  // The workspace is the one the key was minted for.
+  const orgId = key.workspace_id;
 
   const { error } = await db.from('transactions').insert({
     workspace_id: orgId,
@@ -386,15 +403,10 @@ export async function karmaSyncHandler(c) {
 }
 
 export async function vishwakarmaSyncHandler(c) {
-  const apiKey = c.req.header('Authorization')?.replace('Bearer ', '');
-
-  const validKeys = await getSyncKeys(c.env);
-  if (!validKeys) return noKeysConfigured(c);
-  if (!apiKey || !validKeys?.current) {
-    return errorResponse(c, 'UNAUTHORIZED');
-  }
-  if (apiKey !== validKeys.current && apiKey !== validKeys.previous) {
-    return errorResponse(c, 'UNAUTHORIZED');
+  const db = getApiDb(c.env);
+  const key = await findSyncKey(db, c.req.header('Authorization')?.replace('Bearer ', ''));
+  if (!key) {
+    return errorResponse(c, 'UNAUTHORIZED', { details: { reason: 'invalid_key' } });
   }
 
   const { month, total_cost, depreciation, assets_added } = await c.req.json();
@@ -403,12 +415,8 @@ export async function vishwakarmaSyncHandler(c) {
     return errorResponse(c, 'INVALID_INPUT', { message: 'month and total_cost are required' });
   }
 
-  const orgId = syncWorkspace(c);
-  if (!orgId) {
-    return errorResponse(c, 'INTERNAL_ERROR', { message: 'CONFIG_ERROR: MAIN_ORG_ID is not configured.' });
-  }
-
-  const db = getApiDb(c.env);
+  // The workspace is the one the key was minted for.
+  const orgId = key.workspace_id;
 
   const { error } = await db.from('transactions').insert({
     workspace_id: orgId,

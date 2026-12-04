@@ -93,8 +93,10 @@ export function registerUserRoutes(app) {
   app.get('/api/v1/compliance/report', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getComplianceReportHandler);
 
   // The sync key is a machine credential: it lets its holder write into the
-  // ledger. Minting one is an operator action, so it is behind the session.
-  app.get('/api/v1/sync/key', authMiddleware, getSyncKeyHandler);
+  // ledger. Minting one is an operator action, so it is behind the session -
+  // and it is scoped to one workspace, the one the operator names (and whose
+  // membership is checked), so a key may not write into another shop's books.
+  app.get('/api/v1/sync/key', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getSyncKeyHandler);
   app.post('/api/v1/sync/rotate', rotateSyncKeyHandler);
   app.post('/api/v1/karma/sync', karmaSyncHandler);
   app.post('/api/v1/vishwakarma/sync', vishwakarmaSyncHandler);
