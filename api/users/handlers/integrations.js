@@ -1,4 +1,4 @@
-import { getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { KarmaTransactionSchema, KarmaPayoutSchema, AssetSchema } from '../../utils/schemas.js';
 import { subscriptionLimitCheck } from '../../utils/subscription.js';
@@ -40,7 +40,7 @@ export async function createKarmaTransactionHandler(c) {
     const body = KarmaTransactionSchema.parse(await c.req.json());
     const { task_id, task_type, amount, worker_id, completed_at } = body;
     const orgId = c.get('organizationId');
-    const db = getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('transactions').insert({
       workspace_id: orgId,
@@ -73,7 +73,7 @@ export async function createKarmaPayoutHandler(c) {
     const body = KarmaPayoutSchema.parse(await c.req.json());
     const { worker_id, amount, upi_id, task_id } = body;
     const orgId = c.get('organizationId');
-    const db = getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('transactions').insert({
       workspace_id: orgId,
@@ -104,7 +104,7 @@ export async function createKarmaPayoutHandler(c) {
 
 export async function getKarmaTaxSummaryHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data: transactions } = await db.from('transactions')
     .select('*')
@@ -146,7 +146,7 @@ export async function createVishwakarmaAssetHandler(c) {
     const body = AssetSchema.parse(await c.req.json());
     const { asset_id, asset_type, cost, depreciation_rate, purchase_date } = body;
     const orgId = c.get('organizationId');
-    const db = getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('transactions').insert({
       workspace_id: orgId,
@@ -168,7 +168,7 @@ export async function createVishwakarmaAssetHandler(c) {
 
 export async function getComplianceReportHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data: txns } = await db.from('transactions')
     .select('*')
@@ -241,7 +241,7 @@ export async function karmaSyncHandler(c) {
     total_commission, net_earnings, gst_collected
   } = await c.req.json();
 
-  const db = getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { error } = await db.from('transactions').insert({
     workspace_id: c.env.MAIN_ORG_ID || 'default',
@@ -281,7 +281,7 @@ export async function vishwakarmaSyncHandler(c) {
 
   const { month, total_cost, depreciation, assets_added } = await c.req.json();
 
-  const db = getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { error } = await db.from('transactions').insert({
     workspace_id: c.env.MAIN_ORG_ID || 'default',

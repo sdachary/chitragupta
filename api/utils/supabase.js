@@ -20,3 +20,18 @@ export const getSupabaseAdmin = (env) => {
   }
   return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { db: { schema } });
 };
+
+// The API's own database identity (KAN-136).
+//
+// The browser's database roles hold no write grants - `authenticated` had
+// INSERT/UPDATE/DELETE/TRUNCATE on 28 of the 73 tables until the migration
+// that revoked them - so every call the API makes on tenant data goes out as
+// the service role. A missing service key is a configuration error to report,
+// not a reason to fall back to the anon key and hope: the anon key can only
+// read the three public reference tables, and a write through it fails as
+// "permission denied" with nothing to explain why.
+export const getApiDb = (env) => {
+  const db = getSupabaseAdmin(env);
+  if (!db) throw new Error("CONFIG_ERROR: SUPABASE_SERVICE_ROLE_KEY is required.");
+  return db;
+};

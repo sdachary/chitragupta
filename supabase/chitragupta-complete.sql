@@ -4528,6 +4528,12 @@ ALTER TABLE chitragupta.budget_alerts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.budgets ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: city_rates; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.city_rates ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: commission_entries; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
@@ -4540,16 +4546,94 @@ ALTER TABLE chitragupta.commission_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.commission_rules ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: consent_records; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.consent_records ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: consent_versions; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.consent_versions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: csv_imports; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.csv_imports ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: customer_ledger; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.customer_ledger ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: customers; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.customers ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: daily_sales_summary; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.daily_sales_summary ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: deletion_requests; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.deletion_requests ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: einvoices; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.einvoices ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: error_logs; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE chitragupta.error_logs ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: ewaybill_records; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.ewaybill_records ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ewaybills; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.ewaybills ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: grievances; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.grievances ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: gst_records; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.gst_records ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: hsn_sac_codes; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE chitragupta.hsn_sac_codes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: inventory_logs; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.inventory_logs ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: invoice_audit_log; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -4570,6 +4654,30 @@ ALTER TABLE chitragupta.invoice_sequences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.invoices ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: magic_links; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.magic_links ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: otp_codes; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.otp_codes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: parties; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.parties ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: payment_logs; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.payment_logs ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: payment_requests; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
@@ -4582,10 +4690,52 @@ ALTER TABLE chitragupta.payment_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.payouts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: pii_audit_log; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.pii_audit_log ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: plan_limits; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE chitragupta.plan_limits ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: products; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.products ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: purchase_history; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.purchase_history ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: purchase_items; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.purchase_items ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: purchase_products; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.purchase_products ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: purchase_transactions; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.purchase_transactions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: record_edits; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.record_edits ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: recurring_transactions; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -4598,6 +4748,48 @@ ALTER TABLE chitragupta.recurring_transactions ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE chitragupta.referrals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: report_history; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.report_history ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: retention_holds; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.retention_holds ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_history; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.sales_history ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_items; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.sales_items ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_order_items; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.sales_order_items ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_transactions; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.sales_transactions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: scheduled_reports; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.scheduled_reports ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: seller_config; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -4618,10 +4810,40 @@ ALTER TABLE chitragupta.service_gst_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.services ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: sessions; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.sessions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: settlement_schedules; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
 ALTER TABLE chitragupta.settlement_schedules ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: stock; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.stock ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: stock_batches; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.stock_batches ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: stock_movements; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.stock_movements ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: stock_variants; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.stock_variants ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: subscription_events; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -4636,6 +4858,12 @@ ALTER TABLE chitragupta.subscription_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chitragupta.subscription_pricing ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: tds_records; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.tds_records ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: tds_tracking; Type: ROW SECURITY; Schema: chitragupta; Owner: -
 --
 
@@ -4646,6 +4874,12 @@ ALTER TABLE chitragupta.tds_tracking ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE chitragupta.transactions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: user_credentials; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.user_credentials ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: user_totp_secrets; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -4676,6 +4910,12 @@ ALTER TABLE chitragupta.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE chitragupta.webhook_retries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: wipe_guard; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.wipe_guard ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: workspace_gst_config; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -4723,7 +4963,6 @@ GRANT ALL ON FUNCTION chitragupta.apply_stock_movements(p_workspace_id uuid, p_m
 --
 
 REVOKE ALL ON FUNCTION chitragupta.calculate_next_run() FROM PUBLIC;
-GRANT ALL ON FUNCTION chitragupta.calculate_next_run() TO authenticated;
 GRANT ALL ON FUNCTION chitragupta.calculate_next_run() TO service_role;
 
 
@@ -4733,7 +4972,14 @@ GRANT ALL ON FUNCTION chitragupta.calculate_next_run() TO service_role;
 
 REVOKE ALL ON FUNCTION chitragupta.calculate_ownership_percentage(p_workspace_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION chitragupta.calculate_ownership_percentage(p_workspace_id uuid) TO service_role;
-GRANT ALL ON FUNCTION chitragupta.calculate_ownership_percentage(p_workspace_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION generate_grievance_ref(); Type: ACL; Schema: chitragupta; Owner: -
+--
+
+REVOKE ALL ON FUNCTION chitragupta.generate_grievance_ref() FROM PUBLIC;
+GRANT ALL ON FUNCTION chitragupta.generate_grievance_ref() TO service_role;
 
 
 --
@@ -4742,7 +4988,6 @@ GRANT ALL ON FUNCTION chitragupta.calculate_ownership_percentage(p_workspace_id 
 
 REVOKE ALL ON FUNCTION chitragupta.next_invoice_number(p_workspace_id uuid, p_prefix text) FROM PUBLIC;
 GRANT ALL ON FUNCTION chitragupta.next_invoice_number(p_workspace_id uuid, p_prefix text) TO service_role;
-GRANT ALL ON FUNCTION chitragupta.next_invoice_number(p_workspace_id uuid, p_prefix text) TO authenticated;
 
 
 --
@@ -4751,7 +4996,6 @@ GRANT ALL ON FUNCTION chitragupta.next_invoice_number(p_workspace_id uuid, p_pre
 
 REVOKE ALL ON FUNCTION chitragupta.next_seller_invoice_number() FROM PUBLIC;
 GRANT ALL ON FUNCTION chitragupta.next_seller_invoice_number() TO service_role;
-GRANT ALL ON FUNCTION chitragupta.next_seller_invoice_number() TO authenticated;
 
 
 --
@@ -4775,7 +5019,6 @@ GRANT ALL ON FUNCTION chitragupta.purge_expired_retentions() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION chitragupta.trigger_ownership_update() FROM PUBLIC;
-GRANT ALL ON FUNCTION chitragupta.trigger_ownership_update() TO authenticated;
 GRANT ALL ON FUNCTION chitragupta.trigger_ownership_update() TO service_role;
 
 
@@ -4783,7 +5026,6 @@ GRANT ALL ON FUNCTION chitragupta.trigger_ownership_update() TO service_role;
 -- Name: TABLE approval_requests; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.approval_requests TO authenticated;
 GRANT ALL ON TABLE chitragupta.approval_requests TO service_role;
 
 
@@ -4791,7 +5033,6 @@ GRANT ALL ON TABLE chitragupta.approval_requests TO service_role;
 -- Name: TABLE audit_logs; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.audit_logs TO authenticated;
 GRANT ALL ON TABLE chitragupta.audit_logs TO service_role;
 
 
@@ -4799,7 +5040,6 @@ GRANT ALL ON TABLE chitragupta.audit_logs TO service_role;
 -- Name: TABLE budget_alerts; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.budget_alerts TO authenticated;
 GRANT ALL ON TABLE chitragupta.budget_alerts TO service_role;
 
 
@@ -4807,7 +5047,6 @@ GRANT ALL ON TABLE chitragupta.budget_alerts TO service_role;
 -- Name: TABLE budgets; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.budgets TO authenticated;
 GRANT ALL ON TABLE chitragupta.budgets TO service_role;
 
 
@@ -4822,28 +5061,28 @@ GRANT ALL ON TABLE chitragupta.city_rates TO service_role;
 -- Name: TABLE commission_entries; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.commission_entries TO service_role;
+GRANT ALL ON TABLE chitragupta.commission_entries TO service_role;
 
 
 --
 -- Name: TABLE commission_rules; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.commission_rules TO service_role;
+GRANT ALL ON TABLE chitragupta.commission_rules TO service_role;
 
 
 --
 -- Name: TABLE consent_records; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.consent_records TO service_role;
+GRANT ALL ON TABLE chitragupta.consent_records TO service_role;
 
 
 --
 -- Name: TABLE consent_versions; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.consent_versions TO service_role;
+GRANT ALL ON TABLE chitragupta.consent_versions TO service_role;
 
 
 --
@@ -4878,7 +5117,7 @@ GRANT ALL ON TABLE chitragupta.daily_sales_summary TO service_role;
 -- Name: TABLE deletion_requests; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.deletion_requests TO service_role;
+GRANT ALL ON TABLE chitragupta.deletion_requests TO service_role;
 
 
 --
@@ -4892,7 +5131,6 @@ GRANT ALL ON TABLE chitragupta.einvoices TO service_role;
 -- Name: TABLE error_logs; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.error_logs TO authenticated;
 GRANT ALL ON TABLE chitragupta.error_logs TO service_role;
 
 
@@ -4914,7 +5152,7 @@ GRANT ALL ON TABLE chitragupta.ewaybills TO service_role;
 -- Name: TABLE grievances; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.grievances TO service_role;
+GRANT ALL ON TABLE chitragupta.grievances TO service_role;
 
 
 --
@@ -4928,7 +5166,6 @@ GRANT ALL ON TABLE chitragupta.gst_records TO service_role;
 -- Name: TABLE hsn_sac_codes; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.hsn_sac_codes TO authenticated;
 GRANT ALL ON TABLE chitragupta.hsn_sac_codes TO service_role;
 GRANT SELECT ON TABLE chitragupta.hsn_sac_codes TO anon;
 
@@ -4944,7 +5181,6 @@ GRANT ALL ON TABLE chitragupta.inventory_logs TO service_role;
 -- Name: TABLE invoice_audit_log; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.invoice_audit_log TO authenticated;
 GRANT ALL ON TABLE chitragupta.invoice_audit_log TO service_role;
 
 
@@ -4952,7 +5188,6 @@ GRANT ALL ON TABLE chitragupta.invoice_audit_log TO service_role;
 -- Name: TABLE invoice_sequences; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.invoice_sequences TO authenticated;
 GRANT ALL ON TABLE chitragupta.invoice_sequences TO service_role;
 
 
@@ -4960,7 +5195,6 @@ GRANT ALL ON TABLE chitragupta.invoice_sequences TO service_role;
 -- Name: TABLE invoices; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.invoices TO authenticated;
 GRANT ALL ON TABLE chitragupta.invoices TO service_role;
 
 
@@ -4996,28 +5230,27 @@ GRANT ALL ON TABLE chitragupta.payment_logs TO service_role;
 -- Name: TABLE payment_requests; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.payment_requests TO service_role;
+GRANT ALL ON TABLE chitragupta.payment_requests TO service_role;
 
 
 --
 -- Name: TABLE payouts; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.payouts TO service_role;
+GRANT ALL ON TABLE chitragupta.payouts TO service_role;
 
 
 --
 -- Name: TABLE pii_audit_log; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.pii_audit_log TO service_role;
+GRANT ALL ON TABLE chitragupta.pii_audit_log TO service_role;
 
 
 --
 -- Name: TABLE plan_limits; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.plan_limits TO authenticated;
 GRANT ALL ON TABLE chitragupta.plan_limits TO service_role;
 GRANT SELECT ON TABLE chitragupta.plan_limits TO anon;
 
@@ -5068,7 +5301,6 @@ GRANT ALL ON TABLE chitragupta.record_edits TO service_role;
 -- Name: TABLE recurring_transactions; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.recurring_transactions TO authenticated;
 GRANT ALL ON TABLE chitragupta.recurring_transactions TO service_role;
 
 
@@ -5076,7 +5308,7 @@ GRANT ALL ON TABLE chitragupta.recurring_transactions TO service_role;
 -- Name: TABLE referrals; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.referrals TO service_role;
+GRANT ALL ON TABLE chitragupta.referrals TO service_role;
 
 
 --
@@ -5090,7 +5322,7 @@ GRANT ALL ON TABLE chitragupta.report_history TO service_role;
 -- Name: TABLE retention_holds; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.retention_holds TO service_role;
+GRANT ALL ON TABLE chitragupta.retention_holds TO service_role;
 
 
 --
@@ -5133,7 +5365,6 @@ GRANT ALL ON TABLE chitragupta.scheduled_reports TO service_role;
 --
 
 GRANT ALL ON TABLE chitragupta.seller_config TO service_role;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.seller_config TO authenticated;
 
 
 --
@@ -5141,14 +5372,12 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.seller_config TO authenti
 --
 
 GRANT ALL ON SEQUENCE chitragupta.seller_invoice_seq TO service_role;
-GRANT SELECT,USAGE ON SEQUENCE chitragupta.seller_invoice_seq TO authenticated;
 
 
 --
 -- Name: TABLE service_gst_config; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.service_gst_config TO authenticated;
 GRANT ALL ON TABLE chitragupta.service_gst_config TO service_role;
 
 
@@ -5156,7 +5385,6 @@ GRANT ALL ON TABLE chitragupta.service_gst_config TO service_role;
 -- Name: TABLE services; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.services TO authenticated;
 GRANT ALL ON TABLE chitragupta.services TO service_role;
 
 
@@ -5171,7 +5399,6 @@ GRANT ALL ON TABLE chitragupta.sessions TO service_role;
 -- Name: TABLE settlement_schedules; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.settlement_schedules TO authenticated;
 GRANT ALL ON TABLE chitragupta.settlement_schedules TO service_role;
 
 
@@ -5193,7 +5420,7 @@ GRANT ALL ON TABLE chitragupta.stock_batches TO service_role;
 -- Name: TABLE stock_movements; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.stock_movements TO service_role;
+GRANT ALL ON TABLE chitragupta.stock_movements TO service_role;
 
 
 --
@@ -5207,7 +5434,6 @@ GRANT ALL ON TABLE chitragupta.stock_variants TO service_role;
 -- Name: TABLE subscription_events; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.subscription_events TO authenticated;
 GRANT ALL ON TABLE chitragupta.subscription_events TO service_role;
 
 
@@ -5215,7 +5441,6 @@ GRANT ALL ON TABLE chitragupta.subscription_events TO service_role;
 -- Name: TABLE subscription_pricing; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.subscription_pricing TO authenticated;
 GRANT ALL ON TABLE chitragupta.subscription_pricing TO service_role;
 GRANT SELECT ON TABLE chitragupta.subscription_pricing TO anon;
 
@@ -5231,7 +5456,6 @@ GRANT ALL ON TABLE chitragupta.tds_records TO service_role;
 -- Name: TABLE tds_tracking; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.tds_tracking TO authenticated;
 GRANT ALL ON TABLE chitragupta.tds_tracking TO service_role;
 
 
@@ -5239,7 +5463,6 @@ GRANT ALL ON TABLE chitragupta.tds_tracking TO service_role;
 -- Name: TABLE transactions; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.transactions TO authenticated;
 GRANT ALL ON TABLE chitragupta.transactions TO service_role;
 
 
@@ -5254,7 +5477,6 @@ GRANT ALL ON TABLE chitragupta.user_credentials TO service_role;
 -- Name: TABLE user_totp_secrets; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.user_totp_secrets TO authenticated;
 GRANT ALL ON TABLE chitragupta.user_totp_secrets TO service_role;
 
 
@@ -5262,7 +5484,6 @@ GRANT ALL ON TABLE chitragupta.user_totp_secrets TO service_role;
 -- Name: TABLE users; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.users TO authenticated;
 GRANT ALL ON TABLE chitragupta.users TO service_role;
 
 
@@ -5270,7 +5491,6 @@ GRANT ALL ON TABLE chitragupta.users TO service_role;
 -- Name: TABLE webhook_deliveries; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.webhook_deliveries TO authenticated;
 GRANT ALL ON TABLE chitragupta.webhook_deliveries TO service_role;
 
 
@@ -5278,7 +5498,6 @@ GRANT ALL ON TABLE chitragupta.webhook_deliveries TO service_role;
 -- Name: TABLE webhook_endpoints; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.webhook_endpoints TO authenticated;
 GRANT ALL ON TABLE chitragupta.webhook_endpoints TO service_role;
 
 
@@ -5286,7 +5505,6 @@ GRANT ALL ON TABLE chitragupta.webhook_endpoints TO service_role;
 -- Name: TABLE webhook_retries; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.webhook_retries TO authenticated;
 GRANT ALL ON TABLE chitragupta.webhook_retries TO service_role;
 
 
@@ -5301,7 +5519,6 @@ GRANT ALL ON TABLE chitragupta.wipe_guard TO service_role;
 -- Name: TABLE workspace_gst_config; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.workspace_gst_config TO authenticated;
 GRANT ALL ON TABLE chitragupta.workspace_gst_config TO service_role;
 
 
@@ -5309,15 +5526,13 @@ GRANT ALL ON TABLE chitragupta.workspace_gst_config TO service_role;
 -- Name: TABLE workspace_invites; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.workspace_invites TO authenticated;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE chitragupta.workspace_invites TO service_role;
+GRANT ALL ON TABLE chitragupta.workspace_invites TO service_role;
 
 
 --
 -- Name: TABLE workspace_members; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.workspace_members TO authenticated;
 GRANT ALL ON TABLE chitragupta.workspace_members TO service_role;
 
 
@@ -5325,7 +5540,6 @@ GRANT ALL ON TABLE chitragupta.workspace_members TO service_role;
 -- Name: TABLE workspaces; Type: ACL; Schema: chitragupta; Owner: -
 --
 
-GRANT ALL ON TABLE chitragupta.workspaces TO authenticated;
 GRANT ALL ON TABLE chitragupta.workspaces TO service_role;
 
 
@@ -5337,10 +5551,40 @@ ALTER DEFAULT PRIVILEGES FOR ROLE admin IN SCHEMA chitragupta GRANT ALL ON SEQUE
 
 
 --
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: chitragupta; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA chitragupta GRANT ALL ON SEQUENCES TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: chitragupta; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE admin IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO admin;
+ALTER DEFAULT PRIVILEGES FOR ROLE admin IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: chitragupta; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA chitragupta GRANT ALL ON FUNCTIONS TO service_role;
+
+
+--
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: chitragupta; Owner: -
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE admin IN SCHEMA chitragupta GRANT ALL ON TABLES TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: chitragupta; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA chitragupta GRANT ALL ON TABLES TO service_role;
 
 
 --
