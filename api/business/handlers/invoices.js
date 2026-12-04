@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
+import { resolveCustomerId } from '../../utils/customer.js';
 
 // A bill, as the merchant entered it.
 //
@@ -35,6 +36,9 @@ const LineSchema = z.object({
 
 const InvoiceSchema = z.object({
   customer_name: z.string().min(1, 'Customer is required').max(160),
+  // The customer this bill is for. The name is what the bill prints; the id
+  // is what tells two customers of the same name apart (KAN-171).
+  customer_id: z.string().uuid().nullish(),
   customer_gstin: z.string().max(20).nullish(),
   customer_phone: z.string().max(20).nullish(),
   customer_email: z.string().max(160).nullish(),
@@ -61,6 +65,14 @@ export async function createInvoiceHandler(c) {
       .eq('workspace_id', orgId)
       .maybeSingle();
     const prefix = config?.invoice_prefix || 'BPR';
+
+    // The customer id comes from the browser: it is checked against the shop
+    // before it is stored, because a bill must not point at another shop's
+    // customer.
+    const { customerId, invalid } = await resolveCustomerId(db, orgId, body.customer_id);
+    if (invalid) {
+      return errorResponse(c, 'INVALID_INPUT', { message: 'That customer is not in this shop.' });
+    }
 
     const { data: invoiceNumber, error: numErr } = await db.rpc('next_invoice_number', {
       p_workspace_id: orgId,
@@ -91,6 +103,7 @@ export async function createInvoiceHandler(c) {
         amount_paise: totalPaise,
         description: summary,
         customer_name: body.customer_name,
+        customer_id: customerId,
         customer_gstin: body.customer_gstin || null,
         taxable_value_paise: subtotalPaise,
         gst_rate: taxRate,
@@ -111,6 +124,7 @@ export async function createInvoiceHandler(c) {
         workspace_id: orgId,
         invoice_number: invoiceNumber,
         customer_name: body.customer_name,
+        customer_id: customerId,
         customer_email: body.customer_email || null,
         items: body.items,
         subtotal: body.subtotal,
