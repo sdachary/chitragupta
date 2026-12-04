@@ -1,11 +1,11 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { getClientIP, getUserAgent } from '../routes.js';
 
 export async function requestDeletionHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: existing } = await db.from('deletion_requests')
       .select('id, status')
@@ -65,7 +65,7 @@ export async function requestDeletionHandler(c) {
 export async function getDeletionStatusHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: request } = await db.from('deletion_requests')
       .select('id, status, scheduled_for, created_at')
@@ -84,7 +84,7 @@ export async function getDeletionStatusHandler(c) {
 export async function cancelDeletionHandler(c) {
   try {
     const { token } = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: request } = await db.from('deletion_requests')
       .update({ status: 'cancelled', updated_at: new Date().toISOString() })
@@ -113,7 +113,7 @@ export async function cancelDeletionHandler(c) {
 export async function cancelDeletionAuthHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: request } = await db.from('deletion_requests')
       .update({ status: 'cancelled', updated_at: new Date().toISOString() })

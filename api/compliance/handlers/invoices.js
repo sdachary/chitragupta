@@ -1,11 +1,11 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 
 export async function generateInvoiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: config } = await db.from('workspace_gst_config').select('invoice_prefix').eq('workspace_id', orgId).single();
     const prefix = config?.invoice_prefix || 'BPR';
@@ -47,7 +47,7 @@ export async function getInvoiceJsonHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const txnId = c.req.param('id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: txn, error } = await db.from('transactions')
       .select('*, partner:partner_id(member_name), service:service_id(name)')
@@ -72,7 +72,7 @@ export async function getInvoiceJsonHandler(c) {
 export async function listEinvoicesHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const status = c.req.query('status');
 
     let query = db.from('einvoices').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
@@ -89,7 +89,7 @@ export async function listEinvoicesHandler(c) {
 export async function listEWaybillsHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const status = c.req.query('status');
 
     let query = db.from('ewaybills').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });

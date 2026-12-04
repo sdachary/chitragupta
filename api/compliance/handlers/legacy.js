@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { computeLegacySettlements } from '../../utils/legacy-settlements.js';
 import { logAudit } from '../../utils/audit-log.js';
@@ -16,7 +16,7 @@ export async function getDeprecatedOrgHandler(c) {
 
 export async function getLegacyTransactionsHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const page = Math.max(1, parseInt(c.req.query('page') || '1'));
   const pageSize = Math.min(100, Math.max(1, parseInt(c.req.query('pageSize') || '15')));
   const search = c.req.query('search') || '';
@@ -49,7 +49,7 @@ export async function getLegacyTransactionsHandler(c) {
 }
 
 export async function createLegacyTransactionHandler(c) {
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   let insertedId = null;
   let insertedData = null;
   try {
@@ -126,7 +126,7 @@ export async function updateLegacyTransactionHandler(c) {
     const orgId = c.get('organizationId');
     const txnId = c.req.param('txnId');
     const body = BaseTransactionSchema.partial().parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     
     const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
@@ -155,7 +155,7 @@ export async function deleteLegacyTransactionHandler(c) {
     const orgId = c.get('organizationId');
     const txnId = c.req.param('txnId');
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
@@ -179,7 +179,7 @@ export async function restoreLegacyTransactionHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const txnId = c.req.param('txnId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: existing } = await db.from('transactions').select('*').eq('id', txnId).eq('workspace_id', orgId).single();
     if (!existing) return errorResponse(c, 'NOT_FOUND', { message: 'Transaction not found' });
@@ -197,7 +197,7 @@ export async function restoreLegacyTransactionHandler(c) {
 
 export async function getLegacyMembersHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
   c.header('Deprecation', 'true');
   c.header('Link', '</api/v1/organizations/:org_id/members>; rel="alternate"');
@@ -209,7 +209,7 @@ export async function legacyInvitePartnerHandler(c) {
     const orgId = c.get('organizationId');
     const user = c.get('user');
     const body = InvitePartnerSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     let userId = null;
 
@@ -275,7 +275,7 @@ export async function updateMemberOwnershipHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'Ownership percentage must be between 0 and 100' });
     }
     
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data: members } = await db.from('workspace_members').select('ownership_percentage, id').eq('workspace_id', orgId);
     const currentTotal = members?.reduce((sum, m) => sum + Number(m.ownership_percentage), 0) || 0;
     const memberToUpdate = members?.find(m => m.id === memberId);
@@ -304,7 +304,7 @@ export async function updateMemberOwnershipHandler(c) {
 export async function calculateLegacySettlementsHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const [membersRes, txnsRes] = await Promise.all([
       db.from('workspace_members').select('*').eq('workspace_id', orgId),
       db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null),
@@ -322,7 +322,7 @@ export async function calculateLegacySettlementsHandler(c) {
 
 export async function getLegacyServicesHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('services').select('*').eq('workspace_id', orgId).eq('is_active', true);
   c.header('Deprecation', 'true');
   c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
@@ -332,7 +332,7 @@ export async function getLegacyServicesHandler(c) {
 export async function createLegacyServiceHandler(c) {
   const orgId = c.get('organizationId');
   const body = await c.req.json();
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('services').insert({ workspace_id: orgId, ...body }).select().single();
   c.header('Deprecation', 'true');
   c.header('Link', '</api/v1/organizations/:org_id/services>; rel="alternate"');
@@ -345,7 +345,7 @@ export async function updateLegacyServiceHandler(c) {
   const serviceId = c.req.param('serviceId');
   const orgId = c.get('organizationId');
   const body = ServiceSchema.parse(await c.req.json());
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('services').update(body).eq('id', serviceId).eq('workspace_id', orgId).select().single();
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   try { await logAudit(c, 'update', 'service', serviceId, null, data); } catch { /* best-effort audit */ }
@@ -354,7 +354,7 @@ export async function updateLegacyServiceHandler(c) {
 
 export async function deleteLegacyServiceHandler(c) {
   const serviceId = c.req.param('serviceId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { error } = await db.from('services').update({ is_active: false }).eq('id', serviceId);
   c.header('Deprecation', 'true');
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });

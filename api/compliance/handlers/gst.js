@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { GstConfigSchema, OrgGstConfigSchema } from "../../utils/schemas.js";
@@ -47,7 +47,7 @@ export async function getGstReportHandler(c) {
     const orgId = c.get('organizationId');
     const quarter = parseInt(c.req.query('quarter') || '1');
     const year = parseInt(c.req.query('year') || new Date().getFullYear().toString());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { start: startDate, end: endDate } = getQuarterDates(quarter, year);
 
@@ -115,7 +115,7 @@ export async function getTaxSummaryHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const year = parseInt(c.req.query('year') || new Date().getFullYear().toString());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const yearlyData = { totalRevenue: 0, totalTaxCollected: 0, quarterlyBreakup: {} };
 
@@ -150,7 +150,7 @@ export async function exportTaxHandler(c) {
     const orgId = c.get('organizationId');
     const format = c.req.query('format') || 'json';
     const year = parseInt(c.req.query('year') || new Date().getFullYear().toString());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const exportData = { organizationId: orgId, generatedAt: new Date().toISOString(), year, quarters: {} };
 
@@ -187,7 +187,7 @@ export async function upsertServiceGstConfigHandler(c) {
     const orgId = c.get('organizationId');
     const serviceId = c.req.param('serviceId');
     const body = GstConfigSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('service_gst_config').upsert({ workspace_id: orgId, service_id: serviceId, hsn_code: body.hsn_code, gst_rate: body.gst_rate, is_inter_state: body.is_inter_state, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id,service_id' }).select().single();
     if (error) throw error;
     try { await logAudit(c, 'upsert', 'gst_config', `${orgId}_${serviceId}`, null, data); } catch { /* best-effort audit */ }
@@ -201,7 +201,7 @@ export async function upsertServiceGstConfigHandler(c) {
 export async function getServiceGstConfigHandler(c) {
   const orgId = c.get('organizationId');
   const serviceId = c.req.param('serviceId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('service_gst_config').select('*').eq('workspace_id', orgId).eq('service_id', serviceId).single();
   if (error && error.code !== 'PGRST116') return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ gstConfig: data || null });
@@ -210,7 +210,7 @@ export async function getServiceGstConfigHandler(c) {
 export async function autoCategorizeTaxHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data: services } = await db.from('services').select('id, name').eq('workspace_id', orgId).eq('is_active', true);
     const { data: existingConfigs } = await db.from('service_gst_config').select('service_id, hsn_code, gst_rate').eq('workspace_id', orgId);
     const configMap = new Map((existingConfigs || []).map((c) => [c.service_id, c]));
@@ -235,7 +235,7 @@ export async function autoCategorizeTaxHandler(c) {
 
 export async function getOrgGstConfigHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('workspace_gst_config').select('*').eq('workspace_id', orgId).single();
   if (error && error.code !== 'PGRST116') return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ gstConfig: data || null });
@@ -245,7 +245,7 @@ export async function updateOrgGstConfigHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = OrgGstConfigSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('workspace_gst_config').upsert({ workspace_id: orgId, ...body, updated_at: new Date().toISOString() }, { onConflict: 'workspace_id' }).select().single();
     if (error) throw error;
     try { await logAudit(c, 'upsert', 'gst_config', orgId, null, data); } catch { /* best-effort audit */ }
@@ -257,7 +257,7 @@ export async function updateOrgGstConfigHandler(c) {
 }
 
 export async function getHsnSacCodesHandler(c) {
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('hsn_sac_codes').select('*').eq('is_active', true).order('code');
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ codes: data });

@@ -1,11 +1,11 @@
 // Approvals settlement run handler — thin HTTP wrapper using pure compute engine.
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { computeApprovalsBalances, matchApprovalsP2PSettlements } from './settlement-balance-calc.js';
 
 export async function runSettlementHandler(c) {
   const orgId = c.req.param('org_id');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   try {
     const { data: members } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);

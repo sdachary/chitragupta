@@ -5,13 +5,13 @@
 // except that route. It lives here so the scheduled Worker can run it without
 // going through HTTP, and so there is one copy of "what a report is".
 
-import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { getApiDb } from '../utils/supabase.js';
 import { sendEmail } from '../utils/email.js';
 
 // Generate every active scheduled report for the current month and mail it.
 // Returns one result per schedule so a caller can log what happened.
 export async function runScheduledReports(env) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const db = getApiDb(env);
   const { data: schedules } = await db.from('scheduled_reports').select('*').eq('is_active', true);
 
   const results = [];
@@ -34,7 +34,7 @@ export async function runScheduledReports(env) {
 }
 
 export async function generateComplianceReport(env, orgId, reportType, period, scheduledReportId = null) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const db = getApiDb(env);
   const [year, month] = period.split('-').map(Number);
   const startDate = new Date(year, month - 1, 1).toISOString().slice(0, 10);
   const endDate = new Date(year, month, 0).toISOString().slice(0, 10);

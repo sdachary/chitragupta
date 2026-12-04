@@ -1,10 +1,10 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { computeBusinessSettlements } from '../../utils/business-settlements.js';
 import { CacheService } from '../../utils/cache-service.js';
 
 export async function calculateSettlementsHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const cacheKey = `settlements:${orgId}`;
 
   const cached = await CacheService.get(c, cacheKey);
@@ -25,7 +25,7 @@ export async function getPartnerSummaryHandler(c) {
   const cached = await CacheService.get(c, cacheKey);
   if (cached) return c.json(cached);
 
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data: members } = await db.from('workspace_members').select('id, member_name, ownership_percentage').eq('workspace_id', orgId);
   const { data: transactions } = await db.from('transactions').select('*').eq('workspace_id', orgId).is('deleted_at', null);
 
@@ -57,7 +57,7 @@ export async function getPartnerSummaryHandler(c) {
 
 export async function getProfitLossHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const startDate = c.req.query('start_date') || new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
   const endDate = c.req.query('end_date') || new Date().toISOString().split('T')[0];
@@ -96,7 +96,7 @@ export async function getProfitLossHandler(c) {
 
 export async function syncCheckHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const [txns, members, services] = await Promise.all([
     db.from('transactions').select('id, updated_at').eq('workspace_id', orgId).order('updated_at', { ascending: false }).limit(1),

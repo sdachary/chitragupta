@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { OrganizationSchema, InvitePartnerSchema } from "../../utils/schemas.js";
 
 export async function getOrganizationsHandler(c) {
   const user = c.get('user');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data, error } = await db
     .from('workspace_members')
@@ -36,9 +36,7 @@ export async function createOrganizationHandler(c) {
     const user = c.get('user');
     const body = await c.req.json();
     const { name } = OrganizationSchema.parse(body);
-    const db = getSupabaseAdmin(c.env);
-
-    if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'SERVER_CONFIG_ERROR' });
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('workspaces')
@@ -66,7 +64,7 @@ export async function createOrganizationHandler(c) {
 export async function getOrganizationHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const org = c.get('organization');
     if (!org) return errorResponse(c, 'NOT_FOUND', { message: 'Organization not found' });
     const { data: members, error } = await db.from('workspace_members').select('*').eq('workspace_id', orgId);
@@ -81,7 +79,7 @@ export async function getOrganizationHandler(c) {
 export async function updateOrganizationHandler(c) {
   try {
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { error } = await db
       .from('workspaces')
@@ -99,7 +97,7 @@ export async function updateOrganizationHandler(c) {
 export async function deleteOrganizationHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     await db.from('workspace_members').delete().eq('workspace_id', orgId);
     await db.from('transactions').delete().eq('workspace_id', orgId);
@@ -115,7 +113,7 @@ export async function deleteOrganizationHandler(c) {
 
 export async function getMembersHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data: members, error } = await db
     .from('workspace_members')
     .select('*')
@@ -130,7 +128,7 @@ export async function updateMemberHandler(c) {
     const orgId = c.get('organizationId');
     const memberId = c.req.param('memberId');
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { error } = await db
       .from('workspace_members')
@@ -150,7 +148,7 @@ export async function invitePartnerHandler(c) {
     const orgId = c.get('organizationId');
     const user = c.get('user');
     const body = InvitePartnerSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     let userId = null;
     if (!body.is_silent) {

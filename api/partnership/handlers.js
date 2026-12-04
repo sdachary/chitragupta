@@ -5,7 +5,7 @@
 // the lib modules so the same numbers can be used from the frontend and the
 // worker without drifting apart.
 
-import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { getApiDb } from '../utils/supabase.js';
 import { errorResponse, successResponse } from '../utils/errors.js';
 import { toPaise } from '../../lib/gst.ts';
 import {
@@ -30,7 +30,7 @@ const COMMISSION_STATUSES = ['pending', 'approved', 'paid', 'void'];
 const PAYOUT_STATUSES = ['pending', 'processing', 'completed', 'failed'];
 
 function dbFor(c) {
-  return getSupabaseAdmin(c.env) || getSupabase(c.env);
+  return getApiDb(c.env);
 }
 
 function orgId(c) {

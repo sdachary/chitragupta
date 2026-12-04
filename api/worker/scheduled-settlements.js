@@ -1,9 +1,9 @@
 // Settlement schedule processor — thin HTTP handler using shared settlement engine.
-import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { getApiDb } from '../utils/supabase.js';
 import { computeScheduledSettlement } from './scheduled-settlement-engine.js';
 
 export async function processSettlementSchedules(env) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const db = getApiDb(env);
   const now = new Date().toISOString();
 
   try {

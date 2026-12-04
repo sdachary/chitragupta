@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { SignupSchema } from '../../utils/schemas.js';
 import {
@@ -23,8 +23,7 @@ export async function signupHandler(c) {
     if (dateOfBirth && !isAdultDob(dateOfBirth)) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'You must be 18 or older to create an account.' });
     }
-    const db = getSupabaseAdmin(c.env);
-    if (!db) return errorResponse(c, 'INTERNAL_ERROR', { message: 'Service role key required' });
+    const db = getApiDb(c.env);
 
     let { data: existingUser } = await db.from('users').select('*').eq('email', email).maybeSingle();
     let authUserId;

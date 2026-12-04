@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { z } from 'zod';
@@ -19,7 +19,7 @@ export async function createBudgetHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const body = BudgetSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('budgets').insert({
       workspace_id: orgId,
       name: body.name,
@@ -37,7 +37,7 @@ export async function createBudgetHandler(c) {
 
 export async function listBudgetsHandler(c) {
   const orgId = c.req.param('org_id');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('budgets').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
 
@@ -61,7 +61,7 @@ export async function updateBudgetHandler(c) {
   try {
     const budgetId = c.req.param('budgetId');
     const body = BudgetSchema.partial().parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const updateData = { updated_at: new Date().toISOString() };
     if (body.name !== undefined) updateData.name = body.name;
     if (body.category !== undefined) updateData.category = body.category;
@@ -79,7 +79,7 @@ export async function updateBudgetHandler(c) {
 export async function getBudgetHandler(c) {
   const orgId = c.req.param('org_id');
   const budgetId = c.req.param('budgetId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('budgets').select('*').eq('id', budgetId).eq('workspace_id', orgId).single();
   if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Budget not found' });
   return c.json(data);
@@ -88,7 +88,7 @@ export async function getBudgetHandler(c) {
 export async function getBudgetStatusHandler(c) {
   const budgetId = c.req.param('budgetId');
   const orgId = c.req.param('org_id');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data: budget, error } = await db.from('budgets').select('*').eq('id', budgetId).single();
   if (error || !budget) return errorResponse(c, 'NOT_FOUND', { message: 'Budget not found' });
@@ -120,7 +120,7 @@ export async function getBudgetStatusHandler(c) {
 
 export async function listBudgetAlertsHandler(c) {
   const orgId = c.req.param('org_id');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('budget_alerts')
     .select('*, budget:budget_id(name, category, limit_amount)')
     .eq('workspace_id', orgId)
@@ -132,7 +132,7 @@ export async function listBudgetAlertsHandler(c) {
 
 export async function readBudgetAlertHandler(c) {
   const alertId = c.req.param('alertId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('budget_alerts').update({ is_read: true }).eq('id', alertId).select().single();
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json(data);
@@ -140,7 +140,7 @@ export async function readBudgetAlertHandler(c) {
 
 export async function dismissBudgetAlertHandler(c) {
   const alertId = c.req.param('alertId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('budget_alerts').update({ is_dismissed: true }).eq('id', alertId).select().single();
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json(data);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 
 const CustomReportSchema = z.object({
@@ -16,7 +16,7 @@ export async function createCustomReportHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = CustomReportSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     let query = db.from('transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('workspace_id', orgId).is('deleted_at', null);
 

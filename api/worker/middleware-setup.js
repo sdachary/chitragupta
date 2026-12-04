@@ -1,6 +1,6 @@
 // Worker middleware setup — extracted from _worker.js
 import { cors } from 'hono/cors';
-import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { getApiDb } from '../utils/supabase.js';
 import { securityHeaders } from '../utils/security-headers.js';
 import { rateLimitMiddleware, orgRateLimitMiddleware } from '../middleware/rate-limit.js';
 
@@ -30,7 +30,7 @@ export function registerMiddleware(app) {
   // credentials) removed 2026-12-01 — never expose bindings or demo logins.
   app.get('/api/ready', async (c) => {
     try {
-      const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+      const db = getApiDb(c.env);
       const { error } = await db.from('workspaces').select('id').limit(1);
       if (error) throw error;
       return c.json({ ok: true, db: true });

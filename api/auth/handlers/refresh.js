@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { readRefreshCookie } from '../../utils/auth-local.js';
 import { localRefresh } from './local-auth.js';
@@ -20,7 +20,7 @@ export async function refreshHandler(c) {
     const authUserId = baData?.user?.id;
     if (!authUserId) return errorResponse(c, 'UNAUTHORIZED', { message: 'Invalid session' });
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const userData = await lookupUserByAuthId(db, authUserId);
     if (!userData) return errorResponse(c, 'UNAUTHORIZED', { message: 'User not found' });
 

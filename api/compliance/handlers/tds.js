@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { TdsSchema } from "../../utils/schemas.js";
@@ -9,7 +9,7 @@ export async function createTdsEntryHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = TdsSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     // The 194J threshold is annual and aggregate per payee, so it needs the
     // running total for this recipient in this financial year.
@@ -62,7 +62,7 @@ export async function createTdsEntryHandler(c) {
 
 export async function getTdsEntriesHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('tds_tracking').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   const totalTds = (data || []).reduce((sum, t) => sum + Number(t.tds_amount || 0), 0);

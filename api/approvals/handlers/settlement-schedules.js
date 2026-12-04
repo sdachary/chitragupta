@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 
 const SettlementScheduleSchema = z.object({
@@ -14,7 +14,7 @@ export async function createSettlementScheduleHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const body = SettlementScheduleSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('settlement_schedules').insert({
       workspace_id: orgId,
       ...body,
@@ -30,7 +30,7 @@ export async function createSettlementScheduleHandler(c) {
 export async function listSettlementSchedulesHandler(c) {
   try {
     const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('settlement_schedules').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
     if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
     return c.json(Array.isArray(data) ? data : []);
@@ -43,7 +43,7 @@ export async function updateSettlementScheduleHandler(c) {
   try {
     const scheduleId = c.req.param('scheduleId');
     const body = SettlementScheduleSchema.partial().parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('settlement_schedules').update({ ...body, updated_at: new Date().toISOString() }).eq('id', scheduleId).select().single();
     if (error) throw error;
     return c.json(data);
@@ -56,7 +56,7 @@ export async function updateSettlementScheduleHandler(c) {
 export async function deleteSettlementScheduleHandler(c) {
   try {
     const scheduleId = c.req.param('scheduleId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { error } = await db.from('settlement_schedules').delete().eq('id', scheduleId);
     return error ? errorResponse(c, 'INTERNAL_ERROR', { message: error.message }) : c.json({ success: true });
   } catch (e) {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { updateApprovalStatus } from '../routes.js'; // internal helper reused
 
@@ -16,7 +16,7 @@ export async function createApprovalRequestHandler(c) {
     const orgId = c.req.param('org_id');
     const body = ApprovalRequestSchema.parse(await c.req.json());
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('approval_requests').insert({
       workspace_id: orgId,
       requested_by: user.userId,
@@ -33,7 +33,7 @@ export async function createApprovalRequestHandler(c) {
 export async function listApprovalRequestsHandler(c) {
   try {
     const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const status = c.req.query('status') || 'pending';
     let query = db.from('approval_requests')
       .select('*, requester:requested_by(id, email, name), reviewer:reviewed_by(id, email, name)')
@@ -53,7 +53,7 @@ export async function approveApprovalRequestHandler(c) {
     const requestId = c.req.param('requestId');
     const orgId = c.req.param('org_id');
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { review_note } = await c.req.json();
 
     const { data: request } = await db.from('approval_requests').select('*').eq('id', requestId).single();
@@ -80,7 +80,7 @@ export async function rejectApprovalRequestHandler(c) {
   try {
     const requestId = c.req.param('requestId');
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { review_note } = await c.req.json();
     const data = await updateApprovalStatus(db, requestId, user, 'rejected', review_note);
     return c.json(data);

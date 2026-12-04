@@ -1,10 +1,10 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 
 export async function listCsvImportsHandler(c) {
   try {
     const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const limit = parseInt(c.req.query('limit')) || 50;
     const offset = parseInt(c.req.query('offset')) || 0;
     const { data, error, count } = await db
@@ -31,7 +31,7 @@ export async function createCsvImportHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'import_type and file_path are required' });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db
       .from('csv_imports')
       .insert({
@@ -56,7 +56,7 @@ export async function getCsvImportHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const importId = c.req.param('importId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db
       .from('csv_imports')
       .select('*')

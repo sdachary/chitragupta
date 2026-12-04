@@ -1,10 +1,10 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 
 export async function listScheduledReportsHandler(c) {
   try {
     const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db
       .from('scheduled_reports')
       .select('*')
@@ -27,7 +27,7 @@ export async function createScheduledReportHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'name, report_type, and cron_expression are required' });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     
     // Calculate next run time
     const nextRun = calculateNextRun(cron_expression);
@@ -59,7 +59,7 @@ export async function updateScheduledReportHandler(c) {
     const body = await c.req.json();
     const { name, report_type, cron_expression, is_active } = body;
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const updates = {};
     if (name !== undefined) updates.name = name;
     if (report_type !== undefined) updates.report_type = report_type;
@@ -88,7 +88,7 @@ export async function deleteScheduledReportHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const reportId = c.req.param('reportId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { error } = await db
       .from('scheduled_reports')
       .delete()
@@ -105,7 +105,7 @@ export async function listReportHistoryHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const reportId = c.req.param('reportId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const limit = parseInt(c.req.query('limit')) || 50;
     const offset = parseInt(c.req.query('offset')) || 0;
     

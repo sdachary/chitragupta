@@ -1,11 +1,11 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { getClientIP, getUserAgent } from '../routes.js';
 
 export async function correctionHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { field, value } = await c.req.json();
 
     const allowedFields = ['full_name', 'phone'];

@@ -32,8 +32,8 @@ export const authMiddleware = async (c, next) => {
     const userId = session.userId;
 
     // Fetch user from local DB
-    const { getSupabaseAdmin, getSupabase } = await import('../utils/supabase.js');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const { getApiDb } = await import('../utils/supabase.js');
+    const db = getApiDb(c.env);
     const { data: userData, error: userError } = await db.from('users').select('id, name, role, email, email_verified').eq('id', userId).maybeSingle();
 
     if (userError) {

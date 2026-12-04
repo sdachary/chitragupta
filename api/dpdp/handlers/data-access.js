@@ -1,11 +1,11 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { getClientIP, getUserAgent } from '../routes.js';
 
 export async function exportDataHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: profile } = await db.from('users').select('*').eq('id', user.userId).single();
     const { data: memberships } = await db.from('workspace_members')

@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 
@@ -52,7 +52,7 @@ async function generateTOTP(secret, timeStep = 30) {
 export async function setup2faHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const randomBytes = new Uint8Array(20);
     crypto.getRandomValues(randomBytes);
     const secret = base32Encode(randomBytes);
@@ -77,7 +77,7 @@ export async function verify2faHandler(c) {
     const { code } = await c.req.json();
     if (!code || !/^\d{6}$/.test(code)) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid code format' });
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data: record } = await db.from('user_totp_secrets').select('*').eq('user_id', user.userId).single();
     if (!record) return errorResponse(c, 'INVALID_INPUT', { message: '2FA not set up' });
 
@@ -95,7 +95,7 @@ export async function verify2faHandler(c) {
 export async function disable2faHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { code } = await c.req.json();
     if (!code || !/^\d{6}$/.test(code)) return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid code format' });
 
@@ -116,7 +116,7 @@ export async function disable2faHandler(c) {
 export async function get2faStatusHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data } = await db.from('user_totp_secrets').select('*').eq('user_id', user.userId).maybeSingle();
     if (!data) return c.json({ enabled: false });
     if (!data.is_enabled) {
