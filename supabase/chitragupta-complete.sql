@@ -2619,6 +2619,42 @@ CREATE TABLE chitragupta.workspace_gst_config (
 
 
 --
+-- Name: workspace_gst_credentials; Type: TABLE; Schema: chitragupta; Owner: -
+--
+
+CREATE TABLE chitragupta.workspace_gst_credentials (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    gstin text NOT NULL,
+    app_key_enc text NOT NULL,
+    password_enc text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE workspace_gst_credentials; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON TABLE chitragupta.workspace_gst_credentials IS 'The GST portal credentials of one shop: the GSTIN they belong to, the app key and the password, both encrypted at rest with the deployment''s key. The signing certificate is never stored - the owner decided we do not hold a customer''s private key.';
+
+
+--
+-- Name: COLUMN workspace_gst_credentials.app_key_enc; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.workspace_gst_credentials.app_key_enc IS 'The portal app key, encrypted (AES-256-GCM, key in GST_CREDENTIALS_KEY).';
+
+
+--
+-- Name: COLUMN workspace_gst_credentials.password_enc; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.workspace_gst_credentials.password_enc IS 'The portal password, encrypted (AES-256-GCM, key in GST_CREDENTIALS_KEY).';
+
+
+--
 -- Name: workspace_invites; Type: TABLE; Schema: chitragupta; Owner: -
 --
 
@@ -3382,6 +3418,22 @@ ALTER TABLE ONLY chitragupta.workspace_gst_config
 
 
 --
+-- Name: workspace_gst_credentials workspace_gst_credentials_pkey; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.workspace_gst_credentials
+    ADD CONSTRAINT workspace_gst_credentials_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: workspace_gst_credentials workspace_gst_credentials_workspace_gstin_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.workspace_gst_credentials
+    ADD CONSTRAINT workspace_gst_credentials_workspace_gstin_key UNIQUE (workspace_id, gstin);
+
+
+--
 -- Name: workspace_invites workspace_invites_code_key; Type: CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -4124,6 +4176,13 @@ CREATE INDEX idx_webhook_delivery_webhook ON chitragupta.webhook_deliveries USIN
 --
 
 CREATE INDEX idx_webhook_retries_next_retry ON chitragupta.webhook_retries USING btree (next_retry_at) WHERE (status = 'pending'::text);
+
+
+--
+-- Name: idx_workspace_gst_credentials_workspace_id; Type: INDEX; Schema: chitragupta; Owner: -
+--
+
+CREATE INDEX idx_workspace_gst_credentials_workspace_id ON chitragupta.workspace_gst_credentials USING btree (workspace_id);
 
 
 --
@@ -4988,6 +5047,14 @@ ALTER TABLE ONLY chitragupta.workspace_gst_config
 
 
 --
+-- Name: workspace_gst_credentials workspace_gst_credentials_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE ONLY chitragupta.workspace_gst_credentials
+    ADD CONSTRAINT workspace_gst_credentials_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES chitragupta.workspaces(id) ON DELETE CASCADE;
+
+
+--
 -- Name: workspace_invites workspace_invites_workspace_id_fkey; Type: FK CONSTRAINT; Schema: chitragupta; Owner: -
 --
 
@@ -5552,6 +5619,12 @@ ALTER TABLE chitragupta.wipe_guard ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE chitragupta.workspace_gst_config ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: workspace_gst_credentials; Type: ROW SECURITY; Schema: chitragupta; Owner: -
+--
+
+ALTER TABLE chitragupta.workspace_gst_credentials ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: workspace_invites; Type: ROW SECURITY; Schema: chitragupta; Owner: -
@@ -6196,6 +6269,14 @@ GRANT ALL ON TABLE chitragupta.wipe_guard TO service_role;
 --
 
 GRANT ALL ON TABLE chitragupta.workspace_gst_config TO service_role;
+
+
+--
+-- Name: TABLE workspace_gst_credentials; Type: ACL; Schema: chitragupta; Owner: -
+--
+
+GRANT ALL ON TABLE chitragupta.workspace_gst_credentials TO service_role;
+GRANT ALL ON TABLE chitragupta.workspace_gst_credentials TO admin;
 
 
 --

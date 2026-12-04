@@ -14,6 +14,11 @@ import {
   getHsnSacCodesHandler,
 } from './handlers/gst.js';
 import { generateInvoiceHandler, getInvoiceJsonHandler, listEinvoicesHandler, listEWaybillsHandler } from './handlers/invoices.js';
+import {
+  listGstCredentialsHandler,
+  putGstCredentialHandler,
+  deleteGstCredentialHandler,
+} from './handlers/gst-credentials.js';
 import { createTdsEntryHandler, getTdsEntriesHandler } from './handlers/tds.js';
 import { getForm26QHandler } from './handlers/form26q.js';
 import {
@@ -52,6 +57,13 @@ export function registerComplianceRoutes(app) {
   app.post('/api/v1/organizations/:org_id/tax/categorize', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), autoCategorizeTaxHandler);
   app.get('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, getOrgGstConfigHandler);
   app.put('/api/v1/organizations/:org_id/gst-config', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), updateOrgGstConfigHandler);
+
+  // The GST portal credentials of the shop (KAN-148). The portal ties them to
+  // one GSTIN, so they are stored per shop and per GSTIN - encrypted, and
+  // never sent back.
+  app.get('/api/v1/organizations/:org_id/gst-credentials', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), listGstCredentialsHandler);
+  app.put('/api/v1/organizations/:org_id/gst-credentials/:gstin', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), putGstCredentialHandler);
+  app.delete('/api/v1/organizations/:org_id/gst-credentials/:gstin', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), deleteGstCredentialHandler);
   app.get('/api/v1/hsn-sac-codes', getHsnSacCodesHandler);
 
   app.post('/api/v1/organizations/:org_id/invoices/generate', authMiddleware, organizationContextMiddleware, organizationValidationMiddleware, rbacMiddleware('canManageTransactions'), generateInvoiceHandler);

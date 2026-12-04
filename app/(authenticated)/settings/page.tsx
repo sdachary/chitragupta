@@ -36,6 +36,26 @@ interface Profile {
   email: string
 }
 
+// The GST portal credentials of the shop (KAN-148). The portal issues them
+// for one GSTIN, so they are stored per shop and per GSTIN — encrypted, and
+// never sent back to the browser.
+interface PortalCredential {
+  gstin: string
+  updated_at: string
+}
+
+// The API answers a failure with a JSON body; the toast should say what went
+// wrong, not print the JSON.
+function apiErrorMessage(error: unknown): string {
+  if (!(error instanceof Error)) return 'Something went wrong'
+  try {
+    const parsed = JSON.parse(error.message)
+    return parsed?.error?.message || error.message
+  } catch {
+    return error.message
+  }
+}
+
 export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile>({
     shop_name: '',
@@ -57,6 +77,11 @@ export default function SettingsPage() {
   } | null>(null)
   const [deletionLoading, setDeletionLoading] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  // The GST portal credentials (KAN-148).
+  const [portalCredentials, setPortalCredentials] = useState<PortalCredential[]>([])
+  const [appKey, setAppKey] = useState('')
+  const [portalPassword, setPortalPassword] = useState('')
+  const [savingCredential, setSavingCredential] = useState(false)
 
   useEffect(() => {
     async function fetchProfile() {
@@ -207,6 +232,49 @@ export default function SettingsPage() {
     loadDeletionStatus()
   }, [])
 
+  useEffect(() => {
+    async function fetchPortalCredentials() {
+      try {
+        const data = await api.get<{ credentials: PortalCredential[] }>('/gst-credentials')
+        setPortalCredentials(data.credentials || [])
+      } catch (e) {
+        if (process.env.NODE_ENV !== 'production') console.warn('[settings] Failed to load GST portal credentials:', e)
+      }
+    }
+    fetchPortalCredentials()
+  }, [])
+
+  async function handleSaveCredential() {
+    const gstin = profile.gstin.trim().toUpperCase()
+    if (!gstin) {
+      toast.error('Set your GSTIN above first — the portal credentials belong to one GSTIN.')
+      return
+    }
+    if (!appKey || !portalPassword) {
+      toast.error('Both the app key and the password are needed.')
+      return
+    }
+
+    setSavingCredential(true)
+    try {
+      await api.put(`/gst-credentials/${encodeURIComponent(gstin)}`, {
+        app_key: appKey,
+        password: portalPassword,
+      })
+      // The secrets are not kept in the form after they are stored, and they
+      // are never sent back: the browser has no copy of them.
+      setAppKey('')
+      setPortalPassword('')
+      const data = await api.get<{ credentials: PortalCredential[] }>('/gst-credentials')
+      setPortalCredentials(data.credentials || [])
+      toast.success('The portal credentials are stored, encrypted.')
+    } catch (e) {
+      toast.error(apiErrorMessage(e))
+    } finally {
+      setSavingCredential(false)
+    }
+  }
+
   async function handleSave() {
     if (!profile.shop_name || !profile.owner_name) {
       toast.error('Shop name and owner name are required')
@@ -354,6 +422,85 @@ export default function SettingsPage() {
                     <div className="flex items-center gap-2">
                       <Save className="h-4 w-4 text-primary-foreground" />
                       Commit Preferences
+                    </div>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-border rounded-lg bg-background overflow-hidden">
+            <div className="px-5 py-3 border-b border-border text-[10px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+              <Key className="h-3.5 w-3.5 text-primary" />
+              GST Portal Credentials
+            </div>
+            <CardContent className="p-5 space-y-4">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                The GST portal issues your app key and password for one GSTIN, so they are stored
+                for this shop alone and encrypted. They are never sent back to this page — if you
+                forget them, ask the GST portal for a new one.
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Your signing certificate is never stored. You paste it when you file, and it is
+                used for that one call.
+              </p>
+
+              {portalCredentials.length > 0 ? (
+                <div className="space-y-1">
+                  {portalCredentials.map((credential) => (
+                    <div
+                      key={credential.gstin}
+                      className="flex items-center justify-between gap-3 py-2 border-b border-border last:border-0"
+                    >
+                      <span className="font-mono text-xs font-bold uppercase">{credential.gstin}</span>
+                      <span className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                        <ShieldCheck className="h-3 w-3" />
+                        Stored
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No portal credentials yet.</p>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Portal App Key</Label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    value={appKey}
+                    onChange={(e) => setAppKey(e.target.value)}
+                    className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
+                    placeholder="App key from the GST portal"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Portal Password</Label>
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    value={portalPassword}
+                    onChange={(e) => setPortalPassword(e.target.value)}
+                    className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
+                    placeholder="The password you set on the GST portal"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-border">
+                <Button
+                  onClick={handleSaveCredential}
+                  disabled={savingCredential}
+                  className="w-full h-10 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-bold transition-all"
+                >
+                  {savingCredential ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Key className="h-4 w-4 text-primary-foreground" />
+                      Store for {profile.gstin.trim().toUpperCase() || 'your GSTIN'}
                     </div>
                   )}
                 </Button>

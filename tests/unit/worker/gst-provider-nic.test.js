@@ -101,16 +101,44 @@ describe('the NIC provider is registered (KAN-131)', () => {
 describe('the credentials are checked, not assumed (KAN-131)', () => {
   it('says which ones are missing', async () => {
     const broken = { ...env };
-    delete broken.GST_PORTAL_CERTIFICATE_BASE64;
+    delete broken.GST_PORTAL_PASSWORD;
 
-    await expect(authenticate(broken)).rejects.toThrow(/GST_PORTAL_CERTIFICATE_BASE64/);
+    await expect(authenticate(broken)).rejects.toThrow(/GST_PORTAL_PASSWORD/);
+  });
+
+  // KAN-148: the certificate is no longer part of the deployment's
+  // configuration - it is never stored by us. The shop supplies it with the
+  // filing, so its absence is reported where the signing happens.
+  it('reports a missing certificate at the signing point, not at the login', async () => {
+    const without = { ...env };
+    delete without.GST_PORTAL_CERTIFICATE_BASE64;
+    stubPortal({ '/public/auth/login': authed });
+
+    await expect(authenticate(without)).resolves.toBeTruthy();
+    expect(() => signPayload('{}', {
+      gstin: without.GST_PORTAL_GSTIN,
+      appKey: without.GST_PORTAL_CLIENT_ID,
+      password: without.GST_PORTAL_PASSWORD,
+      certificate: null,
+    })).toThrow(/needs the signing certificate/i);
   });
 });
 
 describe('the signing (KAN-131)', () => {
+  // The credential of the deployment (KAN-148 moved it into the shop's own
+  // row; the deployment still has one, for its own GSTIN).
+  const credential = (over = {}) => ({
+    gstin: env.GST_PORTAL_GSTIN,
+    appKey: env.GST_PORTAL_CLIENT_ID,
+    password: env.GST_PORTAL_PASSWORD,
+    certificate: env.GST_PORTAL_CERTIFICATE_BASE64,
+    certificatePassword: env.GST_PORTAL_CERTIFICATE_PASSWORD,
+    ...over,
+  });
+
   it('signs the payload so the portal can verify it', () => {
     const payload = JSON.stringify({ Version: '1.05', Type: 'INV' });
-    const signature = signPayload(payload, env);
+    const signature = signPayload(payload, credential());
 
     const verifier = crypto.createVerify('RSA-SHA256');
     verifier.update(payload, 'utf8');
@@ -118,8 +146,9 @@ describe('the signing (KAN-131)', () => {
   });
 
   it('takes a PEM that is pasted as plain text as well', () => {
-    const plain = { ...env, GST_PORTAL_CERTIFICATE_BASE64: keys.privateKey.export({ type: 'pkcs8', format: 'pem' }) };
-    const signature = signPayload('{}', plain);
+    const signature = signPayload('{}', credential({
+      certificate: keys.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    }));
 
     const verifier = crypto.createVerify('RSA-SHA256');
     verifier.update('{}', 'utf8');
@@ -127,8 +156,8 @@ describe('the signing (KAN-131)', () => {
   });
 
   it('fails loudly when the certificate cannot be used', () => {
-    const broken = { ...env, GST_PORTAL_CERTIFICATE_PASSWORD: 'wrong-password' };
-    expect(() => signPayload('{}', broken)).toThrow(/certificate could not be used/i);
+    expect(() => signPayload('{}', credential({ certificatePassword: 'wrong-password' })))
+      .toThrow(/certificate could not be used/i);
   });
 });
 

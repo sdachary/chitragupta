@@ -55,19 +55,38 @@ function baseUrl(env) {
  * secret is still protected by it.
  */
 function certificateBytes(value) {
-  const raw = String(value || '').trim();
+  if (!value) return null;
+  if (Buffer.isBuffer(value)) return value;
+  const raw = String(value).trim();
   if (!raw) return null;
   if (raw.startsWith('-----BEGIN')) return Buffer.from(raw, 'utf8');
   return Buffer.from(raw, 'base64');
 }
 
-/** The credentials of this deployment, or nothing at all — checked, not assumed. */
-function credentials(env) {
+/**
+ * The credentials of this call, or nothing at all — checked, not assumed.
+ *
+ * They come from the shop (KAN-148): the portal ties the GSTIN, the app key,
+ * the password and the signing certificate to ONE GSTIN, so a deployment-wide
+ * credential can only ever file for one shop. The deployment's own credential
+ * is still read as the fallback, for the deployment's own GSTIN.
+ *
+ * The certificate is not required here: the owner decided we never hold a
+ * customer's private signing key, so it is supplied per filing and used for
+ * that call only. The signing path is where its absence is reported.
+ */
+function credentials(env, override) {
+  const src = override || {
+    gstin: env.GST_PORTAL_GSTIN,
+    appKey: env.GST_PORTAL_CLIENT_ID,
+    password: env.GST_PORTAL_PASSWORD,
+    certificate: env.GST_PORTAL_CERTIFICATE_BASE64,
+    certificatePassword: env.GST_PORTAL_CERTIFICATE_PASSWORD || '',
+  };
   const missing = [];
-  if (!env.GST_PORTAL_GSTIN) missing.push('GST_PORTAL_GSTIN');
-  if (!env.GST_PORTAL_CLIENT_ID) missing.push('GST_PORTAL_CLIENT_ID');
-  if (!env.GST_PORTAL_PASSWORD) missing.push('GST_PORTAL_PASSWORD');
-  if (!env.GST_PORTAL_CERTIFICATE_BASE64) missing.push('GST_PORTAL_CERTIFICATE_BASE64');
+  if (!src.gstin) missing.push(override ? 'gstin' : 'GST_PORTAL_GSTIN');
+  if (!src.appKey) missing.push(override ? 'app key' : 'GST_PORTAL_CLIENT_ID');
+  if (!src.password) missing.push(override ? 'password' : 'GST_PORTAL_PASSWORD');
   if (missing.length) {
     throw new PortalError(`The GST portal is not configured: ${missing.join(', ')} are missing.`, {
       code: 'PORTAL_NOT_CONFIGURED',
@@ -75,12 +94,30 @@ function credentials(env) {
     });
   }
   return {
-    gstin: env.GST_PORTAL_GSTIN,
-    appKey: env.GST_PORTAL_CLIENT_ID,
-    password: env.GST_PORTAL_PASSWORD,
-    certificate: certificateBytes(env.GST_PORTAL_CERTIFICATE_BASE64),
-    certificatePassword: env.GST_PORTAL_CERTIFICATE_PASSWORD || '',
+    gstin: src.gstin,
+    appKey: src.appKey,
+    password: src.password,
+    certificate: src.certificate || null,
+    certificatePassword: src.certificatePassword || '',
   };
+}
+
+/**
+ * The credential must be the one the bill is filed under.
+ *
+ * A shop's credential signed onto another shop's invoice is the exact failure
+ * KAN-148 exists to stop. The portal would refuse it - correctly, but only
+ * after we sent it - so the check is here, where the signing happens.
+ */
+function assertCredentialMatchesSeller(cred, seller) {
+  const billGstin = String(seller?.gstin || '').trim().toUpperCase();
+  if (!billGstin) return;
+  if (String(cred.gstin || '').trim().toUpperCase() !== billGstin) {
+    throw new PortalError(
+      `The GST portal credential is for ${cred.gstin}, and this bill is for ${billGstin}. A bill is filed under its own seller GSTIN, so the credential has to match it.`,
+      { code: 'PORTAL_CREDENTIAL_MISMATCH', retryable: false },
+    );
+  }
 }
 
 /**
@@ -89,9 +126,19 @@ function credentials(env) {
  * The portal wants the RSA-SHA256 signature of the exact JSON string that is
  * sent, base64-encoded. The certificate is the private key the shop
  * downloaded from the GST portal (as a PEM — see certificateBytes).
+ *
+ * The certificate is never stored by us (the owner's call, 2026-12-04): it is
+ * supplied with the filing, used for that call and written nowhere.
  */
-export function signPayload(payload, env) {
-  const { certificate, certificatePassword } = credentials(env);
+export function signPayload(payload, cred) {
+  const certificate = certificateBytes(cred?.certificate);
+  const certificatePassword = cred?.certificatePassword || '';
+  if (!certificate) {
+    throw new PortalError(
+      'This filing needs the signing certificate of the GSTIN. It is never stored: paste it with the filing, and it is used for that call only.',
+      { code: 'PORTAL_CERTIFICATE_REQUIRED', retryable: false },
+    );
+  }
   const signer = crypto.createSign('RSA-SHA256');
   signer.update(payload, 'utf8');
   try {
@@ -115,8 +162,8 @@ export function signPayload(payload, env) {
  * is reported as an OTP challenge so the caller can ask the merchant for the
  * code.
  */
-export async function authenticate(env, { otp, actionToken } = {}) {
-  const { gstin, appKey, password } = credentials(env);
+export async function authenticate(env, { otp, actionToken } = {}, cred = null) {
+  const { gstin, appKey, password } = cred || credentials(env);
   // The password is part of the key: a changed password must not go on
   // using the token the old one earned.
   const fingerprint = crypto.createHash('sha256').update(password).digest('hex').slice(0, 12);
@@ -182,8 +229,9 @@ export async function authenticate(env, { otp, actionToken } = {}) {
  * signed envelope: the body is { Data: base64(json), Sign: base64(sig) }.
  * The e-way bill takes plain JSON with the auth headers.
  */
-async function portalCall(env, path, payload, { signed = false, auth = null } = {}) {
-  const session = await authenticate(env, auth || {});
+async function portalCall(env, path, payload, { signed = false, auth = null, credential = null } = {}) {
+  const cred = credential || credentials(env);
+  const session = await authenticate(env, auth || {}, cred);
   const data = JSON.stringify(payload);
 
   const headers = {
@@ -196,7 +244,7 @@ async function portalCall(env, path, payload, { signed = false, auth = null } = 
   };
 
   const body = signed
-    ? JSON.stringify({ Data: Buffer.from(data, 'utf8').toString('base64'), Sign: signPayload(data, env) })
+    ? JSON.stringify({ Data: Buffer.from(data, 'utf8').toString('base64'), Sign: signPayload(data, cred) })
     : data;
 
   const res = await fetch(`${baseUrl(env)}${path}`, {
@@ -364,6 +412,8 @@ export function buildIrnPayload(input) {
 
 /** Ask the portal for an IRN. */
 export async function requestEInvoice(env, input) {
+  const cred = credentials(env, input.credentials);
+  assertCredentialMatchesSeller(cred, input.seller);
   const payload = buildIrnPayload(input);
   // A GSTIN with an authorised signatory answers the first call with an OTP
   // challenge; the client sends the code (and the action token it was given)
@@ -371,7 +421,7 @@ export async function requestEInvoice(env, input) {
   const auth = input.otp || input.action_token
     ? { otp: input.otp || null, actionToken: input.action_token || null }
     : null;
-  const body = await portalCall(env, '/einvoice/irp/api/irp', payload, { signed: true, auth });
+  const body = await portalCall(env, '/einvoice/irp/api/irp', payload, { signed: true, auth, credential: cred });
   const result = body?.Result || {};
   if (!result.Irn) {
     throw new PortalError('The GST portal accepted the request but returned no IRN.', {
@@ -390,8 +440,9 @@ export async function requestEInvoice(env, input) {
 
 /** Cancel an IRN on the portal, with a reason. */
 export async function cancelEInvoice(env, input) {
+  const cred = credentials(env, input.credentials);
   const payload = { Irn: input.irn, Reason: input.reason };
-  const body = await portalCall(env, '/einvoice/irp/api/cancel', payload, { signed: true });
+  const body = await portalCall(env, '/einvoice/irp/api/cancel', payload, { signed: true, credential: cred });
   const result = body?.Result || {};
   return {
     irn: result.Irn || input.irn,
@@ -409,6 +460,8 @@ export async function cancelEInvoice(env, input) {
  * from the distance and the mode.
  */
 export async function requestEWaybill(env, input) {
+  const cred = credentials(env, input.credentials);
+  assertCredentialMatchesSeller(cred, input.seller);
   const { seller, buyer, transaction, vehicle, distance, document } = input;
   const payload = {
     Version: '1.03',
@@ -459,7 +512,7 @@ export async function requestEWaybill(env, input) {
     ExpDtls: { ExpDtls: [] },
   };
 
-  const body = await portalCall(env, '/ewaybill/api/v1.03/ewaybill/', payload);
+  const body = await portalCall(env, '/ewaybill/api/v1.03/ewaybill/', payload, { credential: cred });
   const response = body?.response || {};
   if (!response.ewayBillNo) {
     throw new PortalError('The GST portal accepted the request but returned no e-way bill number.', {
