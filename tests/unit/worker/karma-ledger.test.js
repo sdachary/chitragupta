@@ -31,10 +31,12 @@ const ctx = ({ body = {}, org = 'org-1', headers = {}, env: envOverride = {} } =
 
 let requests;
 let rows;
+let members;
 
 beforeEach(() => {
   requests = [];
   rows = [];
+  members = [];
 
   globalThis.fetch = jest.fn(async (input, init = {}) => {
     const url = String(input);
@@ -46,6 +48,7 @@ beforeEach(() => {
       return json({ id: 'txn-1', ...body });
     }
     if (url.includes('/rest/v1/transactions')) return json(rows);
+    if (url.includes('/rest/v1/workspace_members')) return json(members);
     return json([]);
   });
 });
@@ -108,6 +111,28 @@ describe('a payout is a withdrawal, and the ledger keeps it positive', () => {
     await createKarmaPayoutHandler(ctx({ body: { worker_id: 'w-1', amount: 500 } }));
 
     expect(posted().body.partner_id).toBeNull();
+  });
+
+  it('points at the member of this org, because that is what partner_id is', async () => {
+    const workerId = '11111111-1111-4111-8111-111111111111';
+    members = [{ id: 'member-1' }];
+
+    await createKarmaPayoutHandler(ctx({ body: { worker_id: workerId, amount: 500 } }));
+
+    expect(posted().body.partner_id).toBe('member-1');
+    const lookup = requests.find(r => r.url.includes('/rest/v1/workspace_members'));
+    expect(lookup.url).toContain(`workspace_id=eq.org-1`);
+  });
+
+  it('leaves the partner empty when the worker is not a member of this org', async () => {
+    const workerId = '22222222-2222-4222-8222-222222222222';
+    members = [];
+
+    const res = await createKarmaPayoutHandler(ctx({ body: { worker_id: workerId, amount: 500 } }));
+
+    expect(res.body.success).toBe(true);
+    expect(posted().body.partner_id).toBeNull();
+    expect(posted().body.metadata.worker_id).toBe(workerId);
   });
 
   it('deducts TDS only above the threshold, and says which one', async () => {

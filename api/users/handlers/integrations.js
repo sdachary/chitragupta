@@ -21,6 +21,26 @@ function parseDate(value) {
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
+/**
+ * The workspace member a worker id points at, if any.
+ *
+ * `transactions.partner_id` is a foreign key to `workspace_members` - the
+ * partner who receives the money - and the reports join on it. The caller
+ * sends the worker's id, which is usually a *user* id, so it has to be
+ * resolved to the member row in this org first. A worker that is not a
+ * member of this org gets no partner: the payout still belongs in the
+ * ledger, and the worker id stays in `metadata`.
+ */
+async function resolvePartnerId(db, workspaceId, workerId) {
+  if (!isUuid(workerId)) return null;
+  const { data } = await db.from('workspace_members')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .or(`id.eq.${workerId},user_id.eq.${workerId}`)
+    .limit(1);
+  return data?.[0]?.id ?? null;
+}
+
 async function getSyncKeys(env) {
   const KEYS_NAMESPACE = 'AUTH_KEYS';
   const stored = await env[KEYS_NAMESPACE]?.get('sync_keys', 'json');
@@ -108,6 +128,12 @@ export async function createKarmaPayoutHandler(c) {
     // `type` carries the direction and the amount stays positive: the table
     // checks `amount_paise > 0`, and every other reader of the ledger
     // (budgets, reports, the dashboard) sums positive amounts by type.
+    //
+    // `partner_id` is a `workspace_members` row, so the worker's id is
+    // resolved to the member of this org (KAN-163): putting the raw uuid
+    // there made every payout fail with a foreign key violation.
+    const partnerId = await resolvePartnerId(db, orgId, worker_id);
+
     const { data, error } = await db.from('transactions').insert({
       workspace_id: orgId,
       type: 'withdrawal',
@@ -115,7 +141,7 @@ export async function createKarmaPayoutHandler(c) {
       amount,
       amount_paise: toPaise(amount),
       amount_received_by: upi_id || worker_id || null,
-      partner_id: isUuid(worker_id) ? worker_id : null,
+      partner_id: partnerId,
       metadata: { category: 'compute', worker_id, upi_id: upi_id ?? null, task_id: task_id ?? null, source: 'karma' },
     }).select().single();
 
