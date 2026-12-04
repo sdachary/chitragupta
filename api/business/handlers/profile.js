@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { ProfileSchema } from '../../utils/schemas.js';
 import { logAudit } from '../../utils/audit-log.js';
@@ -14,7 +14,7 @@ import { logAudit } from '../../utils/audit-log.js';
 export async function getProfileHandler(c) {
   const orgId = c.get('organizationId');
   const user = c.get('user');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const [wsRes, memberRes, gstRes] = await Promise.all([
     db.from('workspaces').select('id, name, status, subscription_tier, trial_end').eq('id', orgId).maybeSingle(),
@@ -51,7 +51,7 @@ export async function updateProfileHandler(c) {
     const orgId = c.get('organizationId');
     const user = c.get('user');
     const body = ProfileSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     if (body.shop_name) {
       const { error } = await db

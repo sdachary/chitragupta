@@ -1,4 +1,4 @@
-import { getSupabaseAdmin, getSupabase } from './supabase.js';
+import { getApiDb } from './supabase.js';
 
 export async function logAudit(c, action, entityType, entityId, oldValues, newValues) {
   const user = c.get('user');
@@ -6,7 +6,7 @@ export async function logAudit(c, action, entityType, entityId, oldValues, newVa
   if (!user || !orgId) return;
   const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || c.req.header('Remote-Addr') || null;
   const userAgent = c.req.header('User-Agent') || null;
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   await db.from('audit_logs').insert({
     workspace_id: orgId,
     user_id: user.userId,

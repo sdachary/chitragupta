@@ -1,4 +1,4 @@
-import { getSupabaseAdmin, getSupabase } from './supabase.js'
+import { getApiDb } from './supabase.js'
 
 const PLANS_CACHE = new Map()
 
@@ -6,7 +6,7 @@ async function getPlanLimits(env) {
   if (PLANS_CACHE.size > 0) return PLANS_CACHE
 
   try {
-    const db = getSupabaseAdmin(env) || getSupabase(env)
+    const db = getApiDb(env)
     const { data, error } = await db.from('plan_limits').select('*')
     if (!error && data?.length) {
       for (const plan of data) {
@@ -41,7 +41,7 @@ export function startOfIstDayIso(now = new Date()) {
 
 export async function checkOrgLimit(env, orgId, resource) {
   const plans = await getPlanLimits(env)
-  const db = getSupabaseAdmin(env) || getSupabase(env)
+  const db = getApiDb(env)
 
   const { data: biz, error: bizErr } = await db
     .from('workspaces')
@@ -101,7 +101,7 @@ export async function checkOrgLimit(env, orgId, resource) {
  */
 async function subscriptionBlockReason(env, orgId) {
   try {
-    const db = getSupabaseAdmin(env) || getSupabase(env)
+    const db = getApiDb(env)
     const { data } = await db
       .from('workspaces')
       .select('subscription_status, subscription_period_end, subscription_tier, trial_end')

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { LoginSchema } from '../../utils/schemas.js';
 import {
@@ -30,7 +30,7 @@ export async function loginHandler(c) {
       return errorResponse(c, 'UNAUTHORIZED', { message: `Access denied: this account is not registered with chitragupta.` });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     let userData = await lookupUserByAuthId(db, authUserId);
 

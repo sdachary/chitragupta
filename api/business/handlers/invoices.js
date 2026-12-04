@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 
@@ -53,7 +53,7 @@ export async function createInvoiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = InvoiceSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: config } = await db
       .from('workspace_gst_config')

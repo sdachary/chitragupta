@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { generateComplianceReport, runScheduledReports } from '../../worker/scheduled-reports.js';
@@ -21,7 +21,7 @@ const RecurringTransactionSchema = z.object({
 
 export async function getRecurringTransactionsHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('recurring_transactions').select('*, partner:partner_id(member_name), service:service_id(name)').eq('workspace_id', orgId).order('next_occurrence', { ascending: true });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ recurringTransactions: data });
@@ -32,7 +32,7 @@ export async function createRecurringTransactionHandler(c) {
     const orgId = c.get('organizationId');
     const userId = c.get('user').userId;
     const body = RecurringTransactionSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('recurring_transactions').insert({
       workspace_id: orgId, created_by: userId,
       type: body.type, amount: body.amount, description: body.description,
@@ -54,7 +54,7 @@ export async function updateRecurringTransactionHandler(c) {
     const id = c.req.param('id');
     const orgId = c.get('organizationId');
     const body = RecurringTransactionSchema.partial().parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db.from('recurring_transactions').update(body).eq('id', id).eq('workspace_id', orgId).select().single();
     if (error) throw error;
     try { await logAudit(c, 'update', 'recurring_transaction', id, null, data); } catch { /* best-effort audit */ }
@@ -67,7 +67,7 @@ export async function updateRecurringTransactionHandler(c) {
 
 export async function deleteRecurringTransactionHandler(c) {
   const id = c.req.param('id');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { error } = await db.from('recurring_transactions').update({ is_active: false }).eq('id', id);
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   try { await logAudit(c, 'delete', 'recurring_transaction', id, null, null); } catch { /* best-effort audit */ }

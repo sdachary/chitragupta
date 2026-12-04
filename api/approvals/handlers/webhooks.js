@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, successResponse } from '../../utils/errors.js';
 
 // Web Crypto API compatible functions for Cloudflare Workers
@@ -38,7 +38,7 @@ async function timingSafeEqual(a, b) {
 export async function listWebhookEndpointsHandler(c) {
   try {
     const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db
       .from('webhook_endpoints')
       .select('id, url, events, is_active, last_triggered_at, created_at')
@@ -62,7 +62,7 @@ export async function createWebhookEndpointHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'url and events (array) are required' });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const secret = await generateSecret();
 
     const { data, error } = await db
@@ -89,7 +89,7 @@ export async function getWebhookEndpointHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const webhookId = c.req.param('webhookId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data, error } = await db
       .from('webhook_endpoints')
       .select('id, url, events, is_active, last_triggered_at, created_at')
@@ -110,7 +110,7 @@ export async function updateWebhookEndpointHandler(c) {
     const body = await c.req.json();
     const { url, events, is_active } = body;
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const updates = {};
     if (url !== undefined) updates.url = url;
     if (events !== undefined) updates.events = events;
@@ -135,7 +135,7 @@ export async function deleteWebhookEndpointHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const webhookId = c.req.param('webhookId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { error } = await db
       .from('webhook_endpoints')
       .delete()
@@ -152,7 +152,7 @@ export async function rotateWebhookSecretHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const webhookId = c.req.param('webhookId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const secret = await generateSecret();
     const { data, error } = await db
       .from('webhook_endpoints')
@@ -172,7 +172,7 @@ export async function listWebhookDeliveriesHandler(c) {
   try {
     const orgId = c.req.param('org_id');
     const webhookId = c.req.param('webhookId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const limit = parseInt(c.req.query('limit')) || 50;
     const offset = parseInt(c.req.query('offset')) || 0;
     const { data, error, count } = await db

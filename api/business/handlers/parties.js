@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { PartySchema } from '../../utils/schemas.js';
 import { logAudit } from '../../utils/audit-log.js';
@@ -14,7 +14,7 @@ import { logAudit } from '../../utils/audit-log.js';
 export async function listPartiesHandler(c) {
   const orgId = c.get('organizationId');
   const type = c.req.query('type');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   let query = db.from('parties').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (type === 'customer' || type === 'supplier') query = query.eq('type', type);
@@ -28,7 +28,7 @@ export async function createPartyHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = PartySchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('parties')
@@ -55,7 +55,7 @@ export async function createPartyHandler(c) {
 export async function getPartyHandler(c) {
   const orgId = c.get('organizationId');
   const partyId = c.req.param('partyId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data, error } = await db
     .from('parties')
@@ -73,7 +73,7 @@ export async function updatePartyHandler(c) {
     const orgId = c.get('organizationId');
     const partyId = c.req.param('partyId');
     const body = PartySchema.partial().parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('parties')
@@ -101,7 +101,7 @@ export async function updatePartyHandler(c) {
 export async function deletePartyHandler(c) {
   const orgId = c.get('organizationId');
   const partyId = c.req.param('partyId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { error } = await db.from('parties').delete().eq('id', partyId).eq('workspace_id', orgId);
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });

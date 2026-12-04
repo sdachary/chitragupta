@@ -1,4 +1,4 @@
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { lowStockCount } from '../../../lib/low-stock.ts';
 
@@ -14,7 +14,7 @@ import { lowStockCount } from '../../../lib/low-stock.ts';
 // integer and the page divides by 100 for display.
 export async function getDashboardHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
   const [txnRes, stockRes, partyRes, serviceRes] = await Promise.all([

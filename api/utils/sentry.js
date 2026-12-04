@@ -1,12 +1,11 @@
-import { getSupabaseAdmin } from './supabase.js'
+import { getApiDb } from './supabase.js'
 
 export function captureException(error, context = {}) {
   const env = context.env
   if (!env?.SUPABASE_URL || !env?.SUPABASE_SERVICE_ROLE_KEY) return
 
   try {
-    const db = getSupabaseAdmin(env)
-    if (!db) return
+    const db = getApiDb(env)
 
     const payload = {
       message: error?.message || String(error),

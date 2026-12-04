@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { quarterDates, panFromGstin } from '../../utils/tax.js';
 import { buildForm26Q, form26QCsv, form26QHtml } from '../../utils/form26q.js';
@@ -31,7 +31,7 @@ export async function getForm26QHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'quarter must be 1 (Apr-Jun), 2 (Jul-Sep), 3 (Oct-Dec) or 4 (Jan-Mar)' });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { start, end } = quarterDates(quarter, fyStartYear);
     // Tenant isolation: every read is scoped to the organization in the request
     // context. A missing .eq('workspace_id') here leaks one workspace's TDS

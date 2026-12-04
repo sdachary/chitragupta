@@ -1,10 +1,10 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 
 export async function listWebhookRetriesHandler(c) {
   try {
     const orgId = c.req.param('org_id');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const status = c.req.query('status') || 'all';
     const limit = parseInt(c.req.query('limit')) || 50;
     const offset = parseInt(c.req.query('offset')) || 0;
@@ -21,7 +21,7 @@ export async function listWebhookRetriesHandler(c) {
 export async function retryWebhookHandler(c) {
   try {
     const retryId = c.req.param('retryId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data: retry } = await db.from('webhook_retries').select('*').eq('id', retryId).single();
     if (!retry) return errorResponse(c, 'NOT_FOUND', { message: 'Retry record not found' });
     if (retry.status === 'delivered') return errorResponse(c, 'INVALID_INPUT', { message: 'Already delivered' });

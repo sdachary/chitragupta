@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { getClientIP, getUserAgent } from '../routes.js';
 
@@ -11,7 +11,7 @@ const ConsentSchema = z.object({
 export async function getConsentHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: version } = await db.from('consent_versions')
       .select('*').order('version', { ascending: false }).limit(1).single();
@@ -37,7 +37,7 @@ export async function updateConsentHandler(c) {
   try {
     const user = c.get('user');
     const body = ConsentSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: version } = await db.from('consent_versions')
       .select('id').order('version', { ascending: false }).limit(1).single();

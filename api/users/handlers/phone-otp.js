@@ -1,4 +1,4 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 
 // Generate a cryptographically secure 6-digit OTP
@@ -35,7 +35,7 @@ export async function sendPhoneOTPHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid Indian mobile number format' });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
 
@@ -77,7 +77,7 @@ export async function verifyPhoneOTPHandler(c) {
       return errorResponse(c, 'INVALID_INPUT', { message: 'Invalid OTP format' });
     }
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data: record, error } = await db
       .from('user_otps')
       .select('*')
@@ -125,7 +125,7 @@ export async function verifyPhoneOTPHandler(c) {
 export async function getPhoneStatusHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data } = await db
       .from('users')
       .select('phone_number, phone_verified')
@@ -140,7 +140,7 @@ export async function getPhoneStatusHandler(c) {
 export async function removePhoneHandler(c) {
   try {
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     await db
       .from('users')
       .update({ phone_number: null, phone_verified: false })

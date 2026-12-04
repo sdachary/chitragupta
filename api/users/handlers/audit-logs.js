@@ -1,9 +1,9 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 
 export async function getAuditLogsHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const action = c.req.query('action');
   const entity = c.req.query('entity');
   const startDate = c.req.query('start_date');

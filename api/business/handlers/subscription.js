@@ -1,4 +1,4 @@
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { checkOrgLimit } from '../../utils/subscription.js';
 import { computeSubscriptionInvoiceTotals, getSellerConfig } from '../../utils/seller.js';
@@ -7,7 +7,7 @@ export async function getSubscriptionHandler(c) {
   const orgId = c.get('organizationId');
   const result = await checkOrgLimit(c.env, orgId, 'transactions');
   const memberResult = await checkOrgLimit(c.env, orgId, 'members');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data: pricing } = await db.from('subscription_pricing').select('*').order('tier').order('billing_cycle');
 
@@ -75,7 +75,7 @@ export async function upgradeSubscriptionHandler(c) {
     const currentTier = org.subscription_tier;
     if (currentTier === targetTier) return errorResponse(c, 'INVALID_INPUT', { message: `Already on ${targetTier} plan.` });
 
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     // Downgrade needs no payment: immediate, with the 14-day renewal for a
     // profile whose trial window is gone (never "never expires").
@@ -136,12 +136,12 @@ export async function upgradeSubscriptionHandler(c) {
 export async function requireSuperAdmin(c) {
   const user = c.get('user');
   if (user?.isAdminByEnv) {
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     return { db, userId: user.userId };
   }
   const userId = user?.userId;
   if (!userId) return { error: errorResponse(c, 'UNAUTHORIZED', {}) };
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data } = await db.from('users').select('is_admin').eq('id', userId).single();
   if (data?.is_admin !== true) return { error: errorResponse(c, 'FORBIDDEN', { message: 'Admin only.' }) };
   return { db, userId };
@@ -246,7 +246,7 @@ export async function getSubscriptionInvoiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const requestId = c.req.param('requestId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: req, error } = await db.from('payment_requests')
       .select('*')

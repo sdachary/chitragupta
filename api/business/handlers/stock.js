@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { StockSchema, StockBatchSchema, StockVariantSchema } from '../../utils/schemas.js';
 import { logAudit } from '../../utils/audit-log.js';
@@ -13,7 +13,7 @@ import { logAudit } from '../../utils/audit-log.js';
 export async function listStockHandler(c) {
   const orgId = c.get('organizationId');
   const include = (c.req.query('include') || '').split(',').map((s) => s.trim());
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db
     .from('stock')
     .select('*')
@@ -42,7 +42,7 @@ export async function createStockHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = StockSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('stock')
@@ -74,7 +74,7 @@ export async function updateStockHandler(c) {
     const orgId = c.get('organizationId');
     const stockId = c.req.param('stockId');
     const body = StockSchema.partial().parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('stock')
@@ -96,7 +96,7 @@ export async function updateStockHandler(c) {
 export async function deleteStockHandler(c) {
   const orgId = c.get('organizationId');
   const stockId = c.req.param('stockId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   // The batches and variants belong to the item; leaving them behind would
   // show up as rows for a stock item that no longer exists.
@@ -113,7 +113,7 @@ export async function listStockBatchesHandler(c) {
   const orgId = c.get('organizationId');
   const stockId = c.req.param('stockId');
   const variantId = c.req.query('variant_id');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   let query = db.from('stock_batches').select('*').eq('stock_id', stockId).eq('workspace_id', orgId);
   if (variantId) query = query.eq('variant_id', variantId);
@@ -128,7 +128,7 @@ export async function createStockBatchHandler(c) {
     const orgId = c.get('organizationId');
     const stockId = c.req.param('stockId');
     const body = StockBatchSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('stock_batches')
@@ -157,7 +157,7 @@ export async function deleteStockBatchHandler(c) {
   const orgId = c.get('organizationId');
   const stockId = c.req.param('stockId');
   const batchId = c.req.param('batchId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { error } = await db
     .from('stock_batches')
@@ -172,7 +172,7 @@ export async function deleteStockBatchHandler(c) {
 export async function listStockVariantsHandler(c) {
   const orgId = c.get('organizationId');
   const stockId = c.req.param('stockId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { data, error } = await db
     .from('stock_variants')
@@ -189,7 +189,7 @@ export async function createStockVariantHandler(c) {
     const orgId = c.get('organizationId');
     const stockId = c.req.param('stockId');
     const body = StockVariantSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db
       .from('stock_variants')
@@ -218,7 +218,7 @@ export async function deleteStockVariantHandler(c) {
   const orgId = c.get('organizationId');
   const stockId = c.req.param('stockId');
   const variantId = c.req.param('variantId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
 
   const { error } = await db
     .from('stock_variants')

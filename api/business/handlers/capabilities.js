@@ -1,5 +1,5 @@
 import { errorResponse } from '../../utils/errors.js';
-import { getSupabaseAdmin, getSupabase } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { CAPABILITIES, VERTICALS, enabledCapabilities, overridesFor } from '../capabilities.js';
 
 function describeWorkspace(vertical, overrides) {
@@ -13,7 +13,7 @@ function describeWorkspace(vertical, overrides) {
 export async function getCapabilitiesHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('workspaces')
       .select('vertical, capabilities').eq('id', orgId).single();
@@ -29,7 +29,7 @@ export async function updateCapabilitiesHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('workspaces')
       .select('vertical, capabilities').eq('id', orgId).single();

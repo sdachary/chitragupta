@@ -1,10 +1,10 @@
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 
 export async function getServicesHandler(c) {
   const orgId = c.get('organizationId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('services').select('*').eq('workspace_id', orgId).order('created_at', { ascending: false });
   if (error) return errorResponse(c, 'INTERNAL_ERROR', { message: error.message });
   return c.json({ services: data || [] });
@@ -13,7 +13,7 @@ export async function getServicesHandler(c) {
 export async function getServiceHandler(c) {
   const orgId = c.get('organizationId');
   const serviceId = c.req.param('serviceId');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const { data, error } = await db.from('services').select('*').eq('id', serviceId).eq('workspace_id', orgId).single();
   if (error || !data) return errorResponse(c, 'NOT_FOUND', { message: 'Service not found' });
   return c.json(data);
@@ -23,7 +23,7 @@ export async function createServiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('services').insert({ workspace_id: orgId, name: body.name }).select().single();
     if (error) throw error;
@@ -39,7 +39,7 @@ export async function deleteServiceHandler(c) {
   try {
     const orgId = c.get('organizationId');
     const serviceId = c.req.param('serviceId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { error } = await db.from('services').delete().eq('id', serviceId).eq('workspace_id', orgId);
     if (error) throw error;
@@ -56,7 +56,7 @@ export async function updateServiceHandler(c) {
     const orgId = c.get('organizationId');
     const serviceId = c.req.param('serviceId');
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data, error } = await db.from('services').update({ ...body, updated_at: new Date().toISOString() }).eq('id', serviceId).eq('workspace_id', orgId).select().single();
     if (error) throw error;
@@ -71,7 +71,7 @@ export async function updateServiceHandler(c) {
 export async function upsertOrgGstConfigHandler(c) {
   try {
     const body = await c.req.json();
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const orgId = c.get('organizationId');
 
     const { data: existing } = await db.from('workspace_gst_config').select('*').eq('workspace_id', orgId).maybeSingle();
@@ -90,7 +90,7 @@ export async function upsertOrgGstConfigHandler(c) {
 }
 
 export async function getOrgGstConfigHandler(c) {
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const orgId = c.get('organizationId');
   const { data } = await db.from('workspace_gst_config').select('*').eq('workspace_id', orgId).maybeSingle();
   return c.json(data || {});

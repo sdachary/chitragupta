@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 
 const GrievanceSchema = z.object({
@@ -25,7 +25,7 @@ export async function createGrievanceHandler(c) {
       });
     }
     const body = GrievanceSchema.parse(raw);
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const user = c.get('user');
     const { data, error } = await db.from('grievances').insert({
@@ -57,7 +57,7 @@ export async function createGrievanceHandler(c) {
 
 export async function getGrievanceStatusHandler(c) {
   try {
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data } = await db.from('grievances').select('id, reference_number, status, created_at, acknowledged_at, resolved_at, expected_response').eq('id', c.req.param('id')).single();
     if (!data) return errorResponse(c, 'NOT_FOUND', { message: 'Grievance not found' });
     return c.json(data);

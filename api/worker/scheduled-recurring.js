@@ -1,8 +1,8 @@
 // Recurring transaction processor — extracted from scheduled-jobs.js
-import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { getApiDb } from '../utils/supabase.js';
 
 export async function processRecurringTransactions(env) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const db = getApiDb(env);
   const today = new Date().toISOString().split('T')[0];
 
   try {

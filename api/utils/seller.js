@@ -9,7 +9,7 @@
 // that changes it is GST registration, and a cached 'none' would keep issuing
 // Bill of Supply invoices after the flip.
 
-import { getSupabaseAdmin, getSupabase } from './supabase.js';
+import { getApiDb } from './supabase.js';
 import { resolveSupplyType, splitInclusiveTax, stateCodeFromGstin, taxSplitOnKnownTax } from './tax.js';
 
 export const DEFAULT_SELLER = {
@@ -27,7 +27,7 @@ export const DEFAULT_SELLER = {
 
 export async function getSellerConfig(env) {
   try {
-    const db = getSupabaseAdmin(env) || getSupabase(env);
+    const db = getApiDb(env);
     const { data, error } = await db.from('seller_config').select('*').limit(1).maybeSingle();
     if (!error && data) return { ...DEFAULT_SELLER, ...data };
   } catch {

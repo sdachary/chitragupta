@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabase, getSupabaseAdmin } from '../../utils/supabase.js';
+import { getApiDb } from '../../utils/supabase.js';
 import { errorResponse, validationErrorResponse } from '../../utils/errors.js';
 import { logAudit } from '../../utils/audit-log.js';
 import { SwitchOrgSchema, InviteSchema, OrganizationUpdateSchema } from '../../utils/schemas.js';
@@ -9,7 +9,7 @@ export async function switchOrgHandler(c) {
     const body = await c.req.json();
     const { organizationId } = SwitchOrgSchema.parse(body);
     const user = c.get('user');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const hasAccess = user.organizations.some(o => o.id === organizationId);
     if (!hasAccess) return errorResponse(c, 'INSUFFICIENT_PERMISSION', { message: 'Access denied' });
@@ -35,7 +35,7 @@ export async function switchOrgHandler(c) {
 
 export async function listAuthOrgsHandler(c) {
   const user = c.get('user');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const orgIds = user.organizations.map(o => o.id);
   const { data: orgs } = await db.from('workspaces').select('*').in('id', orgIds);
   const orgsWithRole = orgs.map(o => ({ ...o, role: user.organizations.find(uo => uo.id === o.id)?.role }));
@@ -49,7 +49,7 @@ export async function inviteMemberHandler(c) {
     if (!orgId) return errorResponse(c, 'BAD_REQUEST', { message: 'No organization selected. Switch to an organization first.' });
     const body = await c.req.json();
     const { email, role, memberName } = InviteSchema.parse(body);
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: existingUser } = await db.from('users').select('id').eq('email', email).maybeSingle();
     if (existingUser) {
@@ -100,7 +100,7 @@ export async function acceptInviteHandler(c) {
     const body = await c.req.json();
     const { code } = body;
     if (!code) return errorResponse(c, 'INVALID_INPUT', { message: 'Invite code required' });
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
 
     const { data: invite } = await db.from('workspace_invites').select('*').eq('code', code).maybeSingle();
     if (!invite) return errorResponse(c, 'NOT_FOUND', { message: 'Invalid or expired invite code' });
@@ -128,7 +128,7 @@ export async function acceptInviteHandler(c) {
 
 export async function listOrganizationsHandler(c) {
   const user = c.get('user');
-  const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+  const db = getApiDb(c.env);
   const orgIds = user.organizations.map(o => o.id);
   if (orgIds.length === 0) return c.json([]);
   const { data: orgs } = await db.from('workspaces').select('*').in('id', orgIds);
@@ -138,7 +138,7 @@ export async function listOrganizationsHandler(c) {
 export async function updateOrganizationHandler(c) {
   try {
     const body = OrganizationUpdateSchema.parse(await c.req.json());
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     const { data } = await db.from('workspaces').update({ ...body, updated_at: new Date().toISOString() }).eq('id', c.get('organizationId')).select().single();
     try { await logAudit(c, 'update', 'organization', c.get('organizationId'), null, data); } catch { /* best-effort audit */ }
     return c.json(data);
@@ -151,7 +151,7 @@ export async function updateOrganizationHandler(c) {
 export async function deleteOrganizationHandler(c) {
   try {
     const orgId = c.get('organizationId');
-    const db = getSupabaseAdmin(c.env) || getSupabase(c.env);
+    const db = getApiDb(c.env);
     await db.from('workspace_members').delete().eq('workspace_id', orgId);
     await db.from('transactions').delete().eq('workspace_id', orgId);
     await db.from('workspaces').delete().eq('id', orgId);

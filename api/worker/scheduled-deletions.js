@@ -8,10 +8,10 @@
 //
 // This processor finds the requests that are due, calls the function, and
 // records the outcome. It deletes no rows itself.
-import { getSupabase, getSupabaseAdmin } from '../utils/supabase.js';
+import { getApiDb } from '../utils/supabase.js';
 
 export async function processDeletionRequests(env) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const db = getApiDb(env);
   const now = new Date().toISOString();
 
   try {
@@ -58,7 +58,7 @@ export async function processDeletionRequests(env) {
 // removed. It cannot keep them forever, so this runs daily and sweeps what
 // the law no longer requires.
 export async function purgeExpiredRetentions(env) {
-  const db = getSupabaseAdmin(env) || getSupabase(env);
+  const db = getApiDb(env);
 
   const { data, error } = await db.rpc('purge_expired_retentions');
   if (error) {
