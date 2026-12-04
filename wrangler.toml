@@ -35,5 +35,7 @@ NEXT_PUBLIC_APP_NAME = "chitragupta"
 
 # KV namespace bindings — set in Cloudflare Pages Dashboard:
 #   Settings → Functions → KV namespace bindings
-# Bindings needed: AUTH_KEYS (sync key storage), CACHE (rate-limit cache)
+# Bindings needed: CACHE (rate-limit cache)
+# The machine credential for the sync is NOT in KV: it lives in the database
+# (chitragupta.sync_keys), so no binding can be forgotten.
 # Do NOT add [[kv_namespaces]] here — Pages ignores wrangler.toml for bindings

@@ -16,8 +16,10 @@ import {
   getKarmaTaxSummaryHandler,
   getComplianceReportHandler,
   getSyncKeyHandler,
+  rotateSyncKeyHandler,
   karmaSyncHandler,
 } from '../../../api/users/handlers/integrations.js';
+import { hash } from '../../../api/utils/auth-local.js';
 
 const env = { SUPABASE_URL: 'https://pgrst.example', SUPABASE_SERVICE_ROLE_KEY: 'sk-test', SUPABASE_SCHEMA: 'chitragupta' };
 
@@ -33,11 +35,13 @@ const ctx = ({ body = {}, org = 'org-1', headers = {}, env: envOverride = {} } =
 let requests;
 let rows;
 let members;
+let syncKeys;
 
 beforeEach(() => {
   requests = [];
   rows = [];
   members = [];
+  syncKeys = [];
 
   globalThis.fetch = jest.fn(async (input, init = {}) => {
     const url = String(input);
@@ -50,6 +54,15 @@ beforeEach(() => {
     }
     if (url.includes('/rest/v1/transactions')) return json(rows);
     if (url.includes('/rest/v1/workspace_members')) return json(members);
+    if (url.includes('/rest/v1/sync_keys') && method === 'POST') {
+      return json({ id: 'key-1', created_at: new Date().toISOString(), ...body });
+    }
+    if (url.includes('/rest/v1/sync_keys')) {
+      // The lookup is by the hash of the presented key.
+      const wanted = /key_hash=eq\.([^&]+)/.exec(url);
+      const hashWanted = wanted ? decodeURIComponent(wanted[1]) : null;
+      return json(hashWanted ? syncKeys.filter(k => k.key_hash === hashWanted) : syncKeys);
+    }
     return json([]);
   });
 });
@@ -195,52 +208,43 @@ describe('the reports read the ledger that is actually there', () => {
 });
 
 describe('the machine-to-machine sync', () => {
-  const kv = (stored) => ({
-    get: jest.fn(async () => stored),
-    put: jest.fn(async () => {}),
+  // The credential lives in the database now (KAN-166): hashed, expiring and
+  // scoped to one workspace. It used to live in a Cloudflare KV namespace
+  // that production never had - so the key handed to the caller was minted
+  // per request and failed the moment it was used.
+  const aKey = async (plaintext, workspaceId, expiresInDays = 30) => ({
+    id: 'key-1',
+    key_hash: await hash(plaintext),
+    workspace_id: workspaceId,
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + expiresInDays * 86400000).toISOString(),
+    rotated_at: null,
   });
 
-  it('says what is missing instead of handing out a key that cannot work', async () => {
-    // No AUTH_KEYS binding: the key cannot be stored, so every call would
-    // mint a new one and the caller's key would fail the next request.
-    const res = await getSyncKeyHandler(ctx({ env: {} }));
+  it('mints a key for the workspace it was asked for, and stores only its hash', async () => {
+    const res = await getSyncKeyHandler(ctx({ org: 'org-1' }));
 
-    expect(res.status).toBe(500);
-    expect(res.body.error.message).toMatch(/AUTH_KEYS/);
+    expect(res.body.current_key).toBeTruthy();
+    expect(res.body.workspace_id).toBe('org-1');
+    const row = requests.find(r => r.method === 'POST' && r.url.includes('/rest/v1/sync_keys')).body;
+    expect(row.workspace_id).toBe('org-1');
+    expect(row.key_hash).not.toBe(res.body.current_key);
+    expect(row.key_hash).toBe(await hash(res.body.current_key));
   });
 
-  it('says what is missing instead of answering "unauthorized" to a valid caller', async () => {
+  it('refuses to mint a key without a workspace', async () => {
+    const res = await getSyncKeyHandler(ctx({ org: null }));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/org_id/);
+  });
+
+  it('writes into the workspace the key was minted for', async () => {
+    syncKeys = [await aKey('key-1', '11111111-1111-4111-8111-111111111111')];
+
     const res = await karmaSyncHandler(ctx({
       body: { month: '2026-12', total_commission: 100 },
       headers: { Authorization: 'Bearer key-1' },
-      env: {},
-    }));
-
-    expect(res.status).toBe(500);
-    expect(res.body.error.message).toMatch(/AUTH_KEYS/);
-    expect(posted()).toBeUndefined();
-  });
-
-  it('says what is missing instead of writing to a workspace called "default"', async () => {
-    const res = await karmaSyncHandler(ctx({
-      body: { month: '2026-12', total_commission: 100 },
-      headers: { Authorization: 'Bearer key-1' },
-      env: { AUTH_KEYS: kv({ current: 'key-1', created: Date.now() }) },
-    }));
-
-    expect(res.status).toBe(500);
-    expect(res.body.error.message).toMatch(/MAIN_ORG_ID/);
-    expect(posted()).toBeUndefined();
-  });
-
-  it('accepts the current key before the key has ever been rotated', async () => {
-    const res = await karmaSyncHandler(ctx({
-      body: { month: '2026-12', total_commission: 100 },
-      headers: { Authorization: 'Bearer key-1' },
-      env: {
-        MAIN_ORG_ID: '11111111-1111-4111-8111-111111111111',
-        AUTH_KEYS: kv({ current: 'key-1', created: Date.now() }),
-      },
     }));
 
     expect(res.body.success).toBe(true);
@@ -251,16 +255,47 @@ describe('the machine-to-machine sync', () => {
   });
 
   it('rejects a key it does not know', async () => {
+    syncKeys = [await aKey('key-1', 'org-1')];
+
     const res = await karmaSyncHandler(ctx({
       body: { month: '2026-12', total_commission: 100 },
       headers: { Authorization: 'Bearer wrong' },
-      env: {
-        MAIN_ORG_ID: '11111111-1111-4111-8111-111111111111',
-        AUTH_KEYS: kv({ current: 'key-1', created: Date.now() }),
-      },
     }));
 
     expect(res.status).toBe(401);
     expect(posted()).toBeUndefined();
+  });
+
+  it('rejects an expired key', async () => {
+    syncKeys = [await aKey('key-1', 'org-1', -1)];
+
+    const res = await karmaSyncHandler(ctx({
+      body: { month: '2026-12', total_commission: 100 },
+      headers: { Authorization: 'Bearer key-1' },
+    }));
+
+    expect(res.status).toBe(401);
+    expect(posted()).toBeUndefined();
+  });
+
+  it('rotates: a new key, and the old one keeps working for a week', async () => {
+    syncKeys = [await aKey('key-1', 'org-1')];
+
+    const res = await rotateSyncKeyHandler(ctx({ headers: { Authorization: 'Bearer key-1' } }));
+
+    expect(res.body.success).toBe(true);
+    expect(res.body.current_key).not.toBe('key-1');
+    expect(res.body.workspace_id).toBe('org-1');
+    const update = requests.find(r => r.method === 'PATCH' && r.url.includes('/rest/v1/sync_keys'));
+    expect(update).toBeTruthy();
+    expect(new Date(update.body.expires_at).getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86400000 + 1000);
+  });
+
+  it('refuses to rotate on a key it does not know', async () => {
+    syncKeys = [];
+
+    const res = await rotateSyncKeyHandler(ctx({ headers: { Authorization: 'Bearer wrong' } }));
+
+    expect(res.status).toBe(401);
   });
 });

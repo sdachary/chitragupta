@@ -37,35 +37,37 @@ wrangler pages secret put ADMIN_EMAILS
 | `SUPABASE_SCHEMA` | `chitragupta` |
 | `ENVIRONMENT` | `production` |
 | `GST_PORTAL_PROVIDER` | *(unset — the GST portal is not connected)* |
-| `MAIN_ORG_ID` | *(unset — the machine-to-machine karma/vishwakarma sync is off)* |
 
-### The machine-to-machine sync (KAN-163)
+### The machine-to-machine sync (KAN-163, KAN-166)
 
-`MAIN_ORG_ID` is the uuid of the workspace that `/api/v1/karma/sync` and
-`/api/v1/vishwakarma/sync` write into. It is a plain uuid, not a name. While
-it is unset those two endpoints answer `CONFIG_ERROR: MAIN_ORG_ID is not
-configured.` and write nothing — they never fall back to a workspace called
-"default", which is not a uuid and would fail at the database instead. The
-sync key itself (`GET /api/v1/sync/key`) needs a logged-in session: it is a
-machine credential, and minting one is an operator action.
+The sync writes a monthly summary into **one workspace**, and the credential
+that allows it says which workspace: a key is minted for a workspace and may
+only write into it. There is no global "main org" to configure and no KV
+binding to remember — production had neither, so the sync could not work
+(KAN-166).
 
-**The sync key needs a KV namespace bound as `AUTH_KEYS`.** The key is stored
-there so it survives between calls (30-day rotation, the previous key stays
-valid for 7 days). Production had **no such binding** (checked 2026-12-04:
-the Pages project has no KV namespace and no `MAIN_ORG_ID`), so the key was
-minted on every request and the one handed to the caller failed the moment it
-was used. Until the binding exists, the sync endpoints answer
-`CONFIG_ERROR: the AUTH_KEYS KV binding is not configured.` — they do not hand
-out a key that cannot work.
+**The credential** (`chitragupta.sync_keys`) is stored the way the session
+tokens are: hashed, expiring, revocable by deleting the row. The plaintext is
+returned **once**, when the key is minted. It used to live in a Cloudflare KV
+namespace bound as `AUTH_KEYS`; production never had that binding, so the key
+was minted on every request and the one handed to the caller failed the
+moment it was used.
 
 To turn the sync on:
 
-1. Create a KV namespace and bind it to the Pages project as `AUTH_KEYS`
-   (production; the preview environment needs its own binding).
-2. Set `MAIN_ORG_ID` to the uuid of the workspace the sync writes into
-   (`SELECT id FROM chitragupta.workspaces` on the live database).
-3. Mint the key with a logged-in session: `GET /api/v1/sync/key`, and give
-   that key to the calling app (`Authorization: Bearer <key>`).
+1. Mint a key for the workspace that should receive the summary, with a
+   logged-in session and that workspace's id:
+   `GET /api/v1/sync/key?org_id=<workspace uuid>`
+   (the caller's membership in the workspace is checked, like every other
+   org-scoped route).
+2. Give the key to the calling app: `Authorization: Bearer <key>`.
+3. The app calls `POST /api/v1/karma/sync` or `POST /api/v1/vishwakarma/sync`.
+   The key itself says where the row lands.
+
+A key lives 30 days. `POST /api/v1/sync/rotate` (the holder of the key may
+call it) issues a new one and leaves the old one valid for 7 more days, so a
+running app is not cut off mid-sync. To revoke a key immediately, delete its
+row from `chitragupta.sync_keys`.
 
 ### The GST portal (KAN-131)
 
@@ -123,8 +125,12 @@ Bindings are configured in the Cloudflare Pages dashboard (Functions → KV name
 
 | Binding | Purpose |
 |---------|---------|
-| `AUTH_KEYS` | Sync key storage (HMAC, 30-day rotation) |
 | `CACHE` | Response cache (`modules/utils/cache-service.js`) |
+
+> The machine credential for the sync is **not** in KV: it lives in
+> `chitragupta.sync_keys` (hashed), with the session tokens. Nothing in the
+> product needs a KV binding that has to be remembered, and nothing in it
+> breaks when one is forgotten.
 
 > Rate limiting does **not** use KV. It is a per-isolate in-memory fixed
 > window (`modules/middleware/rate-limit.js`): the free KV tier allows 1,000
