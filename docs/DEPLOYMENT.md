@@ -37,6 +37,17 @@ wrangler pages secret put ADMIN_EMAILS
 | `SUPABASE_SCHEMA` | `chitragupta` |
 | `ENVIRONMENT` | `production` |
 | `GST_PORTAL_PROVIDER` | *(unset — the GST portal is not connected)* |
+| `MAIN_ORG_ID` | *(unset — the machine-to-machine karma/vishwakarma sync is off)* |
+
+### The machine-to-machine sync (KAN-163)
+
+`MAIN_ORG_ID` is the uuid of the workspace that `/api/v1/karma/sync` and
+`/api/v1/vishwakarma/sync` write into. It is a plain uuid, not a name. While
+it is unset those two endpoints answer `CONFIG_ERROR: MAIN_ORG_ID is not
+configured.` and write nothing — they never fall back to a workspace called
+"default", which is not a uuid and would fail at the database instead. The
+sync key itself (`GET /api/v1/sync/key`) needs a logged-in session: it is a
+machine credential, and minting one is an operator action.
 
 ### The GST portal (KAN-131)
 
@@ -308,3 +319,5 @@ The OpenAPI spec is at `/openapi.json`.
 | Auth fails (401) | Check `chitragupta.sessions` for the token hash and `api/auth/routes.js` — sessions are DB-backed, there is no signing secret; the shared Better-Auth origin is retired |
 | KV errors | Verify KV namespace bindings in the Pages dashboard |
 | Schema errors | Run migrations (`supabase db push`) |
+| "Could not find the 'x' column of 'y' in the schema cache" | The handler names a column the table does not have, or PostgREST has not reloaded. Check the table in `supabase/chitragupta-complete.sql` first, then confirm the migration ended with `NOTIFY pgrst, 'reload schema';` |
+| "invalid input syntax for type uuid" | A uuid reached the database where a uuid was not: either the route is missing `organizationContextMiddleware` (so `organizationId` is `undefined`) or a handler passed an object where an id belongs |

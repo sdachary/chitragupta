@@ -108,7 +108,10 @@ export async function getMyProfileHandler(c) {
 
 export async function updateMyProfileHandler(c) {
   try {
-    const userId = c.get('user');
+    // The user object, not the id: `c.get('user')` is the whole session
+    // principal, and `.eq('id', userObject)` sent "[object Object]" to
+    // Postgres, which answered "invalid input syntax for type uuid".
+    const userId = c.get('user').userId;
     const body = UpdateProfileSchema.parse(await c.req.json());
     const db = getApiDb(c.env);
 

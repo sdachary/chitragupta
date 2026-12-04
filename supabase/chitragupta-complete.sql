@@ -1966,6 +1966,7 @@ CREATE TABLE chitragupta.transactions (
     irn text,
     irn_generated_at timestamp with time zone,
     workspace_id uuid,
+    metadata jsonb,
     CONSTRAINT check_amount_paise_positive CHECK ((amount_paise > 0)),
     CONSTRAINT transactions_invoice_type_check CHECK ((invoice_type = ANY (ARRAY['regular'::text, 'bill_of_supply'::text, 'export'::text, 'sez'::text, 'nil_rated'::text, 'reverse_charge'::text]))),
     CONSTRAINT transactions_status_check CHECK ((status = ANY (ARRAY['settled'::text, 'pending'::text]))),
@@ -1978,6 +1979,13 @@ CREATE TABLE chitragupta.transactions (
 --
 
 COMMENT ON COLUMN chitragupta.transactions.status IS 'Status of the transaction (settled or pending)';
+
+
+--
+-- Name: COLUMN transactions.metadata; Type: COMMENT; Schema: chitragupta; Owner: -
+--
+
+COMMENT ON COLUMN chitragupta.transactions.metadata IS 'Where the row came from: {"category": "compute" | "infrastructure", "source": "karma" | "vishwakarma", ...}. Free-form, written by the API only - the browser role holds no grant on this table.';
 
 
 --
