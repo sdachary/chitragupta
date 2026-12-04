@@ -234,7 +234,7 @@ See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
 | Job | What it does | When |
 |---|---|---|
 | `check` | `npm run lint`, `npm test` (jest + vitest), `npm run build` | every merge request, every push to `main` |
-| `contrast` | the WCAG AA audit of the design tokens (`scripts/contrast-audit.cjs`) | same |
+| `contrast` | the WCAG AA audit of the design tokens (`scripts/contrast-audit.cjs`) — the plain pairs and the tinted boxes (`bg-x/10` with `text-x`) | same |
 | `grants` | the database grants audit (`scripts/grants-audit.js`) — the API must be the only writer | same |
 | `bundle-size` | the size of `out/` and the gzipped site JS | same |
 | `a11y`, `lighthouse`, `visual` | browser audits (axe, Lighthouse, Playwright) | manual, non-blocking |
