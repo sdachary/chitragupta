@@ -25,6 +25,12 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 - **Handlers live in `api/business/handlers/`** (`dashboard`, `profile`, `parties`, `stock`, `admin-subscriptions`, `invoices`); the routes are registered in `api/business/routes.js` and the zod schemas in `api/utils/schemas.js`.
 - **A migration that changes a table must end with `NOTIFY pgrst, 'reload schema';`** — PostgREST caches the schema, and without the notification the API keeps answering "Could not find the 'gstin' column of 'parties' in the schema cache".
 
+## The API is the only writer (KAN-136, 2026-12-04)
+- **The rule, enforced by grants:** `service_role` writes — it is the API's identity and it bypasses RLS. `anon` reads exactly three reference tables (`plan_limits`, `subscription_pricing`, `hsn_sac_codes`). `authenticated` holds nothing at all: no table, no sequence, no function. Every table has row-level security on, and the default privileges of `admin` and `postgres` give `service_role` everything and the browser roles nothing, so a table that appears tomorrow arrives with the same decision.
+- **What it was:** `authenticated` held INSERT/UPDATE/DELETE/TRUNCATE on 28 of the 73 tables, and `TRUNCATE chitragupta.audit_logs` went through as that role. TRUNCATE ignores row-level security, so the policy was no defence. The browser's *code* had moved behind the API (KAN-125); the *grants* had not.
+- **The API asks for the service role explicitly:** `getApiDb(env)` (`api/utils/supabase.js`) returns the service-role client or throws. A missing service key is a configuration error to report, not a reason to fall back to the anon key and hope.
+- **The check:** `node scripts/grants-audit.js` (CI job `grants`) reads the schema of record and fails when a table, sequence or function has no explicit grant decision, when a browser role holds a write privilege, when a table has no RLS, or when a migration creates a function without an explicit `REVOKE` from PUBLIC.
+
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
 - **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
