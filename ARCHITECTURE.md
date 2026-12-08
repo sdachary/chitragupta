@@ -1,8 +1,8 @@
 # Architecture — Chitragupta
 
 ## Key Decisions
-- **Frontend**: Next.js 16 (App Router, `output: 'export'`) — static export to Cloudflare Pages
-- **API**: Hono + TypeScript in `api/` — Cloudflare Pages Functions advanced mode (`public/_worker.js`)
+- **Frontend**: Next.js 16 (App Router, `output: 'export'`) — static export to the Worker's Static Assets
+- **API**: Hono + TypeScript in `api/` — one Worker entry point (`public/_worker.js`) that also runs the scheduled jobs
 - **Single package.json** at repo root (repo layout option a: `api/` not `public/modules/`)
 - **Tenant model**: `workspace_id` on `workspaces` (renamed from `businesses`), capability flags via `vertical` + `jsonb` overrides
 - **Auth**: local DB-backed sessions (`api/utils/auth-local.js`) validated by Hono middleware; Better-Auth shared origin retired 2026-12-01
@@ -72,8 +72,7 @@ User (Next.js) → /api/v1/organizations/:org_id/* → Hono (public/_worker.js)
 
 ## Integration Points
 - **Supabase**: auth, database, RLS, consent records (schema `chitragupta`)
-- **Cloudflare Pages**: static frontend (`out/`) + Worker (`dist/_worker.js`)
-- **Cloudflare Workers**: `chitragupta-cron` (`workers/cron/`) — the background jobs (DPDP erasure, retention purge, recurring transactions, settlements, scheduled reports, session GC). Pages cannot have Cron Triggers, so the runner is a separate Worker; it calls the same `api/worker/` modules the API uses.
+- **Cloudflare Worker** (`chitragupta`): one deployment serves everything — the static frontend (`out/`, via the `ASSETS` binding), the API (`dist/_worker.js`, from `public/_worker.js`) and the background jobs (DPDP erasure, retention purge, recurring transactions, settlements, scheduled reports, session GC) on the `0 2 * * *` Cron Trigger. The jobs call the same `api/worker/` modules the API uses. KAN-328 replaced the Pages project plus the separate `chitragupta-cron` Worker, which existed only because Pages cannot have Cron Triggers.
 - **The erasure lives in the database** (`chitragupta.process_deletion_request`): one transaction, the person's own rows everywhere, and the books of the shops they *own* retained under a statutory hold (`chitragupta.retention_holds`, service_role-only) because GST and income-tax law require a business to keep them — 8 years, then `chitragupta.purge_expired_retentions` deletes them.
 - **Auth storage**: Supabase (`chitragupta` schema); local sessions replace the retired Better-Auth origin
 
@@ -90,7 +89,6 @@ chitragupta/
 │   ├── middleware/         # auth, org context, rate limits
 │   ├── utils/              # shared utilities (supabase, errors, schemas, etc.)
 │   └── worker/             # scheduled jobs, auth proxy
-├── workers/cron/           # chitragupta-cron — the Cron-Triggered Worker
 ├── app/                    # Next.js App Router pages
 │   ├── (authenticated)/    # dashboard, billing, purchase, parties, etc.
 │   └── auth/               # login, signup, callbacks
@@ -110,7 +108,7 @@ chitragupta/
 - Per-workspace overrides in `workspaces.capabilities` (jsonb) — only diffs from preset stored
 
 ## Environments
-- **Production**: `chitragupta.vayalabs.in` → Cloudflare Pages → `out/` + `dist/_worker.js`
+- **Production**: `chitragupta.vayalabs.in` → the `chitragupta` Worker → `out/` (assets) + `dist/_worker.js` (API + cron)
 - **Preview**: PR deployments → `out/` + `dist/_worker.js` (PostgREST-dev :3005 on `api.vayalabs.in/dev/rest/v1/*`)
 - **Dev DB**: `chitragupta_dev` (separate database, not schema)
 
@@ -123,7 +121,6 @@ chitragupta/
 ## Deployment
 ```bash
 npm run build    # next build + esbuild public/_worker.js → dist/_worker.js
-# Cloudflare Pages auto-deploys on push to main
-# Build command: npm run build
-# Output directory: out/
+# GitHub Actions deploys the Worker on push to main (npm run build + wrangler deploy)
+# Worker: chitragupta — assets out/, API dist/_worker.js, cron trigger 0 2 * * *
 ```

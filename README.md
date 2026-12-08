@@ -67,28 +67,28 @@ npm run check   # lint + test + build
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    Cloudflare Pages                          │
+│                 Cloudflare Worker (chitragupta)             │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │  Next.js 16  │  │  Hono API    │  │  Static      │      │
-│  │  (App Router)│  │  (Edge)      │  │  Assets      │      │
-│  └──────┬───────┘  └──────┬───────┘  └──────────────┘      │
-└─────────┼─────────────────┼─────────────────────────────────┘
+│  │  Next.js 16  │  │  Hono API    │  │  Cron jobs   │      │
+│  │  (App Router)│  │  (Edge)      │  │  0 2 * * *   │      │
+│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘      │
+└─────────┼─────────────────┼─────────────────┼──────────────┘
           │                 │
           ▼                 ▼
     ┌─────────────┐  ┌─────────────┐
-    │  Supabase   │  │  Better-    │
-    │  (Postgres) │  │  Auth       │
-    │  chitragupta│  │  (shared    │
-    │  schema     │  │  origin)    │
+    │  Supabase   │  │  Local      │
+    │  (Postgres) │  │  sessions   │
+    │  chitragupta│  │  (origin    │
+    │  schema     │  │  retired)   │
     └─────────────┘  └─────────────┘
 ```
 
 **Stack:**
 - **Frontend**: Next.js 16 (App Router, React 18, TypeScript)
-- **Backend**: Hono on Cloudflare Pages Functions (Edge runtime)
+- **Backend**: Hono on Cloudflare Workers (Edge runtime)
 - **Database**: Supabase Postgres (`chitragupta` schema, RLS enforced)
 - **Auth**: Local DB-backed sessions (`chitragupta.sessions` → HttpOnly cookies → Hono middleware)
-- **Deploy**: Cloudflare Pages (auto on push), Functions advanced mode
+- **Deploy**: one Cloudflare Worker (assets + API + cron), deployed by GitHub Actions on push to `main`
 
 ## 📖 Documentation
 
@@ -98,7 +98,7 @@ npm run check   # lint + test + build
 | [PRICING.md](docs/PRICING.md) | All | Plan details, internal config, trial logic |
 | [SECURITY.md](docs/SECURITY.md) | All | Security practices, vulnerability reporting |
 | [SELLER.md](docs/SELLER.md) | Finance | Seller of record, GST treatment, invoicing |
-| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | DevOps | Cloudflare Pages, Supabase, env vars, secrets |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | DevOps | Cloudflare Worker, Supabase, env vars, secrets |
 | [ENVIRONMENTS.md](docs/ENVIRONMENTS.md) | DevOps | Prod/preview/local env configs |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Developers | System design, data flow, boundaries |
 | [DESIGN.md](DESIGN.md) | Designers | Design system, tokens, motion grammar, components |

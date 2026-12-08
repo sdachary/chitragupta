@@ -8,7 +8,6 @@
     "dev": "next dev",
     "build": "next build && npm run build:worker",
     "build:worker": "esbuild public/_worker.js --bundle --outfile=dist/_worker.js --platform=browser --format=esm --external:cloudflare:* --external:node:*",
-    "build:cron": "esbuild workers/cron/index.js --bundle --outfile=workers/cron/dist/index.js --platform=browser --format=esm --external:cloudflare:* --external:node:*",
     "start": "next start",
     "lint": "eslint .",
     "test": "npm run test:unit && npm run test:lib",

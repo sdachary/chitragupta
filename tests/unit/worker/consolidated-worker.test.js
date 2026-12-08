@@ -1,10 +1,11 @@
 // KAN-328: the Pages project and the separate chitragupta-cron Worker were
-// folded into one Worker. The manual cron trigger moved from the old
-// chitragupta-cron Worker to the consolidated entry point, so the secret
-// guard has to hold there too — otherwise anybody could force the erasure
-// and settlement jobs to run.
+// folded into one Worker. The background jobs (DPDP erasure, retention purge,
+// recurring transactions, settlements, scheduled reports, session GC) now run
+// from public/_worker.js — the same entry point that serves the site and the
+// API — so there is one Worker to deploy and one place where the cron
+// contract is pinned.
 //
-// These drive public/_worker.js itself with a stubbed PostgREST.
+// These drive that entry point with a stubbed PostgREST.
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import worker from '../../../public/_worker.js';
 
@@ -40,21 +41,22 @@ afterEach(() => {
 });
 
 const run = (headers = {}) => worker.fetch(new Request('https://app.example/run', { headers }), env);
+const touched = () => requests.map((r) => r.url).join('\n');
 
-describe('consolidated Worker manual cron trigger (KAN-328)', () => {
-  it('refuses the trigger without the cron secret', async () => {
+describe('the consolidated Worker (KAN-328)', () => {
+  it('refuses the manual trigger without the cron secret', async () => {
     const res = await run();
     expect(res.status).toBe(401);
     expect(requests.length).toBe(0);
   });
 
-  it('refuses the trigger with the wrong cron secret', async () => {
+  it('refuses the manual trigger with the wrong cron secret', async () => {
     const res = await run({ 'X-Cron-Secret': 'wrong' });
     expect(res.status).toBe(401);
     expect(requests.length).toBe(0);
   });
 
-  it('refuses the trigger when no cron secret is configured', async () => {
+  it('refuses the manual trigger when no cron secret is configured', async () => {
     const res = await worker.fetch(
       new Request('https://app.example/run', { headers: { 'X-Cron-Secret': 'anything' } }),
       { ...env, CRON_SECRET: undefined },
@@ -63,17 +65,23 @@ describe('consolidated Worker manual cron trigger (KAN-328)', () => {
     expect(requests.length).toBe(0);
   });
 
-  it('runs every job when the trigger carries the secret', async () => {
+  it('runs every job when the manual trigger carries the secret', async () => {
     const res = await run({ 'X-Cron-Secret': 'cron-secret' });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true });
 
-    const urls = requests.map((r) => r.url).join('\n');
-    expect(urls).toContain('deletion_requests');
-    expect(urls).toContain('recurring_transactions');
-    expect(urls).toContain('settlement_schedules');
-    expect(urls).toContain('scheduled_reports');
-    expect(urls).toContain('sessions');
+    // Data-erasure requests, recurring transactions, partnership settlements,
+    // scheduled reports and the session GC.
+    expect(touched()).toContain('deletion_requests');
+    expect(touched()).toContain('recurring_transactions');
+    expect(touched()).toContain('settlement_schedules');
+    expect(touched()).toContain('scheduled_reports');
+    expect(touched()).toContain('sessions');
+  });
+
+  it('runs the jobs on the cron schedule', async () => {
+    await worker.scheduled({ cron: '0 2 * * *', scheduledTime: Date.now() }, env);
+    expect(touched()).toContain('deletion_requests');
   });
 
   it('serves the site from the assets binding, not from the API', async () => {
