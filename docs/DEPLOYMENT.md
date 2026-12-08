@@ -11,21 +11,21 @@
 
 ## Environment Variables
 
-### Required (set as Cloudflare Pages secrets)
+### Required (set as Worker secrets)
 
 ```bash
 # Supabase
-wrangler pages secret put SUPABASE_SERVICE_ROLE_KEY
+wrangler secret put SUPABASE_SERVICE_ROLE_KEY --name chitragupta
 
 # Transactional email (verification and password-reset mails)
-wrangler pages secret put RESEND_API_KEY
+wrangler secret put RESEND_API_KEY --name chitragupta
 
-# Cron (protects /api/v1/cron/generate-reports)
-wrangler pages secret put CRON_SECRET
+# Cron (protects /api/v1/cron/generate-reports and /run)
+wrangler secret put CRON_SECRET --name chitragupta
 
 # Admin allow-list — comma-separated addresses. An address counts only after
 # it has been verified (users.email_verified).
-wrangler pages secret put ADMIN_EMAILS
+wrangler secret put ADMIN_EMAILS --name chitragupta
 ```
 
 > `SUPABASE_URL` and `SUPABASE_ANON_KEY` are non-sensitive and live in `wrangler.toml` `[vars]`. `SUPABASE_SERVICE_ROLE_KEY` is a secret and it is required: the API is the only writer to the database (KAN-136), so every call that touches tenant data goes out as the service role — a missing key is a configuration error, not a fallback to the anon key. Auth is local (`api/utils/auth-local.js`): opaque access + refresh tokens stored hashed in `chitragupta.sessions`, both in HttpOnly cookies. Email goes directly to Resend (`RESEND_API_KEY`) — the shared mail relay was retired 2026-12-01. `ORADB_URL` (the retired Better-Auth fallback) was deleted 2026-12-02.
@@ -107,7 +107,7 @@ for. That keeps a single-shop install working with no migration.
 To store a credential, the deployment needs the master key:
 
 ```bash
-wrangler pages secret put GST_CREDENTIALS_KEY     # 32 bytes, base64
+wrangler secret put GST_CREDENTIALS_KEY --name chitragupta   # 32 bytes, base64
 openssl rand -base64 32
 ```
 
@@ -133,11 +133,11 @@ in the database, the merchant pastes the PEM with the filing (the passphrase
 with it); the deployment's own credential keeps it in the environment:
 
 ```bash
-wrangler pages secret put GST_PORTAL_GSTIN
-wrangler pages secret put GST_PORTAL_CLIENT_ID      # the app key
-wrangler pages secret put GST_PORTAL_PASSWORD
-wrangler pages secret put GST_PORTAL_CERTIFICATE_BASE64   # the PEM, base64
-wrangler pages secret put GST_PORTAL_CERTIFICATE_PASSWORD
+wrangler secret put GST_PORTAL_GSTIN --name chitragupta
+wrangler secret put GST_PORTAL_CLIENT_ID --name chitragupta      # the app key
+wrangler secret put GST_PORTAL_PASSWORD --name chitragupta
+wrangler secret put GST_PORTAL_CERTIFICATE_BASE64 --name chitragupta   # the PEM, base64
+wrangler secret put GST_PORTAL_CERTIFICATE_PASSWORD --name chitragupta
 ```
 
 `GST_PORTAL_BASE_URL` is optional (default `https://api.gst.gov.in`).
@@ -152,12 +152,14 @@ portal** — that needs the credentials above. The first live call is what will
 confirm them; the seam keeps the blast radius to one file
 (`api/compliance/gst-providers/nic.js`).
 
-Credentials live in SOPS (`Work/.secrets/sops/`) and in the Pages
-environment; never in the repo.
+Credentials live in SOPS (`Work/.secrets/sops/`) and in the Worker's secrets;
+never in the repo.
 
 ### KV Namespaces
 
-Bindings are configured in the Cloudflare Pages dashboard (Functions → KV namespace bindings) — `wrangler.toml` does not use `[[kv_namespaces]]`.
+Bindings are configured on the Worker in the Cloudflare dashboard
+(Workers → `chitragupta` → Settings → Bindings) — `wrangler.toml` does not use
+`[[kv_namespaces]]`.
 
 | Binding | Purpose |
 |---------|---------|
@@ -180,10 +182,10 @@ Bindings are configured in the Cloudflare Pages dashboard (Functions → KV name
 # 1. Install dependencies
 npm install
 
-# 2. Build (Vite frontend + esbuild worker)
+# 2. Build (Next.js static export + esbuild worker bundle)
 npm run build
 
-# 3. Deploy to Cloudflare Pages
+# 3. Deploy the Worker (assets + API + cron)
 npm run deploy
 ```
 
@@ -207,8 +209,8 @@ separate cron Worker. The root `wrangler.toml` sets `main = "dist/_worker.js"`,
 `[assets] directory = "out"`, and `[triggers] crons = ["0 2 * * *"]`. The same
 bundle serves the static site (`env.ASSETS.fetch`), every `/api/*` route, and
 the scheduled jobs (`scheduled()` → `api/worker/scheduled-jobs.js`). The old
-`chitragupta-cron` project is retired; `workers/cron/index.js` remains only as
-the source imported by the cron unit tests.
+`chitragupta-cron` Worker and `workers/cron/` are gone — one entry point,
+`public/_worker.js`, one deployment.
 
 Deploy is automatic on push to GitHub `main`: the `deploy` job in
 `.github/workflows/ci.yml` runs `npm run build`, writes `out/.assetsignore`
@@ -254,6 +256,17 @@ curl -X POST https://chitragupta.vayalabs.in/run \
 The API also keeps its cron-protected route
 (`POST /api/v1/cron/generate-reports`) for report generation; both use the
 same `CRON_SECRET`.
+
+### What is not deployed any more
+
+The Pages project gave every branch a preview deployment
+(`<branch>.chitragupta-gh.pages.dev`) with the preview env vars (6, pointing
+at the **dev** database). A Worker has no equivalent: each preview would need
+its own Worker environment (`[env.preview]` in `wrangler.toml`) and its own
+deploy step. Nothing needed that preview today — the CI gates and the test
+suite are what a change is judged by, and the dev database is reached through
+`api.vayalabs.in/dev/rest/v1/*` — so it was not rebuilt. Add it back when a
+reviewer actually wants to click through a branch.
 
 One of those jobs is the retention purge: an erasure keeps a shop's invoices,
 transactions and GST records for 8 years (GST Act s.36, Income-tax Act
@@ -380,7 +393,7 @@ The OpenAPI spec is at `/openapi.json`.
 | Build fails (esbuild) | Check worker bundles for imports of `cloudflare:*` modules |
 | 500 on API routes | Verify `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set — the API writes as the service role, and the anon key can only read the three public reference tables |
 | Auth fails (401) | Check `chitragupta.sessions` for the token hash and `api/auth/routes.js` — sessions are DB-backed, there is no signing secret; the shared Better-Auth origin is retired |
-| KV errors | Verify KV namespace bindings in the Pages dashboard |
+| KV errors | Verify KV namespace bindings on the Worker in the Cloudflare dashboard |
 | Schema errors | Run migrations (`supabase db push`) |
 | "Could not find the 'x' column of 'y' in the schema cache" | The handler names a column the table does not have, or PostgREST has not reloaded. Check the table in `supabase/chitragupta-complete.sql` first, then confirm the migration ended with `NOTIFY pgrst, 'reload schema';` |
 | "invalid input syntax for type uuid" | A uuid reached the database where a uuid was not: either the route is missing `organizationContextMiddleware` (so `organizationId` is `undefined`) or a handler passed an object where an id belongs |
