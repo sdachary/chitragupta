@@ -53,5 +53,10 @@ jobs:
           cache: npm
       - run: npm ci --prefer-offline --no-audit
       - run: npm run build
+      - name: Keep the Worker bundle private
+        # out/_worker.js is the server bundle (same code as dist/_worker.js);
+        # uploading it as a static asset would expose it. Wrangler fails the
+        # deploy without this ignore file.
+        run: printf '_worker.js\n_redirects\n_headers\n' > out/.assetsignore
       - name: Deploy the single Worker
         run: npx wrangler deploy
