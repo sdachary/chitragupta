@@ -16,7 +16,9 @@ export function registerMiddleware(app) {
 
   app.use('*', cors({
     origin: (origin, c) => {
-      const allowed = c.env.ALLOWED_ORIGINS?.split(',') || ['https://chitragupta.vayalabs.in', 'https://chitragupta.pages.dev', 'http://localhost:5173'];
+      // The Pages domain is gone (KAN-328): one Worker, one hostname. The
+      // workers.dev address is the local stand-in for a curl against the API.
+      const allowed = c.env.ALLOWED_ORIGINS?.split(',') || ['https://chitragupta.vayalabs.in', 'http://localhost:5173'];
       return allowed.includes(origin) ? origin : undefined;
     },
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
