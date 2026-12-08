@@ -1,0 +1,33 @@
+name: CI
+
+# Ported from .gitlab-ci.yml when chitragupta moved back to GitHub (KAN-327).
+# The four gates that ran on every push/MR are combined into one job: npm ci
+# once instead of four times, which materially reduces the free-tier minutes.
+# The old manual browser/Lighthouse/e2e/scale jobs were allow_failure and needed
+# secrets the project bot could not expose; they are intentionally not ported.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/contrast-audit.cjs --fail-on-aa --project=chitragupta
+      - run: node scripts/grants-audit.js
+      - name: Bundle size
+        run: |
+          SIZE=$(du -sh out | cut -f1)
+          GZIP=$(find out/_next/static -name '*.js' -type f -exec gzip -c {} + 2>/dev/null | wc -c)
+          echo "Site size: $SIZE; gzipped site JS: $GZIP bytes"
+          if [ "$GZIP" -gt 1048576 ]; then echo "warning: site JS over 1MB gzipped"; fi
