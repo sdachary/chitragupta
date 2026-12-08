@@ -230,9 +230,9 @@ curl -X POST https://chitragupta-cron.<account>.workers.dev/run \
 ```
 
 There is no CI job for it yet — a Worker deploy needs a Cloudflare API token
-with Workers Scripts permission in the GitLab CI variables, and there is none.
+with Workers Scripts permission in the GitHub Actions secrets, and none is set.
 Deploy it by hand (`npm run deploy:cron`) until that token exists. The Pages
-project itself keeps deploying from GitLab `main` as before.
+project now deploys from GitHub `main` (KAN-327); GitLab is no longer the source.
 
 The job logic is not copied: the Worker calls `api/worker/scheduled-jobs.js`,
 the same modules the API uses. The Pages API keeps its own cron-protected
@@ -300,7 +300,9 @@ See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
 
 ## CI/CD Pipeline
 
-**GitLab CI** (`.gitlab-ci.yml`) gates the code — it does not deploy:
+**GitHub Actions** (`.github/workflows/ci.yml`) gates the code — it does not deploy.
+It replaced `.gitlab-ci.yml` when the repo moved back to GitHub (KAN-327); the
+four gates below run in one job. The manual browser/e2e jobs were not ported:
 
 | Job | What it does | When |
 |---|---|---|
