@@ -31,3 +31,27 @@ jobs:
           GZIP=$(find out/_next/static -name '*.js' -type f -exec gzip -c {} + 2>/dev/null | wc -c)
           echo "Site size: $SIZE; gzipped site JS: $GZIP bytes"
           if [ "$GZIP" -gt 1048576 ]; then echo "warning: site JS over 1MB gzipped"; fi
+
+  # KAN-328: one Worker deployment (static assets + API + cron) replaces the
+  # Pages project and the separate chitragupta-cron Worker.
+  deploy:
+    needs: gates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_APP_NAME: chitragupta
+      NEXT_PUBLIC_CHITRAGUPTA_API_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run build
+      - name: Deploy the single Worker
+        run: npx wrangler deploy

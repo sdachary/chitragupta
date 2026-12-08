@@ -1,41 +1,28 @@
 name = "chitragupta"
-pages_build_output_dir = "out"
-compatibility_date = "2025-01-01"
+main = "dist/_worker.js"
+compatibility_date = "2026-12-08"
 compatibility_flags = ["nodejs_compat"]
 
-# Build command: npm run build
-# Build output directory: out
-# Node.js version: 18 or higher
+# KAN-328: one Worker deployment serves the static site, the API and the cron.
+# Previously Pages served the site/API and a second Worker ran the schedule.
+# `run_worker_first` keeps /api/*, /docs, /openapi.json and /run on the Worker;
+# the Worker calls env.ASSETS.fetch for everything else (including SPA fallback).
+[assets]
+directory = "out"
+binding = "ASSETS"
+run_worker_first = true
 
-# Set these env vars in Cloudflare Dashboard:
-#   SUPABASE_URL = https://api.vayalabs.in
-#   SUPABASE_SCHEMA = chitragupta
-#   SUPABASE_ANON_KEY = <anon key>
-#   ADMIN_EMAILS = sdachary@gmail.com
-#   NEXT_PUBLIC_CHITRAGUPTA_API_URL = https://chitragupta.vayalabs.in
-#   NEXT_PUBLIC_SUPABASE_URL = https://chitragupta.vayalabs.in
-#   NEXT_PUBLIC_SUPABASE_ANON_KEY = <anon key>
-#   NEXT_PUBLIC_APP_NAME = chitragupta
+[triggers]
+crons = ["0 2 * * *"]
 
-[env.preview.vars]
-NEXT_PUBLIC_CHITRAGUPTA_API_URL = "https://chitragupta.vayalabs.in"
-NEXT_PUBLIC_SUPABASE_URL = "https://chitragupta.vayalabs.in"
-NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNlbGYtaG9zdGVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NDczOTUsImV4cCI6MTgxODM4MzM5NX0.wnETVZr4EUKloF_4sPufgtvOkmZhFHUW8zHPYsAoAoU"
-SUPABASE_SCHEMA = "chitragupta"
-ENVIRONMENT = "preview"
-NEXT_PUBLIC_APP_NAME = "chitragupta"
-
-[env.production.vars]
-NEXT_PUBLIC_CHITRAGUPTA_API_URL = "https://chitragupta.vayalabs.in"
-NEXT_PUBLIC_SUPABASE_URL = "https://chitragupta.vayalabs.in"
-NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNlbGYtaG9zdGVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NDczOTUsImV4cCI6MTgxODM4MzM5NX0.wnETVZr4EUKloF_4sPufgtvOkmZhFHUW8zHPYsAoAoU"
-SUPABASE_SCHEMA = "chitragupta"
+# Non-secret runtime vars. Secrets (SUPABASE_URL, SUPABASE_ANON_KEY,
+# SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, CRON_SECRET, ADMIN_EMAILS,
+# GST_CREDENTIALS_KEY, CLOUDFLARE_ACCOUNT_ID) are set with
+# `wrangler secret put` / the Cloudflare API from sops — never in this file.
+[vars]
 ENVIRONMENT = "production"
 NEXT_PUBLIC_APP_NAME = "chitragupta"
-
-# KV namespace bindings — set in Cloudflare Pages Dashboard:
-#   Settings → Functions → KV namespace bindings
-# Bindings needed: CACHE (rate-limit cache)
-# The machine credential for the sync is NOT in KV: it lives in the database
-# (chitragupta.sync_keys), so no binding can be forgotten.
-# Do NOT add [[kv_namespaces]] here — Pages ignores wrangler.toml for bindings
+NEXT_PUBLIC_CHITRAGUPTA_API_URL = "https://chitragupta.vayalabs.in"
+NEXT_PUBLIC_SUPABASE_URL = "https://chitragupta.vayalabs.in"
+NEXT_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNlbGYtaG9zdGVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4NDczOTUsImV4cCI6MTgxODM4MzM5NX0.wnETVZr4EUKloF_4sPufgtvOkmZhFHUW8zHPYsAoAoU"
+SUPABASE_SCHEMA = "chitragupta"

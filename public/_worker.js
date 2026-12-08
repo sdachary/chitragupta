@@ -68,6 +68,20 @@ export default {
       }
     }
     
+    // Manual cron trigger (KAN-328). The old chitragupta-cron Worker exposed /run on
+    // workers.dev; the consolidated Worker keeps the same contract so an erasure or a
+    // report can still be forced without waiting for the 02:00 UTC schedule.
+    if (url.pathname === '/run') {
+      if (!env.CRON_SECRET || request.headers.get('X-Cron-Secret') !== env.CRON_SECRET) {
+        return new Response('Unauthorized', { status: 401 });
+      }
+      await handleScheduled(null, env);
+      return new Response(JSON.stringify({ ok: true, at: new Date().toISOString() }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     // Auth Hub Discovery & API
     // /openapi.json, /docs, /scalar are API docs. They sit outside /api/*, and without this
     // the SPA fallback answers them with index.html instead of the spec/docs.

@@ -9,7 +9,6 @@
     "build": "next build && npm run build:worker",
     "build:worker": "esbuild public/_worker.js --bundle --outfile=dist/_worker.js --platform=browser --format=esm --external:cloudflare:* --external:node:*",
     "build:cron": "esbuild workers/cron/index.js --bundle --outfile=workers/cron/dist/index.js --platform=browser --format=esm --external:cloudflare:* --external:node:*",
-    "deploy:cron": "npm run build:cron && wrangler deploy --config workers/cron/wrangler.toml",
     "start": "next start",
     "lint": "eslint .",
     "test": "npm run test:unit && npm run test:lib",
@@ -21,7 +20,8 @@
     "test:e2e:ui": "playwright test --ui",
     "test:scale": "node tests/scale/load-test.js",
     "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --coverage tests/unit/worker",
-    "check": "npm run lint && npm run test && npm run build"
+    "check": "npm run lint && npm run test && npm run build",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
