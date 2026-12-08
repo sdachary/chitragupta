@@ -220,6 +220,29 @@ Secrets are set once on the Worker from `Work/.secrets/sops/` with
 `wrangler secret put <NAME> --name chitragupta` (or the Cloudflare API); they
 are not in `wrangler.toml`. The non-secret `[vars]` are in that file.
 
+### Hostnames
+
+| Hostname | What it is |
+|---|---|
+| `chitragupta.sdachary-582.workers.dev` | the Worker's own address |
+| `chitragupta-staging.vayalabs.in` | a Worker custom domain — the cutover check |
+| `chitragupta.vayalabs.in` | the production hostname |
+
+A **Worker custom domain** is not a DNS record you write yourself: Cloudflare
+creates and owns the DNS record and the certificate, and the API refuses a
+hostname that already has an externally managed record:
+
+```
+Hostname 'chitragupta.vayalabs.in' already has externally managed DNS records
+(A, CNAME, etc). Delete them first or try a different hostname.
+```
+
+So the production cutover is: delete the old DNS record for the hostname, then
+`PUT /accounts/<account>/workers/domains` with
+`{"hostname": "chitragupta.vayalabs.in", "zone_id": "<zone>", "service": "chitragupta"}`.
+Doing it in the other order takes the hostname down (a Pages project and a
+Worker cannot both own it).
+
 The schedule is `0 2 * * *` (02:00 UTC = 07:30 IST). To run the jobs now —
 a deletion request a merchant is waiting on, a report before a meeting:
 
