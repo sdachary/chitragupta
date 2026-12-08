@@ -200,44 +200,37 @@ The preview environment points at the **dev** database
 
 ---
 
-## The cron Worker (`chitragupta-cron`)
+## One Worker: site + API + cron (KAN-328)
 
-Cloudflare Pages projects cannot have Cron Triggers — wrangler rejects a
-Pages config that carries `[triggers] crons` ("Configuration file for Pages
-projects does not support \"triggers\""), so the `scheduled()` export in
-`public/_worker.js` is never dispatched. The background jobs (DPDP erasure
-processing, recurring transactions, partnership settlements, scheduled
-compliance reports, session GC) therefore run in a separate Worker:
-`workers/cron/`.
+`chitragupta` is a **Worker with Static Assets**, not a Pages project plus a
+separate cron Worker. The root `wrangler.toml` sets `main = "dist/_worker.js"`,
+`[assets] directory = "out"`, and `[triggers] crons = ["0 2 * * *"]`. The same
+bundle serves the static site (`env.ASSETS.fetch`), every `/api/*` route, and
+the scheduled jobs (`scheduled()` → `api/worker/scheduled-jobs.js`). The old
+`chitragupta-cron` project is retired; `workers/cron/index.js` remains only as
+the source imported by the cron unit tests.
 
-```bash
-# Build and deploy
-npm run deploy:cron
+Deploy is automatic on push to GitHub `main`: the `deploy` job in
+`.github/workflows/ci.yml` runs `npm run build`, writes `out/.assetsignore`
+(without it Wrangler refuses to upload the server-side `_worker.js` as a
+public asset), then `npx wrangler deploy`. The Cloudflare credentials come from
+the repository's Actions secrets — never from the code.
 
-# Secrets — never in wrangler.toml. The values live in sops
-# (Work/.secrets/sops/chitragupta.env).
-wrangler secret put SUPABASE_SERVICE_ROLE_KEY --config workers/cron/wrangler.toml
-wrangler secret put RESEND_API_KEY          --config workers/cron/wrangler.toml
-wrangler secret put CRON_SECRET             --config workers/cron/wrangler.toml
-```
+Secrets are set once on the Worker from `Work/.secrets/sops/` with
+`wrangler secret put <NAME> --name chitragupta` (or the Cloudflare API); they
+are not in `wrangler.toml`. The non-secret `[vars]` are in that file.
 
 The schedule is `0 2 * * *` (02:00 UTC = 07:30 IST). To run the jobs now —
 a deletion request a merchant is waiting on, a report before a meeting:
 
 ```bash
-curl -X POST https://chitragupta-cron.<account>.workers.dev/run \
+curl -X POST https://chitragupta.vayalabs.in/run \
   -H "X-Cron-Secret: $CRON_SECRET"
 ```
 
-There is no CI job for it yet — a Worker deploy needs a Cloudflare API token
-with Workers Scripts permission in the GitHub Actions secrets, and none is set.
-Deploy it by hand (`npm run deploy:cron`) until that token exists. The Pages
-project now deploys from GitHub `main` (KAN-327); GitLab is no longer the source.
-
-The job logic is not copied: the Worker calls `api/worker/scheduled-jobs.js`,
-the same modules the API uses. The Pages API keeps its own cron-protected
-route (`POST /api/v1/cron/generate-reports`) for report generation, and both
-use the same `CRON_SECRET`.
+The API also keeps its cron-protected route
+(`POST /api/v1/cron/generate-reports`) for report generation; both use the
+same `CRON_SECRET`.
 
 One of those jobs is the retention purge: an erasure keeps a shop's invoices,
 transactions and GST records for 8 years (GST Act s.36, Income-tax Act
@@ -300,52 +293,37 @@ See [APPLY_MIGRATIONS.md](./APPLY_MIGRATIONS.md) and
 
 ## CI/CD Pipeline
 
-**GitHub Actions** (`.github/workflows/ci.yml`) gates the code — it does not deploy.
-It replaced `.gitlab-ci.yml` when the repo moved back to GitHub (KAN-327); the
-four gates below run in one job. The manual browser/e2e jobs were not ported:
+**GitHub Actions** (`.github/workflows/ci.yml`) replaced `.gitlab-ci.yml` when the
+repo moved back to GitHub (KAN-327). The `gates` job runs the four checks below
+in one job (npm ci once); the manual browser/e2e jobs were not ported:
 
-| Job | What it does | When |
+| Step | What it does | When |
 |---|---|---|
-| `check` | `npm run lint`, `npm test` (jest + vitest), `npm run build` | every merge request, every push to `main` |
-| `contrast` | the WCAG AA audit of the design tokens (`scripts/contrast-audit.cjs`) — the plain pairs and the tinted boxes (`bg-x/10` with `text-x`) | same |
-| `grants` | the database grants audit (`scripts/grants-audit.js`) — the API must be the only writer | same |
-| `bundle-size` | the size of `out/` and the gzipped site JS | same |
-| `a11y`, `lighthouse`, `visual` | browser audits (axe, Lighthouse, Playwright) | manual, non-blocking |
-| `e2e`, `scale` | Playwright e2e and the load test | manual, needs credentials |
+| lint/test/build | `npm run lint`, `npm test` (jest + vitest), `npm run build` | every PR and push to `main` |
+| contrast | WCAG AA audit of the design tokens (`scripts/contrast-audit.cjs`) | same |
+| grants | database grants audit (`scripts/grants-audit.js`) — the API must be the only writer | same |
+| bundle size | size of `out/` and the gzipped site JS | same |
 
-**Cloudflare Pages** deploys automatically from `main` (build command `npm run build`,
-output `out`). There is no deploy job in CI: the old one targeted a mistyped project and
-a `dist/` directory Pages does not use.
+The `deploy` job runs only on push to `main`, after `gates`: it builds, writes
+`out/.assetsignore` so the server bundle is not published, and runs
+`npx wrangler deploy` to the single Worker (KAN-328).
 
-**The cron Worker** is deployed by hand — Pages cannot have cron triggers:
+### The pull-request flow
 
-```bash
-npm run build:cron && npx wrangler deploy --config workers/cron/wrangler.toml
-```
-
-### The merge-request flow
-
-Every change goes in as a merge request, not a direct push to `main`:
+Work happens on a branch and lands through a GitHub pull request, not a direct
+push to `main`:
 
 ```sh
 git checkout -b feat/<what>
-# …work; npm run check green…
-git push -o merge_request.create -o merge_request.target=main \
-  -o merge_request.title="<subject>" -o merge_request.description="<body>" \
-  -o merge_request.remove_source_branch origin feat/<what>
+# …work; npm run lint && npm test green…
+git push -u origin feat/<what>
+gh pr create --base main --fill
+gh pr checks --watch
+gh pr merge --squash --auto
 ```
 
-There is a project access token in the workspace
-(`Work/.secrets/sops/gitlab.env`, `GITLAB_TOKEN`), so the pipeline is watched
-by id and the merge is done through the API — GitLab records the bot as the
-merger:
-
-```sh
-curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-  "https://gitlab.com/api/v4/projects/89684165/merge_requests/<iid>/pipelines"
-curl -s -X PUT -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-  "https://gitlab.com/api/v4/projects/89684165/merge_requests/<iid>/merge"
-```
+GitLab is gone (project and token deleted 2026-12-08 after the verified move);
+no deployment or merge flow uses it.
 
 **Run the checks on node:22 before merging** — that is the Node the CI image uses:
 
