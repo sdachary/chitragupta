@@ -64,7 +64,9 @@ jobs:
         # promote it; the second call is the same deployment endpoint with a
         # known version id and succeeds. Keep the build and ignore step above.
         run: |
-          version=$(npx wrangler versions upload --message "CI ${GITHUB_SHA}" \
+          # 4.168.0 (installed by npm ci) returns API 10013 on the deploy
+          # endpoint; 4.165.0 is verified on this Worker with assets.
+          version=$(npx --yes wrangler@4.165.0 versions upload --message "CI ${GITHUB_SHA}" \
             | sed -n 's/.*Worker Version ID: //p' | tail -1)
           test -n "$version"
-          npx wrangler versions deploy "$version" -y
+          npx --yes wrangler@4.165.0 versions deploy "$version" -y
