@@ -216,9 +216,10 @@ Deploy is automatic on push to GitHub `main`: the `deploy` job in
 `.github/workflows/ci.yml` runs `npm run build`, writes `out/.assetsignore`
 (without it Wrangler refuses to upload the server-side `_worker.js` as a
 public asset), uploads a Worker version with `wrangler versions upload`, then
-promotes it with `wrangler versions deploy`. The two-step path is deliberate:
-on 2026-12-15 the one-step `wrangler deploy` returned Cloudflare API 10013
-after a clean upload, while uploading and promoting the same version worked.
+promotes it with `wrangler versions deploy` (both pinned to Wrangler 4.165.0).
+The two-step path and pin are deliberate: on 2026-12-15 the one-step
+`wrangler deploy` and Wrangler 4.168.0 both returned Cloudflare API 10013 on
+the deploy endpoint, while uploading and promoting with 4.165.0 worked.
 The Cloudflare credentials come from the repository's Actions secrets — never
 from the code.
 
