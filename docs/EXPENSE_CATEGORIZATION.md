@@ -25,6 +25,16 @@ requires `X-Backfill-Token: $EMBED_BACKFILL_TOKEN`. It reads only that
 workspace's services and expense transactions, embeds the derived texts through
 `lib/embeddings.js`, and upserts the rows.
 
+## Categorize
+
+`POST /api/v1/organizations/:org_id/expenses/categorize` takes
+`{ description }` and returns `{ category, confidence, source }`. It embeds the
+description through the same free adapter, ranks the workspace's examples and
+accepts the nearest category only when its vote confidence is at least
+`0.55`. Below that floor it falls back to a deterministic word-overlap rule
+over the workspace's own service names; an ambiguous match becomes
+`source: "unknown"` with `category: null`. No global rule list is used.
+
 Embedding is tunnel-first (`EMBED_TUNNEL_URL`, optional CF Access service token
 `EMBED_CLIENT_ID`/`EMBED_CLIENT_SECRET`) with an 800 ms timeout. Any failure or
 contract mismatch falls back to Workers AI `@cf/baai/bge-small-en-v1.5` (384-d),
