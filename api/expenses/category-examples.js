@@ -46,6 +46,15 @@ export function selectExamples(transactions, services, limit = DEFAULT_BACKFILL_
   return rows.slice(0, Math.max(1, Math.min(limit, MAX_EXAMPLES_TOTAL)));
 }
 
+export async function loadServices(db, workspaceId) {
+  const { data, error } = await db.from('services')
+    .select('id, name')
+    .eq('workspace_id', workspaceId)
+    .eq('is_active', true);
+  if (error) throw error;
+  return (data || []).filter((service) => service?.id && String(service.name || '').trim());
+}
+
 export async function loadExampleRows(db, workspaceId) {
   const { data, error } = await db.from('category_examples')
     .select('category, text, embedding')
