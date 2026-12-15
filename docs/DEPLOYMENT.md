@@ -215,8 +215,12 @@ the scheduled jobs (`scheduled()` → `api/worker/scheduled-jobs.js`). The old
 Deploy is automatic on push to GitHub `main`: the `deploy` job in
 `.github/workflows/ci.yml` runs `npm run build`, writes `out/.assetsignore`
 (without it Wrangler refuses to upload the server-side `_worker.js` as a
-public asset), then `npx wrangler deploy`. The Cloudflare credentials come from
-the repository's Actions secrets — never from the code.
+public asset), uploads a Worker version with `wrangler versions upload`, then
+promotes it with `wrangler versions deploy`. The two-step path is deliberate:
+on 2026-12-15 the one-step `wrangler deploy` returned Cloudflare API 10013
+after a clean upload, while uploading and promoting the same version worked.
+The Cloudflare credentials come from the repository's Actions secrets — never
+from the code.
 
 Secrets are set once on the Worker from `Work/.secrets/sops/` with
 `wrangler secret put <NAME> --name chitragupta` (or the Cloudflare API); they
