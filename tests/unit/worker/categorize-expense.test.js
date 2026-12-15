@@ -76,6 +76,24 @@ describe('expense category suggestion (KAN-323)', () => {
     expect(result.status).toBe(400);
   });
 
+  it('keeps the request answerable when every embedding backend is down', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    globalThis.fetch = jest.fn(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/embed')) return new Response('down', { status: 500 });
+      if (url.includes('/rest/v1/services')) return json(services);
+      return json([]);
+    });
+    const result = await categorizeDescription(
+      { EMBED_TUNNEL_URL: 'https://embed.example/api/embed' },
+      getApiDb(env),
+      ORG,
+      'software monthly charge',
+    );
+    expect(result).toEqual({ category: 'Software', confidence: 0.5, source: 'rules' });
+    expect(warn).toHaveBeenCalled();
+  });
+
   it('returns the contract shape from the handler', async () => {
     const result = await categorizeExpenseHandler(ctx({ description: 'Figma subscription' }));
     expect(result.status).toBe(200);
