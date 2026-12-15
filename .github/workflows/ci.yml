@@ -59,4 +59,12 @@ jobs:
         # deploy without this ignore file.
         run: printf '_worker.js\n_redirects\n_headers\n' > out/.assetsignore
       - name: Deploy the single Worker
-        run: npx wrangler deploy
+        # `wrangler deploy` hit Cloudflare API 10013 on 2026-12-15 even after
+        # the version had uploaded cleanly. Upload the version first, then
+        # promote it; the second call is the same deployment endpoint with a
+        # known version id and succeeds. Keep the build and ignore step above.
+        run: |
+          version=$(npx wrangler versions upload --message "CI ${GITHUB_SHA}" \
+            | sed -n 's/.*Worker Version ID: //p' | tail -1)
+          test -n "$version"
+          npx wrangler versions deploy "$version" -y
