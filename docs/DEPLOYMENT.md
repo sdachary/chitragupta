@@ -189,16 +189,26 @@ npm run build
 npm run deploy
 ```
 
-### Preview Deployments
+### Preview deployments (KAN-25)
+
+There is no second Worker. A pull request uploads a **preview version of the
+same Worker** with a dev-database secret override and a preview alias:
 
 ```bash
-# Deploy to preview environment
-wrangler pages deploy dist --branch=staging
+printf '{"SUPABASE_URL":"https://api.vayalabs.in/dev"}' > /tmp/preview-secrets.json
+npx wrangler@4.165.0 versions upload \
+  --preview-alias "pr-<number>" \
+  --secrets-file /tmp/preview-secrets.json \
+  --var ENVIRONMENT:staging --keep-vars \
+  --message "PR <number> <sha>"
+# https://pr-<number>-chitragupta.sdachary-582.workers.dev
 ```
 
-The preview environment points at the **dev** database
-(`SUPABASE_URL=https://api.vayalabs.in/dev`), not at live. See
-[ENVIRONMENTS.md](./ENVIRONMENTS.md).
+`--secrets-file` is additive: the override lives on that version only, so
+production secrets and traffic are untouched until a version is promoted. CI
+runs this on PRs from this repo and verifies `/api/health` reports
+`"environment":"staging","database":"dev"` and `/api/ready` reports
+`"db":true`. See [ENVIRONMENTS.md](./ENVIRONMENTS.md) for the dev database.
 
 ---
 
@@ -264,14 +274,14 @@ same `CRON_SECRET`.
 
 ### What is not deployed any more
 
-The Pages project gave every branch a preview deployment
-(`<branch>.chitragupta-gh.pages.dev`) with the preview env vars (6, pointing
-at the **dev** database). A Worker has no equivalent: each preview would need
-its own Worker environment (`[env.preview]` in `wrangler.toml`) and its own
-deploy step. Nothing needed that preview today — the CI gates and the test
-suite are what a change is judged by, and the dev database is reached through
-`api.vayalabs.in/dev/rest/v1/*` — so it was not rebuilt. Add it back when a
-reviewer actually wants to click through a branch.
+No Pages project and no second Worker. The Pages project gave every branch a
+preview deployment (`<branch>.chitragupta-gh.pages.dev`); Workers have no
+branch equivalent, which is why previews were dropped in KAN-328. KAN-25
+restored them as **unpromoted versions of the one Worker** (see Preview
+deployments above), not as a `chitragupta-staging` Worker or custom domain.
+The Cloudflare API token here can write Workers but has no DNS write scope, so
+a new hostname would need owner dashboard action; the `workers.dev` alias URL
+needs none.
 
 One of those jobs is the retention purge: an erasure keeps a shop's invoices,
 transactions and GST records for 8 years (GST Act s.36, Income-tax Act

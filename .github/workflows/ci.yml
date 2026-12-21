@@ -71,3 +71,58 @@ jobs:
             | sed -n 's/.*Worker Version ID: //p' | tail -1)
           test -n "$version"
           npx --yes wrangler@4.165.0 versions deploy "$version" -y
+
+  # KAN-25: staging is a preview VERSION of the SAME Worker, not a second
+  # Worker or a second hostname. The Cloudflare token can write Workers but
+  # not DNS, so a custom staging domain would need owner dashboard work.
+  # `--secrets-file` overrides SUPABASE_URL to the dev database on this
+  # version only (additive: production secrets are untouched and unpromoted).
+  preview:
+    needs: gates
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_APP_NAME: chitragupta
+      NEXT_PUBLIC_CHITRAGUPTA_API_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run build
+      - name: Keep the Worker bundle private
+        run: printf '_worker.js\n_redirects\n_headers\n' > out/.assetsignore
+      - name: Upload a dev-database preview version
+        run: |
+          printf '{"SUPABASE_URL":"https://api.vayalabs.in/dev"}' > "$RUNNER_TEMP/preview-secrets.json"
+          npx --yes wrangler@4.165.0 versions upload \
+            --preview-alias "pr-${{ github.event.number }}" \
+            --secrets-file "$RUNNER_TEMP/preview-secrets.json" \
+            --var ENVIRONMENT:staging \
+            --keep-vars \
+            --message "PR ${{ github.event.number }} ${GITHUB_SHA}" \
+            | tee "$RUNNER_TEMP/preview-upload.log"
+          sed -n 's/.*Version Preview Alias URL: //p' "$RUNNER_TEMP/preview-upload.log" \
+            >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the preview is isolated
+        run: |
+          URL=$(sed -n 's/.*Version Preview Alias URL: //p' "$RUNNER_TEMP/preview-upload.log" | tail -1)
+          test -n "$URL"
+          HEALTH=""
+          for i in $(seq 1 20); do
+            HEALTH=$(curl -fsS "$URL/api/health" || true)
+            if echo "$HEALTH" | grep -q '"environment":"staging"' && echo "$HEALTH" | grep -q '"database":"dev"'; then
+              break
+            fi
+            sleep 3
+          done
+          echo "$HEALTH"
+          echo "$HEALTH" | grep -q '"environment":"staging"'
+          echo "$HEALTH" | grep -q '"database":"dev"'
+          curl -fsS "$URL/api/ready" | grep -q '"db":true'

@@ -9,7 +9,7 @@ Two environments, two databases, one schema of record.
 | Data | real rows | none — rebuilt from the schema of record |
 | Reached by the app at | `https://api.vayalabs.in/rest/v1` | `https://api.vayalabs.in/dev/rest/v1` |
 | PostgREST | container `supabase_postgrest`, port 3000 | container `supabase_postgrest_dev`, port 3005 |
-| Cloudflare Pages | production deployment | preview deployment of any branch |
+| Cloudflare Worker | promoted version at `chitragupta.vayalabs.in` | unpromoted preview version of the same Worker, alias `pr-<n>-chitragupta.…workers.dev` |
 
 Both databases live on the same PostgreSQL server but are **separate
 databases**: a dev query cannot read a live row, and dev is reset by dropping
@@ -38,12 +38,16 @@ PostgREST as `/plan_limits`, exactly as the live route reaches the live one.
 There is no separate hostname: the Cloudflare API token in this workspace has
 no DNS permission, so a new name would need the dashboard.
 
-## Cloudflare Pages
+## Cloudflare Worker (one Worker, two versions)
 
-| Environment | `SUPABASE_URL` | `SUPABASE_SCHEMA` | `ENVIRONMENT` |
+| Version | `SUPABASE_URL` | `SUPABASE_SCHEMA` | `ENVIRONMENT` |
 |---|---|---|---|
-| production | `https://api.vayalabs.in` | `chitragupta` | `production` |
-| preview | `https://api.vayalabs.in/dev` | `chitragupta` | `staging` |
+| promoted (production) | `https://api.vayalabs.in` | `chitragupta` | `production` |
+| preview (unpromoted, KAN-25) | `https://api.vayalabs.in/dev` | `chitragupta` | `staging` |
+
+The preview override is a `--secrets-file` value on that uploaded version only;
+the production version keeps the live URL. `/api/health` reports the pair
+(`environment`, `database`) so a reviewer can confirm the isolation.
 
 The preview environment used to point at the live database. A branch build
 could therefore read and write real users' rows, which is exactly the thing

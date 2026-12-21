@@ -27,7 +27,14 @@ export function registerMiddleware(app) {
   }));
 
   // Liveness/readiness — registered BEFORE rate limiting so probes never 429.
-  app.get('/api/health', (c) => c.json({ ok: true }));
+  // KAN-25: previews of this same Worker point at the dev database. Expose only
+  // the dev/live label (never the URL or any secret) so a reviewer can confirm
+  // a preview is isolated without guessing from the alias.
+  app.get('/api/health', (c) => c.json({
+    ok: true,
+    environment: c.env.ENVIRONMENT || 'unknown',
+    database: String(c.env.SUPABASE_URL || '').includes('/dev') ? 'dev' : 'live',
+  }));
   // ponytail: temporary /api/debug/* probes (env dump + hardcoded test
   // credentials) removed 2026-12-01 — never expose bindings or demo logins.
   app.get('/api/ready', async (c) => {
