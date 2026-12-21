@@ -14,11 +14,6 @@ export function setOrgId(orgId: string) {
   localStorage.setItem(ORG_ID_KEY, orgId)
 }
 
-export function clearOrgId() {
-  if (typeof window === 'undefined') return
-  localStorage.removeItem(ORG_ID_KEY)
-}
-
 async function getAuthToken(): Promise<string | null> {
   const supabase = createClient()
   const { data: { session } } = await supabase.auth.getSession()

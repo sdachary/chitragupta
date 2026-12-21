@@ -11,6 +11,7 @@ npm run check   # eslint → jest (215 worker) → vitest (5 frontend) → vite+
 | Gate | Command | Notes |
 |---|---|---|
 | Lint | `npm run lint` | must be **0 errors** (warnings reviewed) |
+| Dead code | `npm run knip` | `knip.json` treats `components/ui/**` re-exports and the `api/utils/schemas.js` public re-export as deliberate surface (see below); everything else must be clean |
 | Unit (worker) | `npm run test:unit` | jest, `tests/unit/worker` |
 | Unit (frontend) | `npm run test:frontend` | vitest, `tests/unit/frontend` |
 | Contrast (a11y) | `node scripts/contrast-audit.cjs --fail-on-aa --project=chitragupta` | runs in CI; 0 AA violations. It also measures the **tinted boxes** (`bg-primary/10` with `text-primary`, `bg-destructive/10` with `text-destructive` — the badges and the error boxes): a pair with `alpha` is that colour at that opacity over the surface, which is what the browser paints. |
@@ -29,7 +30,8 @@ Verified on 2026-11-10; revisit only if the code changes:
 - `public/modules/api-docs.js` duplicate-block warnings — generator-style file, blocks are per-endpoint by design.
 - `hardcoded-url` warnings (worker, auth, email, middleware, api-docs) — bound API endpoints/default origins.
 - knip "unused dependency": `chart.js` (used in `src/charts/index.ts`), `jspdf` / `jspdf-autotable` (used in `src/features/transactions/generation.ts`) — knip misses the import paths used.
-- knip unused exports in `src/pricing.ts` / `TDS_RATES` — kept intentionally as public surface; not deletable without an owner call.
+- knip unused exports in `src/pricing.ts` / `TDS_RATES` — kept intentionally as public surface; not deletable without an owner call. `knip.json` waives `exports` for `api/utils/schemas.js` (the `TDS_RATES` re-export) and for `components/ui/**` (shadcn-style primitives kept as a component library).
+- `chart.js` is also loaded from a CDN in `dashboard.html`; `jspdf` / `jspdf-autotable` are kept for the PDF export path. All three are in `ignoreDependencies`.
 
 **Never run `aislop fix`** — the auto-fixer corrupts valid code.
 

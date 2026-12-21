@@ -11,8 +11,6 @@ export const PURITY_BY_KARAT: Record<string, number> = {
   '14K': 0.585,
 }
 
-export const KARAT_OPTIONS = Object.keys(PURITY_BY_KARAT)
-
 /** A BIS hallmark HUID is six digits. */
 const HUID_RE = /^\d{6}$/
 
@@ -58,10 +56,6 @@ export function parsePurity(input: string | number | null | undefined): number |
   }
 
   return null
-}
-
-export function isValidPurity(input: string | number | null | undefined): boolean {
-  return parsePurity(input) !== null
 }
 
 /** The karat label for a factor, or null when it is not a standard one. */

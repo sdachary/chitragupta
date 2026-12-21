@@ -311,16 +311,3 @@ export async function approveCommissionEntries(
   if (error) throw new Error(`[commission] failed to approve entries: ${error.message}`)
   return data?.length ?? 0
 }
-
-export async function getCommissionSummary(
-  db: DbClient,
-  params: {
-    workspaceId: string
-    partnerId?: string | null
-    from?: string | null
-    to?: string | null
-  },
-): Promise<CommissionSummary> {
-  const entries = await listCommissionEntries(db, params)
-  return summarizeCommissions(entries)
-}

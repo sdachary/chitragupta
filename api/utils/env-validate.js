@@ -46,7 +46,3 @@ export function validateEnv(env) {
   }
   return result.data
 }
-
-export function getEnv() {
-  return validateEnv(process.env)
-}

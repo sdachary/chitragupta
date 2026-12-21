@@ -74,10 +74,6 @@ export function newToken(bytes = 32) {
   return base64url(s);
 }
 
-export function cookieName() {
-  return COOKIE_NAME;
-}
-
 export function refreshCookieName() {
   return REFRESH_COOKIE_NAME;
 }
@@ -95,22 +91,6 @@ export function clearedCookies() {
     `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
     `${REFRESH_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
   ];
-}
-
-export function setSessionCookie(headers, token, maxAgeSeconds = SESSION_EXPIRY) {
-  headers.append('Set-Cookie', sessionCookie(token, maxAgeSeconds));
-}
-
-export function setRefreshCookie(headers, token, maxAgeSeconds = REFRESH_EXPIRY) {
-  headers.append('Set-Cookie', refreshCookie(token, maxAgeSeconds));
-}
-
-export function clearSessionCookie(headers) {
-  for (const cookie of clearedCookies()) headers.append('Set-Cookie', cookie);
-}
-
-export function readSessionCookie(request) {
-  return readCookie(request, cookieName());
 }
 
 export function readRefreshCookie(request) {

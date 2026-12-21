@@ -188,58 +188,6 @@ export async function listWebhookDeliveriesHandler(c) {
   }
 }
 
-export async function triggerWebhook(db, orgId, eventType, payload) {
-  try {
-    const { data: webhooks } = await db
-      .from('webhook_endpoints')
-      .select('id, url, secret, events')
-      .eq('workspace_id', orgId)
-      .eq('is_active', true)
-      .contains('events', [eventType]);
-
-    if (!webhooks || webhooks.length === 0) return;
-
-    const payloadStr = JSON.stringify(payload);
-    const timestamp = new Date().toISOString();
-
-    for (const webhook of webhooks) {
-      const signature = webhook.secret
-        ? await createHmacSignature(webhook.secret, payloadStr)
-        : null;
-
-      const headers = {
-        'Content-Type': 'application/json',
-        'X-Chitragupta-Event': eventType,
-        'X-Chitragupta-Timestamp': timestamp,
-        'X-Chitragupta-Delivery': generateUUID(),
-      };
-      if (signature) headers['X-Chitragupta-Signature'] = signature;
-
-      let response;
-      try {
-        response = await fetch(webhook.url, {
-          method: 'POST',
-          headers,
-          body: payloadStr,
-        });
-      } catch (fetchErr) {
-        await recordDelivery(db, webhook.id, eventType, payload, 0, fetchErr.message, false);
-        continue;
-      }
-
-      const responseText = await response.text().catch(() => '');
-      await recordDelivery(db, webhook.id, eventType, payload, response.status, responseText, response.ok);
-
-      await db
-        .from('webhook_endpoints')
-        .update({ last_triggered_at: timestamp })
-        .eq('id', webhook.id);
-    }
-  } catch (e) {
-    console.error('Webhook trigger error:', e);
-  }
-}
-
 async function recordDelivery(db, webhookId, eventType, payload, status, body, success) {
   await db.from('webhook_deliveries').insert({
     webhook_id: webhookId,
@@ -250,9 +198,4 @@ async function recordDelivery(db, webhookId, eventType, payload, status, body, s
     success,
     attempt_count: 1,
   });
-}
-
-export async function verifySignature(payload, secret, signature) {
-  const expected = await createHmacSignature(secret, payload);
-  return timingSafeEqual(signature, expected);
 }

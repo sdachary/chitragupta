@@ -8,7 +8,7 @@
 // downloads is the same number the payout made.
 
 import { toPaise } from './gst'
-import { listCommissionEntries, summarizeCommissions, type CommissionEntry, type DbClient } from './commission'
+import { listCommissionEntries, type CommissionEntry, type DbClient } from './commission'
 import type { Payout } from './payout'
 
 export interface PartnerRef {
@@ -206,13 +206,4 @@ export async function getSettlementReport(
     rows,
     totals: sumReportRows(rows),
   }
-}
-
-/** Commission totals per status, for the summary card. */
-export async function getCommissionStatusSummary(
-  db: DbClient,
-  params: { workspaceId: string; partnerId?: string | null; from?: string | null; to?: string | null },
-) {
-  const entries = await listCommissionEntries(db, params)
-  return summarizeCommissions(entries)
 }

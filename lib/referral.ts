@@ -283,19 +283,3 @@ export async function attributeReferral(
 
   return { referral, attributed: true, reason: 'ok', entry }
 }
-
-/** Commission a partner has earned through referrals but not yet paid. */
-export async function referralPendingCommissionPaise(
-  db: DbClient,
-  { workspaceId, partnerId }: { workspaceId: string; partnerId: string },
-): Promise<number> {
-  const { data, error } = await db
-    .from('commission_entries')
-    .select('amount_paise, status')
-    .eq('workspace_id', workspaceId)
-    .eq('partner_id', partnerId)
-    .eq('source_type', 'referral')
-    .in('status', ['pending', 'approved'])
-  if (error) throw new Error(`[referral] failed to read pending commission: ${error.message}`)
-  return (data ?? []).reduce((sum, row) => sum + Number(row.amount_paise ?? 0), 0)
-}

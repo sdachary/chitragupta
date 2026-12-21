@@ -160,56 +160,6 @@ function calculateNextRun(cronExpression) {
   return new Date(Date.now() + 3600000).toISOString();
 }
 
-// Scheduled job function to be called by cron
-export async function processScheduledReports(env) {
-  const { createClient } = await import('@supabase/supabase-js');
-  const supabaseUrl = env.SUPABASE_URL;
-  const supabaseKey = env.SUPABASE_SERVICE_ROLE_KEY;
-  const db = createClient(supabaseUrl, supabaseKey, { db: { schema: 'chitragupta' } });
-  
-  const now = new Date().toISOString();
-  
-  const { data: reports, error } = await db
-    .from('scheduled_reports')
-    .select('*')
-    .eq('is_active', true)
-    .lte('next_run_at', now);
-  
-  if (error) {
-    console.error('Failed to fetch scheduled reports:', error);
-    return;
-  }
-  
-  for (const report of reports || []) {
-    try {
-      // Generate the report based on type
-      await generateReport(db, report);
-      
-      // Update next run time
-      const nextRun = calculateNextRun(report.cron_expression);
-      await db
-        .from('scheduled_reports')
-        .update({ 
-          last_generated_at: now,
-          next_run_at: nextRun 
-        })
-        .eq('id', report.id);
-    } catch (e) {
-      console.error(`Failed to generate report ${report.id}:`, e);
-      
-      // Record failure
-      await db.from('report_history').insert({
-        workspace_id: report.workspace_id,
-        scheduled_report_id: report.id,
-        report_type: report.report_type,
-        status: 'failed',
-        error_message: e instanceof Error ? e.message : 'Unknown error',
-        generated_at: now,
-      });
-    }
-  }
-}
-
 async function generateReport(db, report) {
   const now = new Date().toISOString();
   

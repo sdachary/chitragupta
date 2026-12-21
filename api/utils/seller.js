@@ -81,8 +81,3 @@ export function computeSubscriptionInvoiceTotals({ seller, buyerGstin, grossPais
     place_of_supply: stateCodeFromGstin(buyerGstin) || s.state_code,
   };
 }
-
-/** Paise as a two-decimal rupee string — what the invoice and the DB store. */
-export function paiseToRupees(paise) {
-  return (paise / 100).toFixed(2);
-}

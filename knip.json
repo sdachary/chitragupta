@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "app/**/*.{ts,tsx}",
+    "tests/**/*.{js,ts}",
+    "scripts/**/*.{js,cjs}"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "ignoreDependencies": [
+    "chart.js",
+    "jspdf",
+    "jspdf-autotable"
+  ],
+  "ignoreIssues": {
+    "components/ui/**": [
+      "exports"
+    ],
+    "api/utils/schemas.js": [
+      "exports"
+    ]
+  }
+}
