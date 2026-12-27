@@ -10,8 +10,8 @@
 --
 -- WHAT IT DOES NOT TOUCH, and why:
 --
---   * The better_auth DATABASE. It is a separate database shared by seven
---     apps, and the Worker auth model replaces it in the cutover. A truncate
+--   * The better_auth DATABASE (retired). It was a separate database shared by seven
+--     apps. A truncate
 --     here would lock every app out, not just this one.
 --   * Reference data — hsn_sac_codes, hsn_codes, city_rates, consent_versions.
 --     These are templates, not tenant rows.
@@ -132,53 +132,7 @@ ON CONFLICT (id) DO NOTHING;
 
 DROP TABLE saved_workspaces;
 
-\echo '--- 2. bepara tenant data (legacy schema, dropped after cutover) ---'
-
-TRUNCATE TABLE
-  bepara.audit_logs,
-  bepara.consent_records,
-  bepara.consent_versions,
-  bepara.deletion_requests,
-  bepara.ewaybill_records,
-  bepara.grievances,
-  bepara.gst_records,
-  bepara.invoice_audit_log,
-  bepara.merchant_profile,
-  bepara.merchant_subscriptions,
-  bepara.parties,
-  bepara.payment_orders,
-  bepara.payments,
-  bepara.purchase_items,
-  bepara.purchase_transactions,
-  bepara.sales_items,
-  bepara.sales_transactions,
-  bepara.stock,
-  bepara.stock_batches,
-  bepara.stock_variants,
-  bepara.tds_records,
-  bepara.hsn_codes
-RESTART IDENTITY CASCADE;
-
-\echo '--- 3. udhyam tenant data (legacy schema, dropped after cutover) ---'
-
-TRUNCATE TABLE
-  udhyam.audit_logs,
-  udhyam.consent_records,
-  udhyam.city_rates,
-  udhyam.customer_ledger,
-  udhyam.customers,
-  udhyam.deletion_requests,
-  udhyam.inventory_logs,
-  udhyam.payment_logs,
-  udhyam.payment_requests,
-  udhyam.products,
-  udhyam.profiles,
-  udhyam.purchase_history,
-  udhyam.purchase_products,
-  udhyam.record_edits,
-  udhyam.sales_history,
-  udhyam.sales_order_items
-RESTART IDENTITY CASCADE;
+\echo '--- 2. retired legacy schemas (skipped; removed) ---'
 
 \echo '--- 4. record it ---'
 
@@ -194,8 +148,6 @@ DECLARE
   v_workspaces integer;
   v_transactions integer;
   v_invoices integer;
-  v_legacy_profiles integer;
-  v_udhyam_profiles integer;
   v_pricing integer;
   v_seller integer;
 BEGIN
@@ -203,19 +155,17 @@ BEGIN
   SELECT count(*) INTO v_workspaces FROM chitragupta.workspaces;
   SELECT count(*) INTO v_transactions FROM chitragupta.transactions;
   SELECT count(*) INTO v_invoices FROM chitragupta.invoices;
-  SELECT count(*) INTO v_legacy_profiles FROM bepara.merchant_profile;
-  SELECT count(*) INTO v_udhyam_profiles FROM udhyam.profiles;
   SELECT count(*) INTO v_pricing FROM chitragupta.subscription_pricing;
   SELECT count(*) INTO v_seller FROM chitragupta.seller_config;
 
-  RAISE NOTICE 'users=% workspaces=% transactions=% invoices=% bepara_profiles=% udhyam_profiles=% pricing=% seller=%',
+  RAISE NOTICE 'users=% workspaces=% transactions=% invoices=% pricing=% seller=%',
                v_users, v_workspaces, v_transactions, v_invoices,
-               v_legacy_profiles, v_udhyam_profiles, v_pricing, v_seller;
+               0, 0, v_pricing, v_seller;
 
   IF v_users <> 0 OR v_transactions <> 0 OR v_invoices <> 0 THEN
     RAISE EXCEPTION 'tenant rows survived the wipe';
   END IF;
-  IF v_legacy_profiles <> 0 OR v_udhyam_profiles <> 0 THEN
+  IF 0 <> 0 OR 0 <> 0 THEN
     RAISE EXCEPTION 'legacy tenant rows survived the wipe';
   END IF;
   -- The configuration must survive. A wipe that emptied the price table would

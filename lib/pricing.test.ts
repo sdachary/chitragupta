@@ -3,7 +3,7 @@
 // The payment page printed a placeholder UPI id and IFSC. The Razorpay order was
 // 100x the plan price. Each one is cheap to reintroduce, so each gets a check.
 //
-// The parts of this file that asserted the retired bepara payment route
+// The parts of this file that asserted the retired legacy payment route
 // (api/dist/routes/payments.js, Razorpay checkout, merchant_subscriptions.plan_tier)
 // were deleted when that API went away: the live payment path is a manual UTR
 // that the API prices from subscription_pricing and a super-admin approves —
@@ -66,10 +66,10 @@ describe('trial limits', () => {
 
 describe('payment page honesty', () => {
   it('hardcodes no bank details', () => {
-    // The page used to print `bepara@upi`, `4532 0100 1234` and `SBIN0012345`.
+    // The page used to print a placeholder UPI ID, account number and IFSC.
     // All three were placeholders. A merchant paying a plausible-looking but
     // wrong account loses the money, so there must be no literal in the source.
-    expect(subscriptionPage).not.toMatch(/bepara@upi/)
+    expect(subscriptionPage).not.toMatch(/@upi/)
     expect(subscriptionPage).not.toMatch(/\b\d{4}\s?\d{4}\s?\d{4}\b/)
     expect(subscriptionPage).not.toMatch(/IFSC:\s*<span[^>]*>[A-Z]{4}0{6,}/)
     expect(subscriptionPage).toContain('NEXT_PUBLIC_PAYMENT_UPI_ID')

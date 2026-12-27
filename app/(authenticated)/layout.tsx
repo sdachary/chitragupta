@@ -126,7 +126,7 @@ function DashboardLayoutInner({
 
       // The profile is the workspace plus the caller's membership row plus
       // the GST block (the `merchant_profile` table was left behind in the
-      // `bepara` schema by the 2026-11-29 fold — KAN-125).
+      // legacy schema by the 2026-11-29 fold — KAN-125).
       const res = await fetchWithAuth(`/api/v1/organizations/${orgId}/profile`)
       if (!res.ok) throw new Error(`profile ${res.status}`)
       const { profile } = await res.json()

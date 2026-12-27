@@ -105,7 +105,7 @@ function stripPrintMedia(css) {
 function extractTokensFromCss(css, projectName) {
   const darkModeSelectors = {
     vayalabs: ['.on-midnight', '.hero', '.page-hero', '.on-navy'],
-    bepara: ['.dark'],
+    'legacy-theme': ['.dark'],
     chitragupta: ['.dark'],
     vishwakarma: ['html.dark'],
   };
@@ -195,7 +195,7 @@ const PROJECTS = {
     path: path.join(__dirname, '..', 'assets', 'css', 'tokens.css'),
     tokens: {}
   },
-  bepara: {
+  'legacy-theme': {
     path: path.join(__dirname, '..', 'app', 'globals.css'),
     tokens: {}
   },
@@ -250,7 +250,7 @@ const SEMANTIC_PAIRS = {
       { text: 'line-dark', bg: 'bg', threshold: 3 },
     ]
   },
-  bepara: {
+  'legacy-theme': {
     light: [
       { text: 'foreground', bg: 'background', threshold: 4.5 },
       { text: 'foreground', bg: 'card', threshold: 4.5 },

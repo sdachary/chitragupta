@@ -23,7 +23,7 @@ export default function LoginCardHeader({ linking, mode }: LoginCardHeaderProps)
       </div>
       <CardDescription className="text-muted-foreground text-sm leading-relaxed">
         {linking
-          ? 'You already have an account. Sign in to link it with Bepara.'
+          ? 'You already have an account. Sign in to link it with Chitragupta.'
           : mode === 'login'
             ? 'Access your merchant dashboard to manage your sales and stock.'
             : 'Enter your email and we will send you a link to reset your password.'}

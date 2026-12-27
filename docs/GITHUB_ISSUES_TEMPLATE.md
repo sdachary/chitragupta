@@ -36,28 +36,28 @@ Set up/verify mail relay (Gmail SMTP on oradb) for transactional emails.
 **Priority**: High | **Labels**: `infra`, `cleanup`, `priority:high`
 
 ### Description
-Verify no residual `bepara`/`udhyam` containers, services, schemas, cron jobs on oradev/oradb.
+Verify no residual `legacy-app`/`legacy-app` containers, services, schemas, cron jobs on oradev/oradb.
 
 ### Acceptance Criteria
-- [ ] No `bepara`/`udhyam` Docker containers on oradev
-- [ ] No `bepara`/`udhyam` systemd services
-- [ ] No `bepara`/`udhyam` schemas on oradb (or empty)
+- [ ] No `legacy-app`/`legacy-app` Docker containers on oradev
+- [ ] No `legacy-app`/`legacy-app` systemd services
+- [ ] No `legacy-app`/`legacy-app` schemas on oradb (or empty)
 - [ ] No cron jobs for old apps
 - [ ] No nginx configs for old domains
 
 ---
 
 ## INF-4: UDhyam Backlog Audit
-**Priority**: High | **Labels**: `infra`, `udhyam`, `priority:high`
+**Priority**: High | **Labels**: `infra`, `legacy-app`, `priority:high`
 
 ### Description
-Review `docs/PHASE2.md` items tagged `udhyam` — confirm all folded, no residual data.
+Review `docs/PHASE2.md` items tagged `legacy-app` — confirm all folded, no residual data.
 
 ### Acceptance Criteria
 - [ ] All 16 UDhyam tables folded under `workspace_id` in `chitragupta` schema
-- [ ] `udhyam.vayalabs.in` DNS deleted, Cloudflare Pages removed
+- [ ] `legacy-app.vayalabs.in` DNS deleted, Cloudflare Pages removed
 - [ ] UDhyam repo archived (not deleted)
-- [ ] `scripts/reset-tenants.sql` handles `udhyam.*` tables
+- [ ] `scripts/reset-tenants.sql` handles `legacy-app.*` tables
 - [ ] Data integrity verified for migrated data
 
 ---
@@ -235,16 +235,16 @@ Extract reusable UI primitives (DataTable, FormField, Modal, Select), remove dup
 ---
 
 ## UDH-1: UDhyam Residual Cleanup
-**Priority**: High | **Labels**: `udhyam`, `cleanup`, `priority:high`
+**Priority**: High | **Labels**: `legacy-app`, `cleanup`, `priority:high`
 
 ### Description
-Verify no residual `udhyam` schema tables, confirm migration integrity.
+Verify no residual `legacy-app` schema tables, confirm migration integrity.
 
 ### Acceptance Criteria
-- [ ] No `udhyam.*` tables on oradb (or all empty)
-- [ ] Migration `20261129004_fold_udhyam_bepara.sql` applied
+- [ ] No `legacy-app.*` tables on oradb (or all empty)
+- [ ] Migration `20261129004_fold_legacy-app_legacy-app.sql` applied
 - [ ] Data integrity spot-check (10% sample)
-- [ ] `reset-tenants.sql` handles `udhyam.*` tables
+- [ ] `reset-tenants.sql` handles `legacy-app.*` tables
 - [ ] UDhyam repo archived (not deleted)
 
 ---
@@ -271,8 +271,8 @@ gh label create "ci" --color "6600CC" --repo sdachary/chitragupta
 gh label create "security" --color "FF0066" --repo sdachary/chitragupta
 gh label create "quality" --color "66CCFF" --repo sdachary/chitragupta
 gh label create "cleanup" --color "999999" --repo sdachary/chitragupta
-gh label create "udhyam" --color "CC6600" --repo sdachary/chitragupta
-gh label create "bepara" --color "CC0066" --repo sdachary/chitragupta
+gh label create "legacy-app" --color "CC6600" --repo sdachary/chitragupta
+gh label create "legacy-app" --color "CC0066" --repo sdachary/chitragupta
 gh label create "phase4" --color "00CCCC" --repo sdachary/chitragupta
 gh label create "backlog" --color "CCCCCC" --repo sdachary/chitragupta
 ```

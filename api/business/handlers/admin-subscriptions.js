@@ -9,8 +9,8 @@ import { logAudit } from '../../utils/audit-log.js';
 // The admin view of every shop's subscription.
 //
 // The panel used to read `merchant_profile` and `merchant_subscriptions` (the
-// bepara tables, empty and not even in this schema) and call a Postgres
-// function from the `bepara` schema. The live model is on `workspaces`:
+// legacy tables, empty and not even in this schema) and call a Postgres
+// function from the legacy schema. The live model is on `workspaces`:
 // subscription_tier / subscription_status / trial_end, with the paid tier
 // flipped by the payment-request approval flow.
 export async function listAdminSubscriptionsHandler(c) {

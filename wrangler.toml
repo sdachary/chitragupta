@@ -15,6 +15,15 @@ run_worker_first = true
 [triggers]
 crons = ["0 2 * * *"]
 
+# Global rate limiting (consistent across isolates). Requires DO quota/billing.
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiterDO"
+
+[[migrations]]
+tag = "v1-rate-limiter"
+new_sqlite_classes = ["RateLimiterDO"]
+
 # KAN-322 zero-cost embeddings (secrets set with `wrangler secret put`):
 #   EMBED_TUNNEL_URL, EMBED_CLIENT_ID, EMBED_CLIENT_SECRET, EMBED_BACKFILL_TOKEN
 # The Workers AI fallback uses the `AI` binding configured in the dashboard.

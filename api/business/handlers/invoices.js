@@ -7,7 +7,7 @@ import { resolveCustomerId } from '../../utils/customer.js';
 // A bill, as the merchant entered it.
 //
 // The browser used to POST to /billing — a route that does not exist, it went
-// with the bepara API — and wrote sales_transactions straight to PostgREST as
+// with the legacy API — and wrote sales_transactions straight to PostgREST as
 // the anon role, so no bill was ever recorded (KAN-125).
 //
 // A bill is two rows that have to agree:

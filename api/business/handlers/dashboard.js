@@ -6,7 +6,7 @@ import { lowStockCount } from '../../../lib/low-stock.ts';
 //
 // The browser used to run six PostgREST queries against tables nothing writes
 // (daily_sales_summary, sales_transactions, ... — all dead schema from the
-// bepara era) as the `anon` role, so every tile was empty and every error was
+// legacy era) as the `anon` role, so every tile was empty and every error was
 // swallowed. The live ledger is `transactions`; this handler reads it with the
 // service role and returns what the page renders.
 //

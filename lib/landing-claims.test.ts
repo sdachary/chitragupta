@@ -1,4 +1,4 @@
-// ponytail: index.html on Chitragupta gets this check; Bepara's landing page is a
+// ponytail: index.html on Chitragupta gets this check; the legacy landing page was a
 // TSX component, so the same guard is here. The failure this prevents is a
 // marketing claim with no code behind it — which is how "batch numbers" and
 // "variants" ended up on the page at all. Keep this list in step with reality:

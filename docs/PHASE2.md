@@ -9,10 +9,10 @@ This is the plan for Phase 2 (issue #25). It is written against the **live** sch
 | Repo | Product | Frontend | API | Live at |
 |---|---|---|---|---|
 | `chitragupta` | partner/business bookkeeping | Vite SPA (`src/`, `index.html`) | Hono in `public/modules` (Pages advanced mode, `_worker.js`) | `chitragupta.vayalabs.in` |
-| `bepara` | jewellery accounting | **Next.js 16** (`output: 'export'`) | Hono Worker `bepara-api-production` | `bepara.vayalabs.in`, `api.vayalabs.in/api/*` |
-| `udhyam` | CRM / manufacturing | its own app | talks to PostgREST | `udhyam.vayalabs.in` |
+| `legacy-jewellery` | jewellery accounting | **Next.js 16** (`output: 'export'`) | Hono Worker `legacy-jewellery-api-production` | `(retired domain)`, `(retired endpoint)` |
+| `legacy-crm` | CRM / manufacturing | its own app | talks to PostgREST | `(retired domain)` |
 
-Database (`postgres` on oradb): `chitragupta` 36 tables, `bepara` 23, `udhyam` 16, `sadhan` 17,
+Database (`postgres` on oradb): `chitragupta` 36 tables, `legacy-jewellery` 23, `legacy-crm` 16, `sadhan` 17,
 `vishwakarma` 10. One database, five schemas.
 
 ## The three findings that changed the plan
@@ -37,13 +37,13 @@ So there is no data migration problem — there is one id space wearing two name
 `plan_limits` table that Phase 1 set to 25/day and 2 members. `organizations` has 0 rows and no
 foreign keys point at it. It goes.
 
-**3. The bepara and udhyam schemas are a different product, not a copy of chitragupta.**
-bepara's 23 tables are jewellery accounting (`parties`, `stock`, `stock_batches`, `stock_variants`,
+**3. The legacy-jewellery and legacy-crm schemas are a different product, not a copy of chitragupta.**
+legacy-jewellery's 23 tables are jewellery accounting (`parties`, `stock`, `stock_batches`, `stock_variants`,
 `gst_records`, `ewaybill_records`, `tds_records`, `sales_items`, `purchase_items`), keyed by
-`merchant_id`/`merchant_profile`. udhyam's 16 tables are CRM/manufacturing (`customers`,
+`merchant_id`/`merchant_profile`. legacy-crm's 16 tables are CRM/manufacturing (`customers`,
 `products`, `sales_history`, `purchase_history`, `customer_ledger`), keyed by `profile_id`.
-udhyam's tables hold real test data (audit_logs 28, consent_records 58, purchase_history 39) and
-bepara's hold almost none (merchant_profile 3, payment_orders 1).
+legacy-crm's tables hold real test data (audit_logs 28, consent_records 58, purchase_history 39) and
+legacy-jewellery's hold almost none (merchant_profile 3, payment_orders 1).
 
 This is exactly what the capability flags are for: one schema, two verticals, each workspace
 declaring which of them it uses.
@@ -123,11 +123,11 @@ So the schema rename is **not** blocked by the frontend swap. The order is:
 
 1. **Schema** — apply `20261129003_unify_workspace.sql` to `chitragupta_dev`, update
    `public/modules`, run the suite, apply to live and deploy in one coordinated step. ✅ done
-2. **Frontend** — bring bepara's Next.js 16 app into this repo, point it at the chitragupta API,
+2. **Frontend** — bring legacy-jewellery's Next.js 16 app into this repo, point it at the chitragupta API,
    and replace the Vite SPA. (`public/modules` is the API and stays where it is; see §Repo layout.)
-3. **Fold in** bepara's 23 tables, then udhyam's 16, into the `chitragupta` schema with
+3. **Fold in** legacy-jewellery's 23 tables, then legacy-crm's 16, into the `chitragupta` schema with
    `workspace_id`, under the capability flags.
-4. **Redirects** — `bepara.vayalabs.in` and `udhyam.vayalabs.in` → 301 → `chitragupta.vayalabs.in`.
+4. **Redirects** — `(retired domain)` and `(retired domain)` → 301 → `chitragupta.vayalabs.in`.
 5. **December wipe** — `scripts/reset-tenants.sql`, same day the GitHub Actions minutes reset so
    CI covers it. Second wipe on 2027-02-28.
 
@@ -189,10 +189,10 @@ committing to it.
 
 Nothing gets deleted. **Archive, not delete**, and only after the cohort has run:
 
-- `bepara` holds the live `bepara-api-production` Worker source (10 deployable versions), the
-  Cloudflare Pages project that owns `bepara.vayalabs.in`, and the Next.js app that becomes the
+- `legacy-jewellery` holds the live `legacy-jewellery-api-production` Worker source (10 deployable versions), the
+  Cloudflare Pages project that owns `(retired domain)`, and the Next.js app that becomes the
   chitragupta frontend. Deleting it strands a production Worker with no source and no rollback.
-- `udhyam` holds the Pages project that owns `udhyam.vayalabs.in` — the hostname has to keep
+- `legacy-crm` holds the Pages project that owns `(retired domain)` — the hostname has to keep
   answering 301 after the product moves, because the name now belongs to another company.
 - Both are wiped of tenant data twice (December, 2027-02-28) with no ETL, so the old code is the
   only rollback if something breaks in the February cohort.
@@ -210,8 +210,8 @@ it is ever wanted, is a separate decision after March.
 - [x] Capability flags readable and settable per workspace
       (`GET`/`PUT /api/v1/organizations/:org_id/capabilities`)
 - [x] Next.js frontend in this repo, talking to the chitragupta API, replacing the Vite SPA
-- [x] bepara's 23 tables folded in under `workspace_id`; `vertical='jewellery'` preset (migration `20261129004_fold_udhyam_bepara.sql`)
-- [x] udhyam's 16 tables folded in under `workspace_id` (same migration)
-- [ ] `bepara.vayalabs.in` and `udhyam.vayalabs.in` answer 301 → `chitragupta.vayalabs.in` (Cloudflare Pages config)
+- [x] legacy-jewellery's 23 tables folded in under `workspace_id`; `vertical='jewellery'` preset (migration `20261129004_fold_legacy-crm_legacy-jewellery.sql`)
+- [x] legacy-crm's 16 tables folded in under `workspace_id` (same migration)
+- [ ] `(retired domain)` and `(retired domain)` answer 301 → `chitragupta.vayalabs.in` (Cloudflare Pages config)
 - [ ] `scripts/reset-tenants.sql` run in December; again on 2027-02-28
-- [ ] `bepara` and `udhyam` repos archived (not deleted), Pages auto-deploys off
+- [ ] `legacy-jewellery` and `legacy-crm` repos archived (not deleted), Pages auto-deploys off

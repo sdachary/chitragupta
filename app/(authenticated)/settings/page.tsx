@@ -336,7 +336,7 @@ export default function SettingsPage() {
                     value={profile.shop_name}
                     onChange={(e) => setProfile({...profile, shop_name: e.target.value})}
                     className="h-9 rounded-md border-border bg-muted/20 focus:bg-background transition-all text-xs font-medium"
-                    placeholder="Bepara Emporium"
+                    placeholder="Your business name"
                   />
                 </div>
                 <div className="space-y-1">

@@ -1,7 +1,7 @@
 // Worker middleware setup — extracted from _worker.js
 import { cors } from 'hono/cors';
 import { getApiDb } from '../utils/supabase.js';
-import { securityHeaders } from '../utils/security-headers.js';
+import { securityHeadersForPath } from '../utils/security-headers.js';
 import { rateLimitMiddleware, orgRateLimitMiddleware } from '../middleware/rate-limit.js';
 
 export function registerMiddleware(app) {
@@ -9,7 +9,8 @@ export function registerMiddleware(app) {
     const requestId = `req-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     c.set('requestId', requestId);
     await next();
-    for (const [key, value] of Object.entries(securityHeaders)) {
+    const path = new URL(c.req.url).pathname;
+    for (const [key, value] of Object.entries(securityHeadersForPath(path))) {
       c.res.headers.set(key, value);
     }
   });
@@ -57,9 +58,12 @@ export function registerMiddleware(app) {
   // Per-org rate limit: 500 req/min for org-scoped routes
   app.use('/api/v1/organizations/:org_id/*', orgRateLimitMiddleware(60));
 
-  // Static redirects
-  app.get('/terms', (c) => c.redirect('/terms.html'));
-  app.get('/privacy', (c) => c.redirect('/privacy.html'));
-  app.get('/guide', (c) => c.redirect('/guide.html'));
-  app.get('/security', (c) => c.redirect('/security.html'));
+  // Legacy static-html routes -> canonical Next.js pages
+  app.get('/terms.html', (c) => c.redirect('/terms', 301));
+  app.get('/privacy.html', (c) => c.redirect('/privacy', 301));
+  app.get('/guide.html', (c) => c.redirect('/guide', 301));
+  app.get('/security.html', (c) => c.redirect('/security', 301));
+  app.get('/dpo.html', (c) => c.redirect('/dpo', 301));
+  app.get('/privacy-settings.html', (c) => c.redirect('/settings', 301));
+  app.get('/privacy-settings', (c) => c.redirect('/settings', 301));
 }

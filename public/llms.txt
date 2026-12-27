@@ -1,11 +1,11 @@
 # chitragupta.vayalabs.in — SEO / GEO consolidation
 
 Core content: GST billing and tax compliance platform (retail invoicing, GST forms, reports).
-Main entries: /, /guide.html, /terms.html, /security.html, /dpo.html, /privacy.html, /login.html (disallowed from crawl).
+Main entries: /, /guide, /terms, /security, /dpo, /privacy, /auth/login (disallowed from crawl).
 Features: Invoice management, partner management, invoice templates, audit logs, budget tracking.
 Structured data (JSON-LD): Not yet embedded; add in layout/template.
 Sitemap: https://chitragupta.vayalabs.in/sitemap.xml (auto-generated from build output).
-Robots: Allow / for public pages; Disallow /dashboard.html, /login.html, /signup.html, /onboarding.html, /offline.html, /invite-partner.html, /api/.
+Robots: Allow / for public pages; Disallow /dashboard, /auth/, /onboarding, /offline.html, /invite-partner.html, /api/.
 AI crawlers: GPTBot, Google-Extended, anthropic-ai explicitly allowed.
 
 Update notes (2026-09-24):

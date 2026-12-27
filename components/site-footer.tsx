@@ -24,7 +24,7 @@ export function SiteFooter() {
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2.5">
               <BrandMark className="h-6 w-6" />
-              <span className="font-heading text-sm font-bold tracking-tight">Bepara</span>
+              <span className="font-heading text-sm font-bold tracking-tight">Chitragupta</span>
             </div>
             <a
               href="https://vayalabs.in"

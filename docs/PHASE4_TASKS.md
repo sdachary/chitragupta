@@ -10,8 +10,8 @@
 |---|------|-------------|----------|------|
 | ~~INF-1~~ | Migrate other apps from Better-Auth | **Superseded 2026-12-01** — Better-Auth retired; all apps use local auth | — | `infra`, `auth` |
 | INF-2 | Mail relay task | Set up/verify mail relay (Gmail SMTP on oradb) for transactional emails | Critical | `infra`, `email` |
-| INF-3 | Residual service cleanup on oradev/oradb | Verify no residual `bepara`/`udhyam` containers, services, schemas, cron jobs | High | `infra`, `cleanup` |
-| INF-4 | UDhyam backlog audit | Review `docs/PHASE2.md` items tagged `udhyam` — confirm all folded, no residual data | High | `infra`, `udhyam` |
+| INF-3 | Residual service cleanup on oradev/oradb | Verify no residual `legacy-app`/`legacy-app` containers, services, schemas, cron jobs | High | `infra`, `cleanup` |
+| INF-4 | UDhyam backlog audit | Review `docs/PHASE2.md` items tagged `legacy-app` — confirm all folded, no residual data | High | `infra`, `legacy-app` |
 
 ---
 
@@ -86,11 +86,11 @@
 
 | # | Original Item | Current Status | Action |
 |---|---------------|----------------|--------|
-| UDH-1 | UDhyam 16 tables folded under `workspace_id` | ✅ Done (migration `20261129004_fold_udhyam_bepara.sql`) | Verify no residual `udhyam` schema tables |
-| UDH-2 | `udhyam.vayalabs.in` 301 → `chitragupta.vayalabs.in` | ⏳ Pending (DNS deleted, Cloudflare Pages removed) | Confirm DNS/Cloudflare cleanup |
+| UDH-1 | UDhyam 16 tables folded under `workspace_id` | ✅ Done (migration `20261129004_fold_legacy-app_legacy-app.sql`) | Verify no residual `legacy-app` schema tables |
+| UDH-2 | `legacy-app.vayalabs.in` 301 → `chitragupta.vayalabs.in` | ⏳ Pending (DNS deleted, Cloudflare Pages removed) | Confirm DNS/Cloudflare cleanup |
 | UDH-3 | UDhyam repo archived | ⏳ Pending | Archive repo, disable Pages auto-deploys |
-| UDH-4 | `scripts/reset-tenants.sql` handles `udhyam` | ✅ Done | Verify script truncates `udhyam.*` tables |
-| UDH-5 | UDhyam data migrated to `chitragupta` schema | ✅ Done (migration `20261129004_fold_udhyam_bepara.sql`) | Spot-check migrated data integrity |
+| UDH-4 | `scripts/reset-tenants.sql` handles `legacy-app` | ✅ Done | Verify script truncates `legacy-app.*` tables |
+| UDH-5 | UDhyam data migrated to `chitragupta` schema | ✅ Done (migration `20261129004_fold_legacy-app_legacy-app.sql`) | Spot-check migrated data integrity |
 
 ---
 
@@ -122,8 +122,8 @@
 - component:docs
 
 # Tag
-- udhyam
-- bepara
+- legacy-app
+- legacy-app
 - phase4
 - backlog
 ```

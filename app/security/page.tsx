@@ -18,7 +18,7 @@ export default function SecurityPage() {
 
       <main className="container mx-auto px-4 sm:px-6 pb-16 max-w-3xl">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-2">
-          Security Policy — Bepara
+          Security Policy — Chitragupta
         </h1>
         <p className="text-sm text-muted-foreground mb-10">
           Last updated: June 3, 2026
@@ -30,7 +30,7 @@ export default function SecurityPage() {
               Supported Versions
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              Only the latest deployed version of Bepara receives security updates.
+              Only the latest deployed version of Chitragupta receives security updates.
             </p>
           </div>
 

@@ -29,7 +29,7 @@ export default function OnboardingWizard() {
         if (!session) { setLoading(false); return }
 
         // The profile is the workspace plus the caller's membership row plus
-        // the GST block — `merchant_profile` was left behind in the `bepara`
+        // the GST block — `merchant_profile` was left behind in the legacy schema
         // schema by the 2026-11-29 fold, so reading it 404'd and the wizard
         // could never see a saved profile (KAN-125).
         const orgId = await resolveOrgId()
@@ -133,7 +133,7 @@ export default function OnboardingWizard() {
           {step === 2 && (
             <div className="text-center py-6">
               <CheckCircle className="h-12 w-12 text-primary mx-auto mb-4" />
-              <p className="text-lg font-bold">Welcome to Bepara!</p>
+              <p className="text-lg font-bold">Welcome to Chitragupta!</p>
               <p className="text-sm text-muted-foreground">You&apos;re ready to start billing. Create your first invoice from the dashboard.</p>
             </div>
           )}

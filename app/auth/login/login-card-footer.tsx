@@ -20,7 +20,7 @@ export default function LoginCardFooter({ linking }: LoginCardFooterProps) {
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            New to Bepara?{' '}
+            New to Chitragupta?{' '}
             <Link href="/auth/signup" className="text-primary font-semibold hover:underline transition-all">
               Create an account
             </Link>

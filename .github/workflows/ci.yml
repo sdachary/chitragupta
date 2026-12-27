@@ -20,6 +20,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --prefer-offline --no-audit
+      - name: Dependency audit (prod)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Secret scan (working tree)
+        run: |
+          # ponytail: fail on obvious secret patterns; public NEXT_PUBLIC_* anon key is expected.
+          ! git grep -nE "(SUPABASE_SERVICE_ROLE_KEY|RESEND_API_KEY|GST_CREDENTIALS_KEY|CRON_SECRET|-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----|AKIA[0-9A-Z]{16})" -- . ':!*.test.*' ':!docs/*' ':!*.md'
       - run: npm run lint
       - run: npm run knip
       - run: npm test

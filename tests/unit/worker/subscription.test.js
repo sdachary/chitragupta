@@ -1,7 +1,7 @@
 // ponytail: the decided price (₹999/mo, ₹9,990/yr) lived in src/pricing.ts,
 // which nothing imported, while the price a customer actually saw came from
 // three places: subscription_pricing in the DB, a hardcoded fallback array in
-// the subscription handler, and the pricing table in public/guide.html. They
+// the subscription handler, and the pricing table in app/guide/page.tsx. They
 // said ₹499 and ₹1,499. These assert all three agree, because the whole failure
 // was three copies of a price and one of them being right.
 import { describe, it, expect } from '@jest/globals';
@@ -16,7 +16,7 @@ const handler = read('api/business/handlers/subscription.js');
 const utils = read('api/utils/subscription.js');
 const rateLimit = read('api/middleware/rate-limit.js');
 const schemas = read('api/utils/schemas.js');
-const guide = read('public/guide.html');
+const guide = read('app/guide/page.tsx');
 const migration = read('supabase/migrations/20261129001_consolidate_foundation.sql');
 const tierMigration = read('supabase/migrations/20261004002_single_paid_tier.sql');
 

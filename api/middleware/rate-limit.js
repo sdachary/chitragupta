@@ -1,40 +1,26 @@
 import { errorResponse } from '../utils/errors.js';
 
-// ponytail: the counters live in the isolate's memory, not Cloudflare KV.
-// KV's free tier allows 1,000 writes a day and a rate limiter writes on every
-// request, so the limiter would spend the whole quota on itself and then fail
-// open — the exact thing it exists to prevent. The cost of memory is that the
-// limit is per isolate, so a burst spread across many isolates can exceed it.
-// That is acceptable for abuse friction and costs nothing.
-
+// Global limiter: Durable Object (one counter per key, consistent across
+// isolates) when RATE_LIMITER is bound; otherwise in-memory per-isolate fallback
+// (abuse friction, not global enforcement). DO needs the binding+migration in
+// wrangler.toml on a paid/quota-enabled account.
 const MAX_KEYS = 10000;
 const counters = new Map();
 
-/**
- * Fixed-window counter. Returns whether the request is allowed and how many
- * are left in the current window.
- */
-function allow(key, limit, windowMs) {
+function allowLocal(key, limit, windowMs) {
   const window = Math.floor(Date.now() / windowMs);
   const entry = counters.get(key);
   const fresh = !entry || entry.window !== window;
   const count = fresh ? 1 : entry.count + 1;
-
   if (fresh) {
     counters.set(key, { window, count });
     prune(window);
   } else {
     entry.count = count;
   }
-
   return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
 }
 
-/**
- * Keep the map bounded. Stale windows go first; if everything is current and
- * the map is still over the limit it is cleared, because an unbounded map is a
- * memory leak and a cleared one costs a burst, not correctness.
- */
 function prune(currentWindow) {
   if (counters.size <= MAX_KEYS) return;
   for (const [key, entry] of counters) {
@@ -43,11 +29,26 @@ function prune(currentWindow) {
   if (counters.size > MAX_KEYS) counters.clear();
 }
 
+async function allow(c, key, limit, windowMs) {
+  const ns = c.env?.RATE_LIMITER;
+  if (ns?.idFromName) {
+    try {
+      const stub = ns.get(ns.idFromName(key));
+      const res = await stub.fetch('https://rate-limit/check', {
+        method: 'POST',
+        body: JSON.stringify({ limit, windowMs }),
+      });
+      if (res.ok) return await res.json();
+    } catch { /* fall back to local on DO error */ }
+  }
+  return allowLocal(key, limit, windowMs);
+}
+
 export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
   return async (c, next) => {
     const key = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || 'unknown';
     const now = Math.floor(Date.now() / 1000);
-    const { allowed, remaining } = allow(`ip:${key}`, maxRequests, windowSeconds * 1000);
+    const { allowed, remaining } = await allow(c, `ip:${key}`, maxRequests, windowSeconds * 1000);
 
     if (!allowed) {
       return c.json({
@@ -58,7 +59,6 @@ export const rateLimitMiddleware = (maxRequests = 100, windowSeconds = 60) => {
 
     c.header('X-RateLimit-Limit', String(maxRequests));
     c.header('X-RateLimit-Remaining', String(remaining));
-
     return next();
   };
 };
@@ -78,7 +78,7 @@ export const orgRateLimitMiddleware = (windowSeconds = 60) => {
     const orgMaxRequests = TIER_LIMITS[tier] || TIER_LIMITS.FREE
 
     const now = Math.floor(Date.now() / 1000);
-    const { allowed, remaining } = allow(`org:${orgId}`, orgMaxRequests, windowSeconds * 1000);
+    const { allowed, remaining } = await allow(c, `org:${orgId}`, orgMaxRequests, windowSeconds * 1000);
 
     if (!allowed) {
       return errorResponse(c, 'RATE_LIMITED', { message: 'Organization rate limit exceeded', details: { retryAfter: windowSeconds - (now % windowSeconds), tier, limit: orgMaxRequests } });

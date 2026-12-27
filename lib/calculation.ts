@@ -1,7 +1,7 @@
 // Gold weight calculation (KAN-118).
 //
 // The price of a gold piece is (rate x weight x purity) + making charge. The
-// rate comes from the city's gold rate table (the folded udhyam `city_rates`),
+// rate comes from the city's gold rate table (the legacy `city_rates` table),
 // the weight and purity from the product, the making charge from the product's
 // making-charge configuration.
 //

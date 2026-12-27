@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     "vite.config.ts",
     "vitest.config.ts",
     "scripts/**",
+    "public/vendor/**",
     // Local audit tooling, not shipped and not linted
     ".security-audit/**",
     "tests/**",

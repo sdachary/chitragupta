@@ -81,7 +81,7 @@ export function buildInvoiceHtml(data: InvoiceData): string {
 </style></head><body>
 <div class="header">
   <div>
-    <div class="text-lg font-bold uppercase tracking-widest">${esc(data.shop_name || 'Bepara')}</div>
+    <div class="text-lg font-bold uppercase tracking-widest">${esc(data.shop_name || 'Chitragupta')}</div>
     <div class="text-sm text-gray mt-1">${esc(data.owner_name)}</div>
     <div class="text-sm text-gray">${esc(data.address)}</div>
     ${data.gstin ? `<div class="text-sm text-gray">GSTIN: ${esc(data.gstin)}</div>` : ''}

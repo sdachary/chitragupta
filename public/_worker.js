@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import { validateEnv } from '../api/utils/env-validate.js';
 import { captureException } from '../api/utils/sentry.js';
-import { securityHeaders } from '../api/utils/security-headers.js';
+import { securityHeadersForPath } from '../api/utils/security-headers.js';
 import { registerMiddleware } from '../api/worker/middleware-setup.js';
 import { registerAuthRoutes } from '../api/auth/routes.js';
 import { registerComplianceRoutes } from '../api/compliance/routes.js';
@@ -14,6 +14,7 @@ import { registerPartnershipRoutes } from '../api/partnership/routes.js';
 import { registerDpdpRoutes } from '../api/dpdp/routes.js';
 import { registerApiDocs } from '../api/api-docs/index.js';
 import { handleScheduled } from '../api/worker/scheduled-jobs.js';
+export { RateLimiterDO } from '../api/middleware/rate-limiter-do.js';
 
 const app = new Hono();
 
@@ -99,7 +100,7 @@ export default {
       : response;
     
     const headers = new Headers(finalResponse.headers);
-    for (const [key, value] of Object.entries(securityHeaders)) {
+    for (const [key, value] of Object.entries(securityHeadersForPath(url.pathname))) {
       if (!headers.has(key)) headers.set(key, value);
     }
     

@@ -17,7 +17,7 @@ import { PageHeader } from '@/components/ui/page-header'
 
 // A purchase is one row of the live ledger (chitragupta.transactions) with
 // type = 'expense'. The old purchase_transactions / purchase_items tables went
-// with the bepara API, and nothing has written them since — so this page
+// with the legacy API, and nothing has written them since — so this page
 // reads the transaction instead (KAN-125).
 interface PurchaseTransaction {
   id: string

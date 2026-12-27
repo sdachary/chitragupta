@@ -258,7 +258,7 @@ export default function ReportsPage() {
   const [ewbGenerating, setEwbGenerating] = useState(false)
   const [irnBusy, setIrnBusy] = useState<string | null>(null)
   const [irnGenTx, setIrnGenTx] = useState<SalesTransaction | null>(null)
-  // Buyer master data does not exist in Bepara; NIC mandates a buyer address.
+  // Buyer master data is not stored yet; NIC mandates a buyer address.
   const [buyerAddr1, setBuyerAddr1] = useState('')
   const [buyerLoc, setBuyerLoc] = useState('')
   const [buyerPin, setBuyerPin] = useState('')
@@ -712,7 +712,7 @@ export default function ReportsPage() {
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Records the e-invoice request for this invoice, with the buyer address the GST
-                portal mandates and Bepara does not keep.
+                portal mandates and this app does not keep yet.
               </p>
               <p className="text-xs text-amber-600 dark:text-amber-400 leading-relaxed">
                 The GST portal connection is not configured, so this records the request — it does

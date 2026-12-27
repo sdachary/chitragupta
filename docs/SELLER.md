@@ -1,7 +1,7 @@
 # The seller of record — Vayalabs
 
 Every subscription invoice, for every product, is issued by **Vayalabs**. Not by
-Chitragupta, not by Bepara, not by the merchant. One seller, one row.
+Chitragupta, not by Chitragupta, not by the merchant. One seller, one row.
 
 ## Where it lives
 

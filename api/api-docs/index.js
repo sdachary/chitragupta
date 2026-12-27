@@ -65,35 +65,27 @@ export function registerApiDocs(app) {
     return c.json(fullSpec);
   });
 
-  // Serve Swagger UI at /docs
+  // Serve Swagger UI at /docs (self-hosted assets so CSP needs no CDN/inline).
   app.get('/docs', (c) => {
-    const html = `
-<!DOCTYPE html>
+    const html = `<!doctype html>
 <html>
 <head>
+  <meta charset="utf-8" />
   <title>Chitragupta API Docs</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <link rel="stylesheet" href="/vendor/swagger-ui.css">
 </head>
 <body>
   <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
-    SwaggerUIBundle({
-      url: '/openapi.json',
-      dom_id: '#swagger-ui',
-      presets: [SwaggerUIBundle.presets.apis],
-      layout: 'BaseLayout',
-    });
-  </script>
+  <script src="/vendor/swagger-ui-bundle.js"></script>
+  <script src="/vendor/swagger-init.js"></script>
 </body>
 </html>`;
     return c.html(html);
   });
 
-  // Serve Scalar API Reference at /scalar
+  // Serve Scalar API Reference at /scalar (self-hosted).
   app.get('/scalar', (c) => {
-    const html = `
-<!DOCTYPE html>
+    const html = `<!doctype html>
 <html>
 <head>
   <title>Chitragupta API Reference</title>
@@ -101,12 +93,8 @@ export function registerApiDocs(app) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
 </head>
 <body>
-  <script
-    id="api-reference"
-    data-url="/openapi.json"
-    data-configuration='{"theme": "default", "layout": "modern"}'
-  ></script>
-  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+  <script id="api-reference" data-url="/openapi.json" data-configuration='{"theme":"default","layout":"modern"}'></script>
+  <script src="/vendor/scalar-standalone.js"></script>
 </body>
 </html>`;
     return c.html(html);

@@ -6,7 +6,7 @@ import { logAudit } from '../../utils/audit-log.js';
 
 // The shop profile.
 //
-// `merchant_profile` was left behind in the `bepara` schema by the
+// `merchant_profile` was left behind in the legacy schema by the
 // 2026-11-29 fold (and holds zero rows), so every page that read it got a
 // 404 and the onboarding wizard could not save. In the workspace model the
 // profile IS the workspace plus the caller's membership plus the GST config —

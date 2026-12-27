@@ -19,7 +19,7 @@ export default function PrivacyPage() {
 
       <main className="container mx-auto px-4 sm:px-6 pb-16 max-w-3xl">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-2">
-          Privacy Policy — Bepara
+          Privacy Policy — Chitragupta
         </h1>
         <p className="text-sm text-muted-foreground mb-10">
           Last updated: June 20, 2026
@@ -31,14 +31,14 @@ export default function PrivacyPage() {
               1. Data Controller
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              Bepara is operated by Deepak Achary. We are the data controller for all personal
-              data collected through the Service under the Digital Personal Data Protection Act,
+              Chitragupta is a product of Vaya Labs (&quot;Vaya Labs&quot;, &quot;we&quot;, &quot;us&quot;). Vaya Labs is the data controller for personal
+              data processed through the Service under the Digital Personal Data Protection Act,
               2023 (DPDP Act).
             </p>
             <div className="mt-3 rounded-lg bg-card border border-border p-4 text-sm space-y-1">
               <p><span className="font-medium text-foreground">Data Protection Officer:</span> Deepak Achary</p>
               <p><span className="font-medium text-foreground">Email:</span>{" "}
-                <a href="mailto:dpo@kubera.app" className="text-primary hover:underline">dpo@kubera.app</a>
+                <a href="mailto:hello@vayalabs.in" className="text-primary hover:underline">hello@vayalabs.in</a>
               </p>
               <p><span className="font-medium text-foreground">Response SLA:</span> &lt; 72 hours</p>
             </div>
@@ -251,7 +251,7 @@ export default function PrivacyPage() {
             </ul>
             <p className="text-muted-foreground leading-relaxed mt-3">
               To withdraw consent, contact our DPO at{" "}
-              <a href="mailto:dpo@kubera.app" className="text-primary hover:underline">dpo@kubera.app</a>.
+              <a href="mailto:hello@vayalabs.in" className="text-primary hover:underline">hello@vayalabs.in</a>.
               Processing of withdrawn consent will stop within 24 hours.
             </p>
           </div>
@@ -273,7 +273,7 @@ export default function PrivacyPage() {
                 </ul>
                 <p className="text-foreground/80 leading-relaxed mt-3 text-sm">
                   Report suspected breaches to{" "}
-                  <a href="mailto:dpo@kubera.app" className="text-primary hover:underline">dpo@kubera.app</a>{" "}
+                  <a href="mailto:hello@vayalabs.in" className="text-primary hover:underline">hello@vayalabs.in</a>{" "}
                   with subject &quot;SECURITY INCIDENT — [Your Name]&quot;.
                 </p>
               </div>
@@ -320,7 +320,7 @@ export default function PrivacyPage() {
             <div className="mt-3 rounded-lg bg-card border border-border p-4 text-sm space-y-1">
               <p><span className="font-medium text-foreground">DPO:</span> Deepak Achary</p>
               <p><span className="font-medium text-foreground">Email:</span>{" "}
-                <a href="mailto:dpo@kubera.app" className="text-primary hover:underline">dpo@kubera.app</a>
+                <a href="mailto:hello@vayalabs.in" className="text-primary hover:underline">hello@vayalabs.in</a>
               </p>
               <p><span className="font-medium text-foreground">Response:</span> Within 72 hours</p>
             </div>
@@ -338,10 +338,10 @@ export default function PrivacyPage() {
               15. Contact
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              Bepara<br />
-              Data Protection Officer:{" "}
-              <a href="mailto:dpo@kubera.app" className="text-primary hover:underline">
-                dpo@kubera.app
+              Vaya Labs (Chitragupta)<br />
+              Contact:{" "}
+              <a href="mailto:hello@vayalabs.in" className="text-primary hover:underline">
+                hello@vayalabs.in
               </a>
             </p>
           </div>

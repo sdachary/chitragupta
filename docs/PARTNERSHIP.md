@@ -82,7 +82,7 @@ ssh oradb 'sudo -n -u postgres /usr/lib/postgresql/16/bin/psql -d postgres \
 `final price = (rate × weight × purity) + making charge (+ GST)`
 
 - The rate is **rupees per gram of pure (24K) gold** and comes from
-  `city_rates` (the folded udhyam table).
+  `city_rates` (the legacy rates table).
 - Purity comes from `lib/purity.ts`: `24K` 999‰, `22K` 916‰, `18K` 750‰,
   `14K` 585‰. `parsePurity` reads what a shop actually writes — `22K`,
   `91.6%`, `916`, `0.916`.
@@ -118,5 +118,5 @@ covers the worker. `npm test` runs both.
 
 `lib/pricing.test.ts` and `lib/landing-claims.test.ts` are excluded from
 `test:lib`: both broke in the 2026-11 consolidation (they assert the old
-bepara API layout and the pre-consolidation landing copy) and are unrelated to
+chitragupta API layout and the pre-consolidation landing copy) and are unrelated to
 this work. Fix them with the consolidation follow-up, not here.

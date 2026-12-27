@@ -367,3 +367,20 @@ describe('the filing (KAN-148)', () => {
     expect(res.status).toBe(201);
   });
 });
+
+describe('key rotation (crypto agility)', () => {
+  it('decrypts with the previous key and re-encrypts with the primary', async () => {
+    const oldKey = Buffer.from(Array(32).fill(3)).toString('base64');
+    const newKey = Buffer.from(Array(32).fill(4)).toString('base64');
+    const sealedWithOld = await encryptSecret({ GST_CREDENTIALS_KEY: oldKey }, 'rotating-secret');
+
+    const rotatedEnv = { GST_CREDENTIALS_KEY: newKey, GST_CREDENTIALS_KEY_PREV: oldKey };
+    expect(await decryptSecret(rotatedEnv, sealedWithOld)).toBe('rotating-secret');
+
+    const resealed = await encryptSecret(rotatedEnv, 'rotating-secret');
+    // new ciphertext opens with primary only
+    expect(await decryptSecret({ GST_CREDENTIALS_KEY: newKey }, resealed)).toBe('rotating-secret');
+    // old key alone can no longer open the re-sealed value
+    await expect(decryptSecret({ GST_CREDENTIALS_KEY: oldKey }, resealed)).rejects.toBeTruthy();
+  });
+});

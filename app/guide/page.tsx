@@ -18,14 +18,14 @@ export default function GuidePage() {
 
       <main className="container mx-auto px-4 sm:px-6 pb-16 max-w-3xl">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-6">
-          Bepara — User Guide
+          Chitragupta — User Guide
         </h1>
 
         <p className="text-muted-foreground leading-relaxed mb-8">
-          Bepara is a GST-compliant billing and inventory platform for Indian businesses. It helps
+          Chitragupta is a GST-compliant billing and inventory platform for Indian businesses. It helps
           you create tax invoices, track stock, manage purchases, parties and sales, and keep your
           GST records ready for filing. e-Way Bill and e-Invoice generation are available on
-          request as part of our Beta. Bepara is accessed entirely through your web browser.
+          request as part of our Beta. Chitragupta is accessed entirely through your web browser.
         </p>
 
         <hr className="border-border my-8" />
@@ -42,7 +42,7 @@ export default function GuidePage() {
               </h3>
               <ol className="list-decimal pl-6 space-y-2 text-muted-foreground leading-relaxed">
                 <li>
-                  Open your web browser and go to the Bepara URL provided by your administrator.
+                  Open your web browser and go to the Chitragupta URL provided by your administrator.
                 </li>
                 <li>
                   Click <strong>Sign Up</strong> and create an account using your email and a password.
@@ -198,6 +198,44 @@ export default function GuidePage() {
               <li>You can also export reports from the <strong>Reports</strong> page using the Excel button in each tab.</li>
             </ol>
           </div>
+        </section>
+
+        <hr className="border-border my-8" />
+
+        <section className="space-y-6">
+          <h2 className="text-2xl font-semibold text-foreground mb-4">
+            Subscription Plans
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className="text-left py-3 px-4 font-semibold text-foreground">Plan</th>
+                  <th className="text-left py-3 px-4 font-semibold text-foreground">Monthly</th>
+                  <th className="text-left py-3 px-4 font-semibold text-foreground">Annual</th>
+                  <th className="text-left py-3 px-4 font-semibold text-foreground">Features</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                <tr>
+                  <td className="py-3 px-4 text-muted-foreground"><strong>Trial (14 days)</strong></td>
+                  <td className="py-3 px-4 text-muted-foreground">₹0</td>
+                  <td className="py-3 px-4 text-muted-foreground">—</td>
+                  <td className="py-3 px-4 text-muted-foreground">25 records/day, 2 members</td>
+                </tr>
+                <tr>
+                  <td className="py-3 px-4 text-muted-foreground"><strong>Paid</strong></td>
+                  <td className="py-3 px-4 text-muted-foreground">₹999</td>
+                  <td className="py-3 px-4 text-muted-foreground">₹9,999</td>
+                  <td className="py-3 px-4 text-muted-foreground">Unlimited records and members, TDS, Priority Support</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            The annual plan is <strong>₹9,999 for twelve months — ten paid, two free</strong>. Both prices include GST.
+            Check your current plan under <strong>Settings</strong> → <strong>Subscription &amp; Plan</strong>.
+          </p>
         </section>
 
         <hr className="border-border my-8" />

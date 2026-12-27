@@ -235,7 +235,7 @@ the shape.
    of the trial promise has never existed. The worker hid it — both reads sit inside
    `try/catch` that fails open, so nothing errored visibly, the trial simply never
    ended. Fixed in `bcf6979`. Still needs applying, along with the single paid tier;
-   same paste-block as Bepara's.
+   same paste-block as Legacy-app's.
 
 6. **The decided price was never implemented.** `src/pricing.ts` has carried ₹999 and
    ₹9,990 since 2026-10-04 and **nothing imports it**. Both customer-visible surfaces

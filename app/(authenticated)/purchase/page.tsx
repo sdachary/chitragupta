@@ -113,7 +113,7 @@ export default function PurchasePage() {
     try {
       // The live ledger records one transaction per purchase (the old
       // /purchases endpoint and the purchase_transactions table are gone with
-      // the bepara API). The line items go into the description so the record
+      // the legacy API). The line items go into the description so the record
       // still says what was bought.
       const itemSummary = items
         .map((i) => `${i.item_name} ×${i.quantity} @ ₹${i.purchase_price}`)

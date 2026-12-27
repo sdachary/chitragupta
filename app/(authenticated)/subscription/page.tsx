@@ -33,7 +33,7 @@ export default function SubscriptionPage() {
   // tier flips on approval, never on submit (owner decision 2026-10-06).
   //
   // The Razorpay checkout this page used to call (/payments/create-order,
-  // /payments/verify) was retired with the bepara API — those routes do not
+  // /payments/verify) was retired with the legacy API — those routes do not
   // exist, so the button could only 404.
   async function handleManualNotify() {
     if (!utr.trim()) {

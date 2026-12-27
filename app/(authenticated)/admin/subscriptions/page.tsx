@@ -16,7 +16,7 @@ import { TRIAL_DAYS } from '@/lib/pricing'
 // A shop's subscription, as the API returns it. The live model is on
 // `workspaces` (subscription_tier / subscription_status / trial_end); the
 // merchant_profile and merchant_subscriptions tables this panel used to read
-// are bepara leftovers with no rows (KAN-125).
+// are legacy leftovers with no rows (KAN-125).
 interface MerchantSubscription {
   workspace_id: string
   shop_name: string

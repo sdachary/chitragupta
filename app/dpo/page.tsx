@@ -45,7 +45,7 @@ export default function DpoPage() {
       setSuccess(data.reference_number || data.id || 'GR-' + Date.now())
       setForm({ name: '', email: '', phone: '', grievance_type: '', description: '', website: '' })
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to submit. Email dpo@kubera.app')
+      setError(err instanceof Error ? err.message : 'Failed to submit. Email hello@vayalabs.in')
     } finally {
       setLoading(false)
     }
@@ -83,8 +83,8 @@ export default function DpoPage() {
             </div>
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground min-w-[120px]">Email</span>
-              <a href="mailto:dpo@kubera.app" className="text-sm text-primary hover:underline font-medium">
-                dpo@kubera.app
+              <a href="mailto:hello@vayalabs.in" className="text-sm text-primary hover:underline font-medium">
+                hello@vayalabs.in
               </a>
             </div>
             <div className="flex items-center gap-3">
@@ -134,7 +134,7 @@ export default function DpoPage() {
             </p>
             <div className="space-y-4">
               {[
-                { num: 1, title: 'Report', desc: 'Email dpo@kubera.app with subject "SECURITY INCIDENT — [Your Name]"' },
+                { num: 1, title: 'Report', desc: 'Email hello@vayalabs.in with subject "SECURITY INCIDENT — [Your Name]"' },
                 { num: 2, title: 'Acknowledgment', desc: 'We acknowledge receipt within 24 hours and begin investigation.' },
                 { num: 3, title: 'Notification', desc: 'If breach is confirmed, we notify DPB India and affected users within 72 hours.' },
                 { num: 4, title: 'Remediation', desc: 'We implement fixes and publish post-mortem within 14 days.' },

@@ -18,7 +18,7 @@ export default function TermsPage() {
 
       <main className="container mx-auto px-4 sm:px-6 pb-16 max-w-3xl">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-2">
-          Terms of Service — Bepara
+          Terms of Service — Chitragupta
         </h1>
         <p className="text-sm text-muted-foreground mb-10">
           Last updated: June 3, 2026
@@ -30,7 +30,7 @@ export default function TermsPage() {
               1. Acceptance of Terms
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              By accessing or using Bepara (&quot;the Service&quot;), you agree to be bound by
+              By accessing or using Chitragupta (&quot;the Service&quot;), you agree to be bound by
               these Terms. If you do not agree, do not use the Service.
             </p>
           </div>
@@ -107,7 +107,7 @@ export default function TermsPage() {
               7. Intellectual Property
             </h2>
             <ul className="list-disc pl-6 space-y-2 text-muted-foreground leading-relaxed">
-              <li>The Service and its content are owned by Bepara and its licensors</li>
+              <li>The Service and its content are owned by Vaya Labs and its licensors</li>
               <li>You retain ownership of any data you submit</li>
               <li>We claim no intellectual property rights over your data</li>
             </ul>
@@ -118,7 +118,7 @@ export default function TermsPage() {
               8. Limitation of Liability
             </h2>
             <p className="text-muted-foreground leading-relaxed">
-              The Service is provided &quot;as is&quot; without warranty of any kind. Bepara shall not be
+              The Service is provided &quot;as is&quot; without warranty of any kind. Vaya Labs shall not be
               liable for any indirect, incidental, or consequential damages arising from your
               use of the Service.
             </p>

@@ -58,7 +58,7 @@ export const OrganizationUpdateSchema = z.object({
 });
 
 // The shop profile: the workspace name, the caller's own membership row and
-// the GST block. `merchant_profile` was left behind in the `bepara` schema by
+// the GST block. `merchant_profile` was left behind in the legacy schema by
 // the 2026-11-29 fold, so these three live tables are the profile now.
 export const ProfileSchema = z.object({
   shop_name: z.string().min(1, 'Shop name is required').max(160).optional(),

@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8f6f0" },
-    { media: "(prefers-color-scheme: dark)", color: "#17201b" },
+    { media: "(prefers-color-scheme: dark)", color: "#1c211d" },
   ],
   icons: {
     icon: [
@@ -55,7 +55,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/opengraph-image.png",
+        url: "/og-chitragupta.png",
         width: 1200,
         height: 630,
         alt: "Chitragupta - GST-compliant billing and inventory for Indian merchants",
@@ -66,7 +66,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Chitragupta — GST Billing & Inventory for Indian Shops",
     description: "GST-compliant billing and inventory for Indian merchants",
-    images: ["/opengraph-image.png"],
+    images: ["/og-chitragupta.png"],
   },
 };
 

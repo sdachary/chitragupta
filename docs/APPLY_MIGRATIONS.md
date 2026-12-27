@@ -16,11 +16,11 @@ Backup taken immediately before: `oradb:/var/backups/postgres/pre-tiermig-202610
 
 | | Before | After |
 | --- | --- | --- |
-| Bepara `trial_end` default | `(now() + '7 days')` | `(now() + '14 days')` |
-| Bepara invoice cap window | calendar month | trial window during a trial |
-| Bepara tenant keys | 14 columns of `text` | `uuid`, with `auth_user_id` holding the local user id (same uuid as `users.id`) |
-| Bepara policies on RLS tables | 45 | 53 |
-| Bepara admin RPCs reachable by `PUBLIC` | 3 | 0 |
+| Chitragupta (legacy label) `trial_end` default | `(now() + '7 days')` | `(now() + '14 days')` |
+| Chitragupta (legacy label) invoice cap window | calendar month | trial window during a trial |
+| Chitragupta (legacy label) tenant keys | 14 columns of `text` | `uuid`, with `auth_user_id` holding the local user id (same uuid as `users.id`) |
+| Chitragupta (legacy label) policies on RLS tables | 45 | 53 |
+| Chitragupta (legacy label) admin RPCs reachable by `PUBLIC` | 3 | 0 |
 | Chitragupta `businesses.trial_end` | column absent | present, 5 orgs populated |
 | Chitragupta paid price | no `PAID` row (₹499/₹1,499) | ₹999 / ₹9,999 (was ₹9,990 until 2026-11-29) |
 
@@ -35,14 +35,14 @@ Both migrations print their own verification as `NOTICE` lines. To re-read state
 ```bash
 ssh oradb 'sudo -u postgres psql -d postgres -c "
   SELECT column_default FROM information_schema.columns
-   WHERE table_schema=(SELECT '"'"'bepara'"'"') AND table_name='"'"'merchant_subscriptions'"'"'
+   WHERE table_schema=(SELECT '"'"'chitragupta-legacy'"'"') AND table_name='"'"'merchant_subscriptions'"'"'
      AND column_name='"'"'trial_end'"'"';
   SELECT count(*) AS free_orgs_without_trial FROM chitragupta.businesses
    WHERE subscription_tier='"'"'FREE'"'"' AND trial_end IS NULL;
 "'
 ```
 
-## Bepara — `supabase/migrations/20261004001_trial_14_days.sql`
+## Chitragupta (legacy label) — `supabase/migrations/20261004001_trial_14_days.sql`
 
 Recorded as it was applied. **Superseded — do not run.** Both of its fixes are
 already live: the `trial_end` default reads `(now() + '14 days')`, and the
@@ -52,15 +52,15 @@ same logic, compacted. Running this file would change nothing except overwriting
 the re-keyed function with a longer copy of the same thing.
 
 ```bash
-sudo -u postgres psql -d bepara -v ON_ERROR_STOP=1 <<'SQL'
+sudo -u postgres psql -d chitragupta-legacy -v ON_ERROR_STOP=1 <<'SQL'
 BEGIN;
 
 -- 1. Fourteen-day default. Every page already said 14; the column said 7.
-ALTER TABLE bepara.merchant_subscriptions
+ALTER TABLE chitragupta-legacy.merchant_subscriptions
   ALTER COLUMN trial_end SET DEFAULT (NOW() + INTERVAL '14 days');
 
 -- 2. Invoice cap follows the trial window.
-CREATE OR REPLACE FUNCTION bepara.check_invoice_limit(
+CREATE OR REPLACE FUNCTION chitragupta-legacy.check_invoice_limit(
     p_merchant_id UUID,
     p_max_monthly INTEGER DEFAULT 100
 ) RETURNS BOOLEAN AS $$
@@ -72,7 +72,7 @@ DECLARE
 BEGIN
     SELECT status, created_at
       INTO v_status, v_trial_start
-      FROM bepara.merchant_subscriptions
+      FROM chitragupta-legacy.merchant_subscriptions
      WHERE merchant_id = p_merchant_id;
 
     IF NOT FOUND THEN
@@ -86,7 +86,7 @@ BEGIN
     END IF;
 
     SELECT COUNT(*) INTO v_count
-      FROM bepara.sales_transactions
+      FROM chitragupta-legacy.sales_transactions
      WHERE merchant_id = p_merchant_id
        AND created_at >= v_window_start;
 
@@ -103,7 +103,7 @@ SQL
 ```sql
 -- must say 14 days
 SELECT column_default FROM information_schema.columns
- WHERE table_schema='bepara' AND table_name='merchant_subscriptions'
+ WHERE table_schema='chitragupta-legacy' AND table_name='merchant_subscriptions'
    AND column_name='trial_end';
 ```
 
@@ -118,13 +118,13 @@ would touch nothing today.
 ```sql
 -- Dry run: who would be affected.
 SELECT merchant_id, status, trial_end, created_at + INTERVAL '14 days' AS would_become
-  FROM bepara.merchant_subscriptions
+  FROM chitragupta-legacy.merchant_subscriptions
  WHERE status = 'trial'
    AND setup_paid = FALSE
    AND trial_end < created_at + INTERVAL '14 days';
 
 -- Apply, only if the dry run looks right:
--- UPDATE bepara.merchant_subscriptions
+-- UPDATE chitragupta-legacy.merchant_subscriptions
 --    SET trial_end = created_at + INTERVAL '14 days'
 --  WHERE status = 'trial' AND setup_paid = FALSE
 --    AND trial_end < created_at + INTERVAL '14 days';
@@ -205,5 +205,5 @@ future change here: Supabase returns `null` for a missing column rather than err
 on a `select`, so `subscriptionLimitCheck` would have read `undefined`, treated it as
 "no expiry", and carried on. That fails open, silently.
 
-Bepara is the opposite case and the safer one: `check_invoice_limit` is called on
+Chitragupta (legacy label) is the opposite case and the safer one: `check_invoice_limit` is called on
 every invoice save. Deploy its migration **first**, then the code.
