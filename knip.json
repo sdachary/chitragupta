@@ -12,6 +12,9 @@
     "jspdf-autotable"
   ],
   "ignoreIssues": {
+    "public/vendor/**": [
+      "files"
+    ],
     "components/ui/**": [
       "exports"
     ],
