@@ -1,5 +1,37 @@
 # Deployment Guide
 
+## Current: Go server (KAN-455 cutover)
+
+The API and scheduled jobs now run as a native Go binary (`main.go`), serving the
+Next.js static export from `out/`. `public/_worker.js` and `wrangler.toml` were
+removed with the Cloudflare Worker deployment.
+
+```bash
+# Build the container (frontend export + Go server)
+npm run deploy   # docker build -t chitragupta .
+
+# Or run locally against PostgreSQL
+npm run build
+export DATABASE_URL="postgres://user:pass@host:5432/chitragupta?sslmode=require"
+export SUPABASE_SCHEMA=chitragupta
+export CRON_SECRET="..."            # protects POST /run
+export ALLOWED_ORIGINS="https://chitragupta.vayalabs.in"
+go run .                            # listens on :8080 (PORT override)
+```
+
+Required runtime env: `DATABASE_URL`, `SUPABASE_SCHEMA`, `CRON_SECRET`,
+`ADMIN_EMAILS`, `RESEND_API_KEY`, `GST_CREDENTIALS_KEY`. The server exposes
+`/api/health`, `/api/ready`, `POST /run` (X-Cron-Secret), all `/api/v1/*` routes,
+and runs scheduled jobs daily at 02:00 UTC (single replica; use external cron
+calling `/run` for multiple replicas).
+
+---
+
+## Historical: Cloudflare Worker (pre-KAN-455)
+
+Everything below describes the retired Hono/Cloudflare Worker deployment and is
+kept only for migration reference.
+
 ## Prerequisites
 
 - Node.js 18+

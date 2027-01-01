@@ -1,0 +1,10 @@
+.git
+.github
+.next
+dist
+out
+.wrangler
+node_modules
+*.log
+.env*
+!.env.example

@@ -62,6 +62,8 @@ npm run check   # lint + test + build
 | `npm run lint` | ESLint check |
 | `npm run test` | Unit tests (Jest) |
 | `npm run check` | lint + test + build (CI gate) |
+| `npm run test:go` | Go tests (`go test ./...`) |
+| `npm run deploy` | Build the production Docker image |
 
 ## 🏗 Architecture
 
@@ -83,12 +85,13 @@ npm run check   # lint + test + build
     └─────────────┘  └─────────────┘
 ```
 
-**Stack:**
-- **Frontend**: Next.js 16 (App Router, React 18, TypeScript)
-- **Backend**: Hono on Cloudflare Workers (Edge runtime)
-- **Database**: Supabase Postgres (`chitragupta` schema, RLS enforced)
-- **Auth**: Local DB-backed sessions (`chitragupta.sessions` → HttpOnly cookies → Hono middleware)
-- **Deploy**: one Cloudflare Worker (assets + API + cron), deployed by GitHub Actions on push to `main`
+**Stack (KAN-455 Go cutover):**
+- **Frontend**: Next.js 16 (App Router, React 18, TypeScript), static export to `out/`
+- **Backend**: Go HTTP server (`main.go`, `api/`) serving all `/api/v1/*` routes and `out/`
+- **Database**: Supabase Postgres (`chitragupta` schema), accessed via `database/sql` + `lib/pq`
+- **Auth**: Local DB-backed sessions (`chitragupta.sessions` → HttpOnly cookies → `api/middleware`)
+- **Cron**: daily 02:00 UTC in the Go server, or `POST /run` with `X-Cron-Secret`
+- **Deploy**: `docker build -t chitragupta .` (Go binary + static export); CI builds and uploads the server artifact on push to `main`
 
 ## 📖 Documentation
 

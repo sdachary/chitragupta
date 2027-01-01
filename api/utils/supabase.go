@@ -3,7 +3,9 @@ package utils
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
 
 	_ "github.com/lib/pq"
 )
@@ -45,7 +47,11 @@ func GetSupabaseAdmin() (*sql.DB, error) {
 	}
 
 	// Add search_path to connection string
-	connStr = fmt.Sprintf("%s&options=-c search_path=%s", connStr, schema)
+	sep := "?"
+	if strings.Contains(connStr, "?") {
+		sep = "&"
+	}
+	connStr = fmt.Sprintf("%s%soptions=-c%%20search_path=%s", connStr, sep, url.QueryEscape(schema))
 
 	// Open connection
 	db, err := sql.Open("postgres", connStr)
