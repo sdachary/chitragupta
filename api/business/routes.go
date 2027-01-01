@@ -196,14 +196,8 @@ func RegisterBusinessRoutes(mux *http.ServeMux, db *sql.DB) {
 		}
 		respond(w, result)
 	})
-	org("GET /api/v1/organizations/{org_id}/gst-config", "", func(w http.ResponseWriter, r *http.Request, orgID string) {
-		result, err := handlers.GetOrgGSTConfigHandler(db, orgID)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		respond(w, result)
-	})
+	// GET /api/v1/organizations/{org_id}/gst-config is owned by
+	// api/compliance/routes.go (GST owns the shop's GST settings).
 
 	// Reports, dashboard and profile
 	org("GET /api/v1/organizations/{org_id}/settlements/calculate", "", func(w http.ResponseWriter, r *http.Request, orgID string) {

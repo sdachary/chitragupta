@@ -187,26 +187,15 @@ func RegisterComplianceRoutes(mux *http.ServeMux, db *sql.DB) {
 			ctx := r.Context()
 			handlers.CalculateLegacySettlementsHandler(w, r, db, middleware.GetOrganizationID(ctx), r.Header.Get("X-Request-Id"))
 		})
-	org("GET /api/businesses/{businessId}/services", "", "",
-		func(w http.ResponseWriter, r *http.Request) {
-			handlers.GetLegacyServicesHandler(w, r, db, middleware.GetOrganizationID(r.Context()))
-		})
-	org("POST /api/businesses/{businessId}/services", "canManageServices", "",
-		func(w http.ResponseWriter, r *http.Request) {
-			ctx := r.Context()
-			handlers.CreateLegacyServiceHandler(w, r, db, middleware.GetOrganizationID(ctx), middleware.GetUser(ctx).UserID)
-		})
+	// GET/POST /api/businesses/{businessId}/services and
+	// DELETE /api/businesses/{businessId}/services/{serviceId} are owned by
+	// api/approvals/routes.go (deprecated services), which registers the same
+	// paths as the legacy handlers.
 	org("PUT /api/businesses/{businessId}/services/{serviceId}", "canManageServices", "",
 		func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
 			handlers.UpdateLegacyServiceHandler(w, r, db, middleware.GetOrganizationID(ctx), middleware.GetUser(ctx).UserID, r.PathValue("serviceId"))
 		})
-	org("DELETE /api/businesses/{businessId}/services/{serviceId}", "canManageServices", "",
-		func(w http.ResponseWriter, r *http.Request) {
-			ctx := r.Context()
-			handlers.DeleteLegacyServiceHandler(w, r, db, middleware.GetOrganizationID(ctx), middleware.GetUser(ctx).UserID, r.PathValue("serviceId"))
-		})
-
 	// Recurring transactions and reports
 	org("GET /api/v1/organizations/{org_id}/recurring-transactions", "", "",
 		func(w http.ResponseWriter, r *http.Request) {

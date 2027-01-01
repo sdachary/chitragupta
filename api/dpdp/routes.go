@@ -2,6 +2,8 @@ package dpdp
 
 import (
 	"database/sql"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
@@ -246,12 +248,13 @@ func getUserID(r *http.Request) string {
 }
 
 func decodeJSON(body interface{}, v interface{}) error {
-	// In a real implementation, this would use json.NewDecoder
-	// For now, just a placeholder
+	if r, ok := body.(io.Reader); ok {
+		return json.NewDecoder(r).Decode(v)
+	}
 	return nil
 }
 
 func JSONResponse(w http.ResponseWriter, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
-	// In a real implementation, this would use json.NewEncoder(w).Encode(data)
+	_ = json.NewEncoder(w).Encode(data)
 }

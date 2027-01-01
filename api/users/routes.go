@@ -2,6 +2,7 @@ package users
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -127,105 +128,48 @@ func RegisterUserRoutes(mux *http.ServeMux, db *sql.DB) {
 	})
 
 	// Organization-scoped routes
-	mux.HandleFunc("/api/v1/organizations/", func(w http.ResponseWriter, r *http.Request) {
-		orgID := extractOrgID(r.URL.Path)
-
-		path := r.URL.Path
-
-		switch {
-		case strings.HasSuffix(path, "/reconciliation") && r.Method == http.MethodGet:
-			result, err := handlers.GetReconciliationHandler(w, r, db, orgID)
+	org := func(pattern string, fn func(http.ResponseWriter, *http.Request, string, string) (interface{}, error)) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			result, err := fn(w, r, extractOrgID(r.URL.Path), getUserID(r))
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
 			JSONResponse(w, result)
-
-		case strings.HasSuffix(path, "/budgets") && r.Method == http.MethodPost:
-			result, err := handlers.CreateBudgetHandler(w, r, db, orgID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.HasSuffix(path, "/budgets") && r.Method == http.MethodGet:
-			result, err := handlers.ListBudgetsHandler(w, r, db, orgID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.Contains(path, "/budgets/") && strings.HasSuffix(path, "/status") && r.Method == http.MethodGet:
-			budgetID := extractIDFromPath(path, "/budgets/")
-			result, err := handlers.GetBudgetStatusHandler(w, r, db, orgID, budgetID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.Contains(path, "/budgets/alerts") && strings.HasSuffix(path, "/read") && r.Method == http.MethodPut:
-			alertID := extractIDFromPath(path, "/alerts/")
-			result, err := handlers.ReadBudgetAlertHandler(w, r, db, alertID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.Contains(path, "/budgets/alerts") && strings.HasSuffix(path, "/dismiss") && r.Method == http.MethodPut:
-			alertID := extractIDFromPath(path, "/alerts/")
-			result, err := handlers.DismissBudgetAlertHandler(w, r, db, alertID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.Contains(path, "/budgets/alerts") && r.Method == http.MethodGet:
-			result, err := handlers.ListBudgetAlertsHandler(w, r, db, orgID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.Contains(path, "/budgets/") && r.Method == http.MethodPut:
-			budgetID := extractIDFromPath(path, "/budgets/")
-			result, err := handlers.UpdateBudgetHandler(w, r, db, budgetID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.Contains(path, "/budgets/") && r.Method == http.MethodGet:
-			budgetID := extractIDFromPath(path, "/budgets/")
-			result, err := handlers.GetBudgetHandler(w, r, db, orgID, budgetID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.HasSuffix(path, "/audit-logs") && r.Method == http.MethodGet:
-			result, err := handlers.GetAuditLogsHandler(w, r, db, orgID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-
-		case strings.HasSuffix(path, "/monitoring/errors") && r.Method == http.MethodGet:
-			result, err := handlers.GetMonitoringErrorsHandler(w, r, db, orgID)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			JSONResponse(w, result)
-		}
+		})
+	}
+	org("GET /api/v1/organizations/{org_id}/reconciliation", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.GetReconciliationHandler(w, r, db, orgID)
+	})
+	org("POST /api/v1/organizations/{org_id}/budgets", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.CreateBudgetHandler(w, r, db, orgID)
+	})
+	org("GET /api/v1/organizations/{org_id}/budgets", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.ListBudgetsHandler(w, r, db, orgID)
+	})
+	org("GET /api/v1/organizations/{org_id}/budgets/{budgetId}/status", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.GetBudgetStatusHandler(w, r, db, orgID, r.PathValue("budgetId"))
+	})
+	org("PUT /api/v1/organizations/{org_id}/budgets/alerts/{alertId}/read", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.ReadBudgetAlertHandler(w, r, db, r.PathValue("alertId"))
+	})
+	org("PUT /api/v1/organizations/{org_id}/budgets/alerts/{alertId}/dismiss", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.DismissBudgetAlertHandler(w, r, db, r.PathValue("alertId"))
+	})
+	org("GET /api/v1/organizations/{org_id}/budgets/alerts", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.ListBudgetAlertsHandler(w, r, db, orgID)
+	})
+	org("PUT /api/v1/organizations/{org_id}/budgets/{budgetId}", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.UpdateBudgetHandler(w, r, db, r.PathValue("budgetId"))
+	})
+	org("GET /api/v1/organizations/{org_id}/budgets/{budgetId}", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.GetBudgetHandler(w, r, db, orgID, r.PathValue("budgetId"))
+	})
+	org("GET /api/v1/organizations/{org_id}/audit-logs", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.GetAuditLogsHandler(w, r, db, orgID)
+	})
+	org("GET /api/v1/organizations/{org_id}/monitoring/errors", func(w http.ResponseWriter, r *http.Request, orgID, userID string) (interface{}, error) {
+		return handlers.GetMonitoringErrorsHandler(w, r, db, orgID)
 	})
 
 	// User routes
@@ -497,5 +441,5 @@ func getUserOrgID(r *http.Request) string {
 
 func JSONResponse(w http.ResponseWriter, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
-	// In a real implementation, this would use json.NewEncoder(w).Encode(data)
+	_ = json.NewEncoder(w).Encode(data)
 }

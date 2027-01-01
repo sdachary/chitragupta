@@ -2,6 +2,7 @@ package expenses
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"os"
 )
@@ -24,19 +25,19 @@ func BackfillCategoryExamplesHandler(w http.ResponseWriter, r *http.Request, db 
 		return nil, &APIError{Code: "UNAUTHORIZED", Message: "unauthorized"}
 	}
 
-	// In a real implementation, this would check the X-Backfill-Token header
-	// For now, just a placeholder
-	_ = expected
+	if r.Header.Get("X-Backfill-Token") != expected {
+		return nil, &APIError{Code: "UNAUTHORIZED", Message: "unauthorized"}
+	}
 
 	// Validate workspace ID
 	if workspaceID == "" {
 		return nil, &APIError{Code: "VALIDATION_ERROR", Message: "invalid workspace id"}
 	}
 
-	// Parse body
 	var input BackfillInput
-	// In a real implementation, this would decode the JSON body
-	// For now, just use defaults
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&input)
+	}
 
 	// Call backfill function
 	result, err := BackfillCategoryExamples(db, workspaceID, input.Limit)
@@ -57,10 +58,10 @@ func CategorizeExpenseHandler(w http.ResponseWriter, r *http.Request, db *sql.DB
 		return nil, &APIError{Code: "VALIDATION_ERROR", Message: "invalid workspace id"}
 	}
 
-	// Parse body
 	var input CategorizeInput
-	// In a real implementation, this would decode the JSON body
-	// For now, just a placeholder
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&input)
+	}
 
 	// Validate description
 	if input.Description == "" {
