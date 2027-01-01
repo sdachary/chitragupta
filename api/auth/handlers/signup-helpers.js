@@ -1,0 +1,74 @@
+// Signup pure helpers — extracted from signupHandler for testability.
+import { errorResponse } from '../../utils/errors.js';
+import { setAuthCookies } from '../cookies.js';
+
+export async function associateUserWithAuth(db, existingUser, authUserId) {
+  if (!existingUser) return null;
+  await db.from('users').update({ auth_user_id: authUserId }).eq('id', existingUser.id);
+  return existingUser;
+}
+
+export async function createUserRecord(db, email, fullName, authUserId, dateOfBirth) {
+  const { data: newUser, error: userError } = await db.from('users').insert({
+    email,
+    name: fullName,
+    auth_user_id: authUserId,
+    ...(dateOfBirth ? { date_of_birth: dateOfBirth } : {}),
+  }).select().single();
+  if (userError) throw userError;
+  return newUser;
+}
+
+export async function handleInviteCode(db, orgId, userId, fullName, invite) {
+  if (!invite) return errorResponse(null, 'INVALID_INPUT', { message: 'Invalid invite code' });
+  if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
+    return errorResponse(null, 'INVALID_INPUT', { message: 'Invite code expired' });
+  }
+
+  const organizationId = invite.workspace_id;
+  await db.from('workspace_members').insert({
+    workspace_id: organizationId,
+    user_id: userId,
+    member_name: fullName,
+    role: invite.role || 'MEMBER',
+    ownership_percentage: invite.role === 'OWNER' ? 100 : 0,
+  });
+  await db.from('workspace_invites').delete().eq('id', invite.id);
+
+  const { data: allOrgs } = await db.from('workspace_members').select('workspace_id, role').eq('user_id', userId);
+  const organizations = allOrgs.map(o => ({ id: o.workspace_id, role: o.role }));
+  const role = invite.role || 'MEMBER';
+
+  return { organizationId, role, organizations };
+}
+
+export async function createBusinessAndMember(db, businessName, userId, fullName) {
+  const { data: businessData, error: businessError } = await db.from('workspaces').insert({
+    name: businessName,
+    owner_id: userId,
+    status: 'active',
+    subscription_tier: 'FREE',
+  }).select().single();
+  if (businessError) throw businessError;
+
+  const organizationId = businessData.id;
+  await db.from('workspace_members').insert({
+    workspace_id: businessData.id,
+    user_id: userId,
+    member_name: fullName,
+    role: 'OWNER',
+    ownership_percentage: 100,
+  });
+
+  const organizations = [{ id: businessData.id, role: 'OWNER' }];
+  const role = 'OWNER';
+
+  return { organizationId, role, organizations };
+}
+
+export function setAuthCookie(c, token, refreshToken) {
+  // The token is opaque base64url — it must be written whole. Truncating it
+  // at the first '.' (a leftover from the JWT days) issued a cookie the
+  // middleware could not resolve (KAN-123).
+  setAuthCookies(c, token, refreshToken);
+}

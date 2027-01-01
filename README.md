@@ -85,13 +85,13 @@ npm run check   # lint + test + build
     └─────────────┘  └─────────────┘
 ```
 
-**Stack (KAN-455 Go cutover):**
+**Stack (KAN-455, free-tier Cloudflare Worker):**
 - **Frontend**: Next.js 16 (App Router, React 18, TypeScript), static export to `out/`
-- **Backend**: Go HTTP server (`main.go`, `api/`) serving all `/api/v1/*` routes and `out/`
-- **Database**: Supabase Postgres (`chitragupta` schema), accessed via `database/sql` + `lib/pq`
+- **Backend**: Hono on Cloudflare Workers (`public/_worker.js`, `api/**/*.js`); the completed Go port (`api/**/*.go`, `main.go`, `Dockerfile`) stays in-repo as an optional native backend
+- **Database**: PostgreSQL on `oradb`, `chitragupta` schema
 - **Auth**: Local DB-backed sessions (`chitragupta.sessions` → HttpOnly cookies → `api/middleware`)
-- **Cron**: daily 02:00 UTC in the Go server, or `POST /run` with `X-Cron-Secret`
-- **Deploy**: `docker build -t chitragupta .` (Go binary + static export); CI builds and uploads the server artifact on push to `main`
+- **Cron**: Cloudflare Cron Trigger `0 2 * * *` (`/run` manual trigger with `X-Cron-Secret`)
+- **Deploy**: `npm run deploy` (single Worker with assets + API + cron), CI promotes on push to `main`
 
 ## 📖 Documentation
 

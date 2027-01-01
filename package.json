@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/csp-hashes.cjs",
+    "build": "next build && npm run build:worker",
+    "build:worker": "node scripts/csp-hashes.cjs && esbuild public/_worker.js --bundle --outfile=dist/_worker.js --platform=browser --format=esm --external:cloudflare:* --external:node:*",
     "start": "next start",
     "lint": "eslint .",
     "test": "npm run test:unit && npm run test:lib",
@@ -21,7 +22,7 @@
     "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --coverage tests/unit/worker",
     "check": "npm run lint && npm run test && npm run build",
     "knip": "knip --no-progress",
-    "deploy": "docker build -t chitragupta ."
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

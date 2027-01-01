@@ -17,6 +17,9 @@
     ],
     "components/ui/**": [
       "exports"
+    ],
+    "api/utils/schemas.js": [
+      "exports"
     ]
   }
 }

@@ -2,7 +2,7 @@
 
 ## Key Decisions
 - **Frontend**: Next.js 16 (App Router, `output: 'export'`) — static export to the Worker's Static Assets
-- **API (KAN-455)**: Go HTTP server (`main.go`, `api/`) serving the REST API, the Next.js static export (`out/`) and scheduled jobs (daily 02:00 UTC, plus `POST /run`). The retired Cloudflare Worker notes below are historical.
+- **API (KAN-455)**: managed Hono/Cloudflare Worker (`public/_worker.js`, `api/**/*.js`) serving the REST API, static export (`out/`) and cron. The Go port (`api/**/*.go`, `main.go`, `Dockerfile`) is complete and deduplicated but parked as an optional native backend (Cloudflare Containers require Workers Paid).
 - **Single package.json** at repo root (repo layout option a: `api/` not `public/modules/`)
 - **Tenant model**: `workspace_id` on `workspaces` (renamed from `businesses`), capability flags via `vertical` + `jsonb` overrides
 - **Auth**: local DB-backed sessions (`api/utils/auth-local.js`) validated by Hono middleware; Better-Auth shared origin retired 2026-12-01

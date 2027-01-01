@@ -45,19 +45,96 @@ jobs:
           echo "Site size: $SIZE; gzipped site JS: $GZIP bytes"
           if [ "$GZIP" -gt 1048576 ]; then echo "warning: site JS over 1MB gzipped"; fi
 
-  # Go server artifact: the native Go binary serves both the API and the
-  # Next.js static export. Deploy the container built from Dockerfile.
-  server:
+  # KAN-328: one Worker deployment (static assets + API + cron) replaces the
+  # Pages project and the separate chitragupta-cron Worker.
+  deploy:
     needs: gates
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_APP_NAME: chitragupta
+      NEXT_PUBLIC_CHITRAGUPTA_API_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-node@v4
         with:
-          go-version: '1.24'
-          cache: true
-      - run: CGO_ENABLED=0 go build -trimpath -o chitragupta-server .
-      - uses: actions/upload-artifact@v4
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run build
+      - name: Keep the Worker bundle private
+        # out/_worker.js is the server bundle (same code as dist/_worker.js);
+        # uploading it as a static asset would expose it. Wrangler fails the
+        # deploy without this ignore file.
+        run: printf '_worker.js\n_redirects\n_headers\n' > out/.assetsignore
+      - name: Deploy the single Worker
+        # `wrangler deploy` hit Cloudflare API 10013 on 2026-12-15 even after
+        # the version had uploaded cleanly. Upload the version first, then
+        # promote it; the second call is the same deployment endpoint with a
+        # known version id and succeeds. Keep the build and ignore step above.
+        run: |
+          # 4.168.0 (installed by npm ci) returns API 10013 on the deploy
+          # endpoint; 4.165.0 is verified on this Worker with assets.
+          version=$(npx --yes wrangler@4.165.0 versions upload --message "CI ${GITHUB_SHA}" \
+            | sed -n 's/.*Worker Version ID: //p' | tail -1)
+          test -n "$version"
+          npx --yes wrangler@4.165.0 versions deploy "$version" -y
+
+  # KAN-25: staging is a preview VERSION of the SAME Worker, not a second
+  # Worker or a second hostname. The Cloudflare token can write Workers but
+  # not DNS, so a custom staging domain would need owner dashboard work.
+  # `--secrets-file` overrides SUPABASE_URL to the dev database on this
+  # version only (additive: production secrets are untouched and unpromoted).
+  preview:
+    needs: gates
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_PUBLIC_APP_NAME: chitragupta
+      NEXT_PUBLIC_CHITRAGUPTA_API_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_URL: https://chitragupta.vayalabs.in
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: chitragupta-server
-          path: chitragupta-server
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit
+      - run: npm run build
+      - name: Keep the Worker bundle private
+        run: printf '_worker.js\n_redirects\n_headers\n' > out/.assetsignore
+      - name: Upload a dev-database preview version
+        run: |
+          printf '{"SUPABASE_URL":"https://api.vayalabs.in/dev"}' > "$RUNNER_TEMP/preview-secrets.json"
+          npx --yes wrangler@4.165.0 versions upload \
+            --preview-alias "pr-${{ github.event.number }}" \
+            --secrets-file "$RUNNER_TEMP/preview-secrets.json" \
+            --var ENVIRONMENT:staging \
+            --keep-vars \
+            --message "PR ${{ github.event.number }} ${GITHUB_SHA}" \
+            | tee "$RUNNER_TEMP/preview-upload.log"
+          sed -n 's/.*Version Preview Alias URL: //p' "$RUNNER_TEMP/preview-upload.log" \
+            >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the preview is isolated
+        run: |
+          URL=$(sed -n 's/.*Version Preview Alias URL: //p' "$RUNNER_TEMP/preview-upload.log" | tail -1)
+          test -n "$URL"
+          HEALTH=""
+          for i in $(seq 1 20); do
+            HEALTH=$(curl -fsS "$URL/api/health" || true)
+            if echo "$HEALTH" | grep -q '"environment":"staging"' && echo "$HEALTH" | grep -q '"database":"dev"'; then
+              break
+            fi
+            sleep 3
+          done
+          echo "$HEALTH"
+          echo "$HEALTH" | grep -q '"environment":"staging"'
+          echo "$HEALTH" | grep -q '"database":"dev"'
+          curl -fsS "$URL/api/ready" | grep -q '"db":true'
